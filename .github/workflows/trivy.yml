@@ -24,26 +24,27 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Report vulnerabilities, secrets and misconfigurations to code scanning.
-      # exit-code 0: only the gate below fails the job, and only for fixed HIGH/CRITICAL
-      # production vulnerabilities. cache is off because trivy-action's cache step needs
-      # actions:write, which this job does not grant. The DB still stays in the workspace
-      # for the gate step.
-      - name: Scan filesystem
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          scan-type: fs
-          scan-ref: .
-          scanners: vuln,secret,misconfig
-          format: sarif
-          output: trivy-results.sarif
-          timeout: 10m
-          exit-code: "0"
-          cache: "false"
+      # aquasecurity/trivy-action is not allowed here: this repo only permits actions owned by
+      # GitNimay or created by GitHub. v0.70.0 is the Trivy release that trivy-action v0.36.0 runs.
+      - name: Install Trivy
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/trivy.tar.gz" -L "$URL"
+          echo "$SHA256  $RUNNER_TEMP/trivy.tar.gz" | sha256sum -c
+          tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP" trivy
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
         env:
-          # DevDependencies are reported here and do not fail the gate. A scan of this repo
-          # finds fixed HIGH/CRITICAL issues only in devDependencies (ws, cross-spawn).
-          TRIVY_INCLUDE_DEV_DEPS: "true"
+          URL: https://github.com/aquasecurity/trivy/releases/download/v0.70.0/trivy_0.70.0_Linux-64bit.tar.gz
+          SHA256: 8b4376d5d6befe5c24d503f10ff136d9e0c49f9127a4279fd110b727929a5aa9
+      # Vulnerabilities, secrets and misconfigurations go to code scanning. This step does not
+      # fail the job. DevDependencies are included in the report only.
+      - name: Scan filesystem
+        run: |
+          trivy fs --scanners vuln,secret,misconfig --include-dev-deps \
+            --format sarif --output trivy-results.sarif \
+            --timeout 10m --skip-version-check --exit-code 0 .
+        env:
+          TRIVY_CACHE_DIR: ${{ runner.temp }}/trivy-cache
       - name: Upload SARIF
         if: always() && hashFiles('trivy-results.sarif') != ''
         uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
@@ -53,15 +54,8 @@ jobs:
       # Production dependencies only (Trivy default). ignore-unfixed so an advisory with no
       # release yet cannot keep the check red. Secrets and misconfigurations stay in the SARIF.
       - name: Fail on fixed high or critical vulnerabilities
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          scan-type: fs
-          scan-ref: .
-          scanners: vuln
-          format: table
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          timeout: 10m
-          exit-code: "1"
-          cache: "false"
-          skip-setup-trivy: true
+        run: |
+          trivy fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+            --timeout 10m --skip-version-check --exit-code 1 .
+        env:
+          TRIVY_CACHE_DIR: ${{ runner.temp }}/trivy-cache
