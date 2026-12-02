@@ -1,0 +1,67 @@
+name: Trivy
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "41 4 * * 1" # weekly: new advisories run against unchanged dependencies too
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  scan:
+    name: Trivy
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Report vulnerabilities, secrets and misconfigurations to code scanning.
+      # exit-code 0: only the gate below fails the job, and only for fixed HIGH/CRITICAL
+      # production vulnerabilities. cache is off because trivy-action's cache step needs
+      # actions:write, which this job does not grant. The DB still stays in the workspace
+      # for the gate step.
+      - name: Scan filesystem
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          format: sarif
+          output: trivy-results.sarif
+          timeout: 10m
+          exit-code: "0"
+          cache: "false"
+        env:
+          # DevDependencies are reported here and do not fail the gate. A scan of this repo
+          # finds fixed HIGH/CRITICAL issues only in devDependencies (ws, cross-spawn).
+          TRIVY_INCLUDE_DEV_DEPS: "true"
+      - name: Upload SARIF
+        if: always() && hashFiles('trivy-results.sarif') != ''
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: trivy-results.sarif
+          category: trivy
+      # Production dependencies only (Trivy default). ignore-unfixed so an advisory with no
+      # release yet cannot keep the check red. Secrets and misconfigurations stay in the SARIF.
+      - name: Fail on fixed high or critical vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          format: table
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          timeout: 10m
+          exit-code: "1"
+          cache: "false"
+          skip-setup-trivy: true

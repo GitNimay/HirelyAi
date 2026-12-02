@@ -1,0 +1,42 @@
+name: Dependency graph
+on:
+  push:
+    branches: [main]
+
+# No token scopes unless a job asks for them
+permissions: {}
+
+# A newer push to main waits. Each snapshot is for its own commit, so cancelling an older
+# run would drop that commit's graph if the newer one fails.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # There is no actions/dependency-submission. This action is GitHub's equivalent: Component
+  # Detection reads lockfiles and submits them to the dependency graph. Two snapshots, with
+  # different correlators, so the root npm tree does not replace the voice-agent pnpm tree.
+  # Pull requests keep the existing dependency-review job; this only runs on main.
+  submit:
+    name: Submit dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # dependency submission API
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Submit root npm dependencies
+        uses: advanced-security/component-detection-dependency-submission-action@9887d3a4295305f4e7b03a1cfdb2099d44cadf52 # v0.2.1
+        with:
+          filePath: .
+          directoryExclusionList: "**/voice-agent/**"
+          correlator: npm-root
+          fail-on-empty: true
+      - name: Submit voice-agent dependencies
+        uses: advanced-security/component-detection-dependency-submission-action@9887d3a4295305f4e7b03a1cfdb2099d44cadf52 # v0.2.1
+        with:
+          filePath: voice-agent
+          correlator: pnpm-voice-agent
+          fail-on-empty: true
