@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import * as actions from "@/app/dashboard/actions";
 import { loadUserPosts } from "@/app/in/actions";
@@ -504,6 +505,7 @@ export function Composer({
   const [busy, setBusy] = useState(false);
   const [focused, setFocused] = useState(false);
   const media = useMediaDraft();
+  const router = useRouter();
 
   async function submit() {
     unlockSfx(); // upload can outlast the click's audio permission
@@ -516,9 +518,11 @@ export function Composer({
       setBody("");
       onPosted(res.post);
       playPost();
-      toast("Posted");
+      const href = `/dashboard/post/${res.post.id}`;
+      toast("Post published", undefined, { label: "See it", run: () => router.push(href) });
     } catch (e) {
       media.setError(errMsg(e));
+      toast("Couldn't publish your post", "error", { label: "Again", run: submit });
     } finally {
       setBusy(false);
     }
