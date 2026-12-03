@@ -277,13 +277,14 @@ export type Comment = {
   id: string;
   body: string;
   createdAt: number;
-  author: { id: string; name: string; imageUrl: string | null; handle: string | null };
+  editedAt: number | null;
+  author: { id: string; name: string; imageUrl: string | null; handle: string | null; headline: string | null };
 };
 
 export async function loadComments(postId: string): Promise<Comment[]> {
   await viewer();
   const { results } = await env.DB.prepare(
-    `SELECT c.id, c.body, c.created_at, u.id AS uid, u.name, u.image_url, u.handle FROM comments c JOIN users u ON u.id = c.author_id
+    `SELECT c.id, c.body, c.created_at, c.edited_at, u.id AS uid, u.name, u.image_url, u.handle, u.headline FROM comments c JOIN users u ON u.id = c.author_id
      WHERE c.post_id = ? ORDER BY c.created_at LIMIT 200`,
   )
     .bind(String(postId))
@@ -291,16 +292,19 @@ export async function loadComments(postId: string): Promise<Comment[]> {
       id: string;
       body: string;
       created_at: number;
+      edited_at: number | null;
       uid: string;
       name: string;
       image_url: string | null;
       handle: string | null;
+      headline: string | null;
     }>();
   return results.map((r) => ({
     id: r.id,
     body: r.body,
     createdAt: r.created_at,
-    author: { id: r.uid, name: r.name, imageUrl: r.image_url, handle: r.handle },
+    editedAt: r.edited_at,
+    author: { id: r.uid, name: r.name, imageUrl: r.image_url, handle: r.handle, headline: r.headline },
   }));
 }
 
@@ -337,6 +341,42 @@ async function comment(postId: string, input: string) {
   }
   await pushStats(String(postId));
   return loadComments(postId);
+}
+
+/** Reword your own comment. */
+export async function editComment(id: string, input: string) {
+  return reword(String(id), input).then((r) => r, failed);
+}
+
+async function reword(id: string, input: string) {
+  const userId = await writer();
+  const body = text(input, MAX_COMMENT_CHARS);
+  if (!body) throw new Fail("Comment is empty");
+  const editedAt = Date.now();
+  const row = await env.DB.prepare(
+    "UPDATE comments SET body = ?, edited_at = ? WHERE id = ? AND author_id = ? RETURNING id",
+  )
+    .bind(body, editedAt, id, userId)
+    .first();
+  if (!row) throw new Fail("Comment not found");
+  return { body, editedAt };
+}
+
+/** Delete your own comment, and the notifications it sent (they'd point at nothing). */
+export async function deleteComment(id: string) {
+  const userId = await writer();
+  const [gone, notifs] = await env.DB.batch<{ post_id: string; id: string; user_id: string }>([
+    env.DB.prepare("DELETE FROM comments WHERE id = ?1 AND author_id = ?2 RETURNING post_id").bind(String(id), userId),
+    // Runs after the delete in the same transaction: matches only when the comment is really gone
+    env.DB.prepare(
+      `DELETE FROM notifications WHERE type IN ('comment', 'thread') AND ref_id = ?1
+         AND NOT EXISTS (SELECT 1 FROM comments WHERE id = ?1) RETURNING id, user_id`,
+    ).bind(String(id)),
+  ]);
+  const postId = gone.results[0]?.post_id;
+  if (!postId) throw new Error("Not found");
+  waitUntil(announceRemoved(notifs.results).catch(() => {}));
+  await pushStats(postId);
 }
 
 export async function toggleFollow(targetId: string) {

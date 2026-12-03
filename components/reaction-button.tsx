@@ -7,7 +7,7 @@
 // self-hosted Fluent emoji instead of hotlinked Apple ones (Apple's are licensed, and CSP allows only 'self').
 import { ThumbsUp } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { memo, useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { memo, useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { REACTIONS, reactionOf, reactionSrc, topReactions, type Reaction, type ReactionCounts } from "@/lib/reactions";
 import { cn } from "@/lib/utils";
 
@@ -90,10 +90,12 @@ type Props = {
   /** `null` removes the viewer's reaction. */
   onReact: (kind: Reaction | null) => void;
   className?: string;
+  /** Shown instead of the "Like" label (the feed's icon + count style). */
+  children?: ReactNode;
 };
 
 /** The post's Like button. Click likes (or removes your reaction); hover, long-press or ↑ opens the six reactions. */
-export function ReactionButton({ reaction, onReact, className }: Props) {
+export function ReactionButton({ reaction, onReact, className, children }: Props) {
   const reduced = useReducedMotion();
   const [open, setOpen] = useState(false);
   const [place, setPlace] = useState<Placement>({ side: "top", shift: 0 });
@@ -353,7 +355,7 @@ export function ReactionButton({ reaction, onReact, className }: Props) {
             )}
           </AnimatePresence>
         </span>
-        <span className="hidden font-medium sm:inline">{current?.label ?? "Like"}</span>
+        {children ?? <span className="hidden font-medium sm:inline">{current?.label ?? "Like"}</span>}
       </button>
     </div>
   );

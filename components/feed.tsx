@@ -21,9 +21,9 @@ import { moveReaction, type Reaction } from "@/lib/reactions";
 import { playLike, playPost, unlockSfx } from "@/lib/sfx";
 import { cn } from "@/lib/utils";
 import { ask, Clamp, Menu, Modal, scrollToTop, setParam, Tabs, toast } from "./kit";
-import { ReactionButton, ReactionSummary } from "./reaction-button";
+import { ReactionButton } from "./reaction-button";
 import { CommentsSkeleton, PostsSkeleton } from "./skeleton";
-import { ago, Avatar, btnGhost, btnLg, btnPrimary, CompanyLogo, Icon, icons, menuItem } from "./ui";
+import { ago, Avatar, btnGhost, btnOutline, btnPrimary, CompanyLogo, Icon, icons, menuItem } from "./ui";
 import { useRealtime } from "./use-realtime";
 
 type Viewer = { id: string; name: string; imageUrl?: string };
@@ -154,7 +154,10 @@ export function Feed({
     async repost(p: FeedPost) {
       patch(p.id, (q) => ({ reposted: !q.reposted, reposts: q.reposts + (q.reposted ? -1 : 1) }));
       try {
-        await actions.toggleRepost(p.id);
+        const { reposted } = await actions.toggleRepost(p.id);
+        if (reposted)
+          toast("Reposted to your profile", undefined, { label: "Undo", undo: true, run: () => handlers.repost(p) });
+        else toast("Repost removed");
       } catch {
         patch(p.id, (q) => ({ reposted: !q.reposted, reposts: q.reposts + (q.reposted ? -1 : 1) }));
         toast("Couldn't update the repost. Try again.", "error");
@@ -251,7 +254,7 @@ export function Feed({
       )}
 
       {page.posts.map((p) => (
-        <PostCard key={p.entryId} post={p} viewerId={viewer.id} openComments={single} {...handlers} />
+        <PostCard key={p.entryId} post={p} viewer={viewer} detail={single} {...handlers} />
       ))}
 
       {!single && (
@@ -661,20 +664,33 @@ type Handlers = {
   remove: (p: FeedPost) => void;
 };
 
+// X-style actions: icon + count, a soft tinted pill on hover. px-2 so the glyph lines up with text when the row sits at -ml-2.
+const act =
+  "flex h-9 items-center gap-1.5 rounded-full px-2 text-[13px] text-muted outline-none transition-[background-color,color,scale] duration-150 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 motion-safe:active:scale-[0.94]";
+const moreBtn =
+  "flex size-9 items-center justify-center rounded-full text-muted outline-none transition-colors hover:bg-link/10 hover:text-link focus-visible:ring-2 focus-visible:ring-ring";
+const num = (n: number) => (n > 0 ? <span className="tabular-nums">{n}</span> : null);
+const named = (label: string, n: number) => (n > 0 ? `${label}, ${n}` : label);
+/** "10:42 AM · Dec 3, 2026" */
+const fullTime = (ms: number) =>
+  `${new Date(ms).toLocaleTimeString(undefined, { timeStyle: "short" })} · ${new Date(ms).toLocaleDateString(undefined, { dateStyle: "medium" })}`;
+
+/** A timeline card, or the post page's focused post (`detail`): author on top, full-width text, stats, comments. */
 function PostCard({
   post: p,
-  viewerId,
-  openComments,
+  viewer,
+  detail,
   react,
   repost,
   follow,
   edit,
   remove,
-}: { post: FeedPost; viewerId: string; openComments?: boolean } & Handlers) {
+}: { post: FeedPost; viewer: Viewer; detail?: boolean } & Handlers) {
+  const router = useRouter();
   const [editing, setEditing] = useState(false);
-  const [showComments, setShowComments] = useState(!!openComments);
-  const mine = p.author.id === viewerId;
-  const ownEntry = p.repostedBy ? p.repostedBy.id === viewerId : mine;
+  const mine = p.author.id === viewer.id;
+  const ownEntry = p.repostedBy ? p.repostedBy.id === viewer.id : mine;
+  const href = `/dashboard/post/${p.id}`;
   // A company post shows as the page; its admin author stays behind the scenes
   const who = p.company
     ? {
@@ -689,6 +705,7 @@ function PostCard({
         avatar: <Avatar name={p.author.name} src={p.author.imageUrl ?? undefined} />,
         sub: p.author.headline,
       };
+  const first = p.author.name.split(" ")[0];
 
   async function share() {
     const url = `${location.origin}/post/${p.id}`; // public page; members are sent on to the app
@@ -702,41 +719,188 @@ function PostCard({
     }
   }
 
-  // X hides zero counts; the accessible name still carries the number when there is one
-  const count = (n: number) => (n > 0 ? <span className="tabular-nums">{n}</span> : null);
-  const named = (label: string, n: number) => (n > 0 ? `${label}, ${n}` : label);
+  // Like X, the whole card opens the post, except its own links, buttons, media, dialogs and selected text.
+  // Keyboard users get there through the timestamp link.
+  function open(e: React.MouseEvent) {
+    if (detail || editing) return;
+    if ((e.target as Element).closest("a,button,video,textarea,input,dialog,[role=menu]")) return;
+    if (getSelection()?.toString()) return;
+    if (e.metaKey || e.ctrlKey) window.open(href, "_blank");
+    else router.push(href);
+  }
+
+  const menu = (ownEntry || (!mine && !p.company)) && (
+    <Menu
+      label="More options"
+      button={<Icon d={icons.more} size={18} />}
+      className={cn(moreBtn, "-mr-2", !detail && "-mt-2")}
+      panelClassName="right-0 top-10 w-52"
+    >
+      {ownEntry && !p.repostedBy && (
+        <button type="button" role="menuitem" onClick={() => setEditing(true)} className={menuItem}>
+          <Icon d={icons.edit} size={14} /> Edit post
+        </button>
+      )}
+      {ownEntry && !p.repostedBy && (
+        <button type="button" role="menuitem" onClick={() => remove(p)} className={`${menuItem} text-danger`}>
+          <Icon d={icons.trash} size={14} /> Delete post
+        </button>
+      )}
+      {ownEntry && p.repostedBy && (
+        <button type="button" role="menuitem" onClick={() => repost(p)} className={menuItem}>
+          <Icon d={icons.repost} size={14} /> Undo repost
+        </button>
+      )}
+      {!mine && !p.company && (
+        <button type="button" role="menuitem" onClick={() => follow(p.author.id)} className={menuItem}>
+          <Icon d={icons.connect} size={14} /> {p.following ? "Unfollow" : "Follow"} {first}
+        </button>
+      )}
+    </Menu>
+  );
+
+  const body = editing ? (
+    <PostEditor post={p} save={edit} onDone={() => setEditing(false)} />
+  ) : (
+    <>
+      {p.body &&
+        (detail ? (
+          <p className="mt-3 whitespace-pre-wrap break-words text-pretty text-[17px] leading-[26px]">{p.body}</p>
+        ) : (
+          <Clamp className="mt-1.5 whitespace-pre-wrap break-words text-pretty text-[15px] leading-[22px]">
+            {p.body}
+          </Clamp>
+        ))}
+      <MediaGrid media={p.media} />
+    </>
+  );
+
+  const size = detail ? 20 : 18;
+  const actions = (
+    <>
+      <button
+        type="button"
+        aria-label={named("Comment", p.comments)}
+        onClick={() => (detail ? document.getElementById("reply")?.focus() : router.push(href))}
+        className={cn(act, "hover:bg-link/10 hover:text-link")}
+      >
+        <Icon d={icons.comment} size={size} />
+        {!detail && num(p.comments)}
+      </button>
+      <button
+        type="button"
+        aria-label={named("Repost", p.reposts)}
+        aria-pressed={p.reposted}
+        disabled={mine}
+        title={mine ? "You can't repost your own post" : undefined}
+        onClick={() => repost(p)}
+        className={cn(act, !mine && "hover:bg-success/10 hover:text-success", p.reposted && "text-success")}
+      >
+        <Icon d={icons.repost} size={size} />
+        {!detail && num(p.reposts)}
+      </button>
+      <ReactionButton
+        reaction={p.reaction}
+        onReact={(k) => react(p, k)}
+        className={cn(act, "hover:bg-link/10 hover:text-link")}
+      >
+        {!detail && num(p.likes)}
+      </ReactionButton>
+      <button type="button" aria-label="Share" onClick={share} className={cn(act, "hover:bg-link/10 hover:text-link")}>
+        <Icon d={icons.share} size={size} />
+      </button>
+    </>
+  );
+
+  if (detail) {
+    const stats = [
+      [p.reposts, "Repost"],
+      [p.likes, "Reaction"],
+      [p.comments, "Comment"],
+    ].filter(([n]) => Number(n) > 0) as [number, string][];
+    return (
+      <article>
+        <div className="flex items-center gap-3 px-4 pt-4">
+          <Link href={who.href} aria-label={who.name} className="shrink-0 rounded-full">
+            {who.avatar}
+          </Link>
+          <div className="min-w-0 flex-1">
+            <Link href={who.href} className="block truncate text-[15px] leading-5 font-medium hover:underline">
+              {who.name}
+            </Link>
+            {who.sub && <p className="truncate text-[13px] leading-[18px] text-muted">{who.sub}</p>}
+          </div>
+          {!mine && !p.company && (
+            <button
+              type="button"
+              onClick={() => follow(p.author.id)}
+              className={cn(p.following ? btnOutline : btnPrimary, "rounded-full px-4")}
+            >
+              {p.following ? "Following" : "Follow"}
+            </button>
+          )}
+          {menu}
+        </div>
+        <div className="px-4">
+          {body}
+          <p className={cn("mt-4 text-sm text-muted", stats.length === 0 && "pb-4")} suppressHydrationWarning>
+            <time dateTime={new Date(p.createdAt).toISOString()}>{fullTime(p.createdAt)}</time>
+            {p.editedAt && " · Edited"}
+          </p>
+          {stats.length > 0 && (
+            <p className="flex flex-wrap gap-x-5 gap-y-1 pt-1.5 pb-4 text-sm text-muted">
+              {stats.map(([n, w]) => (
+                <span key={w}>
+                  <span className="font-medium tabular-nums text-foreground">{n}</span> {w}
+                  {n === 1 ? "" : "s"}
+                </span>
+              ))}
+            </p>
+          )}
+        </div>
+        <div className="flex h-13 items-center justify-between border-y border-border px-2">{actions}</div>
+        <Comments postId={p.id} count={p.comments} authorId={p.author.id} viewer={viewer} />
+      </article>
+    );
+  }
 
   return (
-    <article className="border-b border-border p-4 max-sm:px-4 max-sm:pt-3 max-sm:pb-1">
+    <article
+      onClick={open}
+      className={cn(
+        "cursor-pointer border-b border-border px-4 pb-1 transition-colors hover:bg-surface",
+        p.repostedBy ? "pt-2" : "pt-3",
+      )}
+    >
       {p.repostedBy && (
-        <p className="mb-2 ml-[52px] flex min-w-0 items-center gap-1.5 text-xs text-muted">
-          <Icon d={icons.repost} size={12} />
-          {p.repostedBy.id === viewerId ? (
-            "You"
-          ) : (
-            <Link href={`/in/${p.repostedBy.id}`} className="min-w-0 truncate hover:underline">
-              {p.repostedBy.name}
-            </Link>
-          )}{" "}
-          reposted
+        <p className="flex items-center gap-3 pb-1 text-[13px] font-medium text-muted">
+          <span className="flex w-10 shrink-0 justify-end">
+            <Icon d={icons.repost} size={14} />
+          </span>
+          <span className="min-w-0 truncate">
+            {p.repostedBy.id === viewer.id ? (
+              "You"
+            ) : (
+              <Link href={`/in/${p.repostedBy.id}`} className="hover:underline">
+                {p.repostedBy.name}
+              </Link>
+            )}{" "}
+            reposted
+          </span>
         </p>
       )}
       <div className="flex gap-3">
-        <Link
-          href={who.href}
-          aria-label={who.name}
-          className="shrink-0 self-start rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
+        <Link href={who.href} aria-label={who.name} className="shrink-0 self-start rounded-full">
           {who.avatar}
         </Link>
         <div className="min-w-0 flex-1">
-          <div className="flex items-start justify-between gap-2">
+          <div className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
-              <p className="flex items-baseline gap-1 truncate text-sm">
+              <p className="flex items-baseline gap-1 text-[15px] leading-5">
                 <Link href={who.href} className="min-w-0 truncate font-medium hover:underline">
                   {who.name}
                 </Link>
-                <Link href={`/dashboard/post/${p.id}`} className="shrink-0 text-muted hover:underline">
+                <Link href={href} className="shrink-0 text-muted hover:underline">
                   · <Time ms={p.createdAt} />
                 </Link>
                 {p.editedAt && (
@@ -749,112 +913,14 @@ function PostCard({
                   </span>
                 )}
               </p>
-              {who.sub && <p className="truncate text-xs text-muted">{who.sub}</p>}
+              {who.sub && <p className="truncate text-[13px] leading-[18px] text-muted">{who.sub}</p>}
             </div>
-            <div className="-mt-2 flex shrink-0 items-center gap-1 sm:-mt-1">
-              {!mine && !p.following && !p.company && (
-                <button
-                  type="button"
-                  onClick={() => follow(p.author.id)}
-                  className={`${btnGhost} min-h-10 px-2 text-link hover:text-link sm:min-h-0 max-sm:!h-8 max-sm:min-h-8 max-sm:mt-0.5 max-sm:px-1.5`}
-                >
-                  <Icon d={icons.plus} size={14} />
-                  Follow
-                </button>
-              )}
-              {(ownEntry || (!mine && p.following && !p.company)) && (
-                <Menu
-                  label="More options"
-                  button={<Icon d={icons.more} size={18} />}
-                  className="flex size-8 min-h-10 min-w-10 items-center justify-center rounded-md text-muted transition-colors outline-none hover:bg-surface hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0 sm:min-w-0"
-                  panelClassName="right-0 top-10 w-52 sm:top-9"
-                >
-                  {ownEntry && !p.repostedBy && (
-                    <button type="button" role="menuitem" onClick={() => setEditing(true)} className={menuItem}>
-                      <Icon d={icons.edit} size={14} /> Edit post
-                    </button>
-                  )}
-                  {ownEntry && !p.repostedBy && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => remove(p)}
-                      className={`${menuItem} text-danger`}
-                    >
-                      <Icon d={icons.trash} size={14} /> Delete post
-                    </button>
-                  )}
-                  {ownEntry && p.repostedBy && (
-                    <button type="button" role="menuitem" onClick={() => repost(p)} className={menuItem}>
-                      <Icon d={icons.repost} size={14} /> Undo repost
-                    </button>
-                  )}
-                  {!mine && p.following && (
-                    <button type="button" role="menuitem" onClick={() => follow(p.author.id)} className={menuItem}>
-                      <Icon d={icons.connect} size={14} /> Unfollow {p.author.name.split(" ")[0]}
-                    </button>
-                  )}
-                </Menu>
-              )}
-            </div>
+            {menu}
           </div>
-
-          {editing ? (
-            <PostEditor post={p} save={edit} onDone={() => setEditing(false)} />
-          ) : (
-            <>
-              {p.body &&
-                (openComments ? (
-                  <p className="mt-2 whitespace-pre-wrap break-words text-pretty text-sm leading-relaxed">{p.body}</p>
-                ) : (
-                  <Clamp className="mt-2 whitespace-pre-wrap break-words text-pretty text-sm leading-relaxed">
-                    {p.body}
-                  </Clamp>
-                ))}
-              <MediaGrid media={p.media} />
-            </>
-          )}
+          {body}
+          <div className="-ml-2 mt-1 flex max-w-[440px] items-center justify-between">{actions}</div>
         </div>
       </div>
-
-      <ReactionSummary counts={p.reactions} total={p.likes} />
-      <div className="mt-3 grid grid-cols-4 border-t border-border [&>button]:h-11 [&>button]:justify-center max-sm:mt-2">
-        <ReactionButton
-          reaction={p.reaction}
-          onReact={(k) => react(p, k)}
-          className={cn(iconBtn, "h-11 justify-center")}
-        />
-        <button
-          type="button"
-          aria-label={named("Comment", p.comments)}
-          aria-expanded={showComments}
-          onClick={() => setShowComments((s) => !s)}
-          className={cn(iconBtn, "hover:text-link", showComments && "text-foreground")}
-        >
-          <Icon d={icons.comment} size={16} />
-          <span className="hidden sm:inline">Comment</span>
-          {count(p.comments)}
-        </button>
-        <button
-          type="button"
-          aria-label={named("Repost", p.reposts)}
-          aria-pressed={p.reposted}
-          disabled={mine}
-          title={mine ? "You can't repost your own post" : undefined}
-          onClick={() => repost(p)}
-          className={cn(iconBtn, !mine && "hover:text-success", p.reposted && "text-success")}
-        >
-          <Icon d={icons.repost} size={16} />
-          <span className="hidden sm:inline">Repost</span>
-          {count(p.reposts)}
-        </button>
-        <button type="button" aria-label="Share" onClick={share} className={iconBtn}>
-          <Icon d={icons.share} size={16} />
-          <span className="hidden sm:inline">Share</span>
-        </button>
-      </div>
-
-      {showComments && <Comments postId={p.id} count={p.comments} />}
     </article>
   );
 }
@@ -884,14 +950,16 @@ function MediaGrid({ media }: { media: FeedPost["media"] }) {
         controls
         playsInline
         preload="metadata"
-        className="mt-3 max-h-[520px] w-full rounded-xl border border-border bg-black"
+        className="mt-3 max-h-[520px] w-full rounded-2xl border border-border bg-black"
       />
     );
   }
   const n = media.length;
   return (
     <>
-      <div className={`mt-3 grid gap-1 overflow-hidden rounded-xl border border-border ${n > 1 ? "grid-cols-2" : ""}`}>
+      <div
+        className={`mt-3 grid gap-0.5 overflow-hidden rounded-2xl border border-border ${n > 1 ? "grid-cols-2" : ""}`}
+      >
         {media.map((m, i) => {
           const tall = n === 3 && i === 0;
           return (
@@ -956,7 +1024,18 @@ function MediaGrid({ media }: { media: FeedPost["media"] }) {
   );
 }
 
-function Comments({ postId, count }: { postId: string; count: number }) {
+/** The post page's conversation: a reply box, then every comment, oldest first. */
+function Comments({
+  postId,
+  count,
+  authorId,
+  viewer,
+}: {
+  postId: string;
+  count: number;
+  authorId: string;
+  viewer: Viewer;
+}) {
   const [items, setItems] = useState<Comment[] | null>(null);
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
@@ -974,9 +1053,9 @@ function Comments({ postId, count }: { postId: string; count: number }) {
     };
   }, [postId, count]);
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!body.trim()) return;
+  async function submit(e?: React.FormEvent) {
+    e?.preventDefault();
+    if (!body.trim() || busy) return;
     setBusy(true);
     setError("");
     try {
@@ -991,54 +1070,177 @@ function Comments({ postId, count }: { postId: string; count: number }) {
     }
   }
 
+  async function save(c: Comment, text: string) {
+    const res = await actions.editComment(c.id, text).catch((e: unknown) => ({ error: errMsg(e) }));
+    if ("error" in res) return res.error;
+    setItems((xs) => xs && xs.map((x) => (x.id === c.id ? { ...x, ...res } : x)));
+    return null;
+  }
+
+  async function remove(c: Comment) {
+    if (!(await ask({ title: "Delete comment?", body: "This can't be undone.", confirm: "Delete", danger: true })))
+      return;
+    try {
+      await actions.deleteComment(c.id);
+    } catch {
+      return toast("Couldn't delete the comment. Try again.", "error");
+    }
+    setItems((xs) => xs && xs.filter((x) => x.id !== c.id));
+    toast("Comment deleted");
+  }
+
   return (
-    <div className="space-y-3 border-t border-border pt-3">
-      <form onSubmit={submit} className="flex gap-2">
-        <input
+    <section aria-label="Comments">
+      <form onSubmit={submit} className="flex items-start gap-3 border-b border-border px-4 py-3">
+        <Avatar name={viewer.name} src={viewer.imageUrl} />
+        <textarea
+          id="reply"
+          rows={1}
           value={body}
           onChange={(e) => setBody(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && submit()}
           maxLength={MAX_COMMENT_CHARS}
-          placeholder="Add a comment"
-          aria-label="Add a comment"
-          className="h-10 min-w-0 flex-1 rounded-md border border-border bg-surface px-3 text-sm placeholder:text-muted outline-none focus:border-ring"
+          placeholder="Post your comment"
+          aria-label="Post your comment"
+          className="max-h-60 min-w-0 flex-1 resize-none bg-transparent py-2 text-[17px] leading-6 outline-none placeholder:text-muted [field-sizing:content]"
         />
-        <button type="submit" disabled={busy || !body.trim()} className={`${btnPrimary} ${btnLg}`}>
+        <button
+          type="submit"
+          aria-busy={busy}
+          disabled={busy || !body.trim()}
+          className={cn(btnPrimary, "mt-1 rounded-full px-4")}
+        >
           Reply
         </button>
       </form>
       {error && (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="border-b border-border px-4 py-3 text-sm text-danger">
           {error}
         </p>
       )}
       {items === null ? (
-        <CommentsSkeleton />
+        <div className="p-4">
+          <CommentsSkeleton />
+        </div>
+      ) : items.length === 0 ? (
+        <p className="px-4 py-10 text-center text-sm text-muted">No comments yet. Start the conversation.</p>
       ) : (
-        <ul className="space-y-3">
+        <ul>
           {items.map((c) => (
-            <li key={c.id} className="flex gap-2">
-              <Link
-                href={profileHref(c.author)}
-                aria-label={c.author.name}
-                className="shrink-0 self-start rounded-full"
-              >
-                <Avatar name={c.author.name} src={c.author.imageUrl ?? undefined} size={28} />
-              </Link>
-              <div className="min-w-0 flex-1 rounded-lg bg-surface px-3 py-2">
-                <p className="text-xs">
-                  <Link href={profileHref(c.author)} className="break-words font-medium hover:underline">
-                    {c.author.name}
-                  </Link>{" "}
-                  <span className="text-muted">
-                    · <Time ms={c.createdAt} />
-                  </span>
-                </p>
-                <p className="mt-0.5 whitespace-pre-wrap break-words text-sm">{c.body}</p>
-              </div>
-            </li>
+            <CommentRow
+              key={c.id}
+              c={c}
+              own={c.author.id === viewer.id}
+              byAuthor={c.author.id === authorId}
+              save={save}
+              remove={remove}
+            />
           ))}
         </ul>
       )}
-    </div>
+    </section>
+  );
+}
+
+function CommentRow({
+  c,
+  own,
+  byAuthor,
+  save,
+  remove,
+}: {
+  c: Comment;
+  own: boolean;
+  byAuthor: boolean;
+  save: (c: Comment, text: string) => Promise<string | null>;
+  remove: (c: Comment) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const canSave = !busy && !!draft?.trim() && draft.trim() !== c.body;
+
+  async function submit() {
+    if (!canSave) return;
+    setBusy(true);
+    const err = await save(c, draft!);
+    setBusy(false);
+    if (err) setError(err);
+    else setDraft(null);
+  }
+
+  return (
+    <li className="flex gap-3 border-b border-border px-4 py-3 last:border-b-0">
+      <Link href={profileHref(c.author)} aria-label={c.author.name} className="shrink-0 self-start rounded-full">
+        <Avatar name={c.author.name} src={c.author.imageUrl ?? undefined} />
+      </Link>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <p className="flex items-center gap-1 text-[15px] leading-5">
+              <Link href={profileHref(c.author)} className="min-w-0 truncate font-medium hover:underline">
+                {c.author.name}
+              </Link>
+              <span className="shrink-0 text-muted">
+                · <Time ms={c.createdAt} />
+                {c.editedAt && " · Edited"}
+              </span>
+              {byAuthor && (
+                <span className="ml-1 shrink-0 rounded-md border border-border px-1.5 text-xs leading-[18px] font-medium text-muted">
+                  Author
+                </span>
+              )}
+            </p>
+            {c.author.headline && <p className="truncate text-[13px] leading-[18px] text-muted">{c.author.headline}</p>}
+          </div>
+          {own && draft === null && (
+            <Menu
+              label="Comment options"
+              button={<Icon d={icons.more} size={18} />}
+              className={cn(moreBtn, "-mt-2 -mr-2")}
+              panelClassName="right-0 top-10 w-48"
+            >
+              <button type="button" role="menuitem" onClick={() => setDraft(c.body)} className={menuItem}>
+                <Icon d={icons.edit} size={14} /> Edit comment
+              </button>
+              <button type="button" role="menuitem" onClick={() => remove(c)} className={`${menuItem} text-danger`}>
+                <Icon d={icons.trash} size={14} /> Delete comment
+              </button>
+            </Menu>
+          )}
+        </div>
+        {draft === null ? (
+          <p className="mt-1.5 whitespace-pre-wrap break-words text-[15px] leading-[22px]">{c.body}</p>
+        ) : (
+          <div className="mt-2">
+            <textarea
+              autoFocus
+              value={draft}
+              maxLength={MAX_COMMENT_CHARS}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && !busy) setDraft(null);
+                if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) submit();
+              }}
+              aria-label="Edit comment"
+              className="max-h-60 w-full resize-none rounded-md border border-border bg-surface px-3 py-2 text-[15px] leading-[22px] outline-none focus:border-ring [field-sizing:content]"
+            />
+            {error && (
+              <p role="alert" className="mt-1 text-sm text-danger">
+                {error}
+              </p>
+            )}
+            <div className="mt-2 flex justify-end gap-2">
+              <button type="button" onClick={() => setDraft(null)} disabled={busy} className={btnGhost}>
+                Cancel
+              </button>
+              <button type="button" aria-busy={busy} onClick={submit} disabled={!canSave} className={btnPrimary}>
+                Save
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </li>
   );
 }
