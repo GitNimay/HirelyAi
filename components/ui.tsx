@@ -45,6 +45,11 @@ export const icons = {
   calendar: "M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z",
   pay: "M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M6 12h.01M18 12h.01",
   level: "M3 3v18h18M8 17v-3M13 17V9M18 17V5",
+  play: "M6 4v16l14-8z",
+  pause: "M7 4h3v16H7zM14 4h3v16h-3z",
+  volume: "M11 5 6 9H2v6h4l5 4zM15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14",
+  muted: "M11 5 6 9H2v6h4l5 4zM22 9l-6 6M16 9l6 6",
+  expand: "M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3",
 };
 
 // A quick ease-out, a press that sinks, icons thicken on hover. Focus uses the global :focus-visible outline.

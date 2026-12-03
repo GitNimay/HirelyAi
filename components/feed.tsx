@@ -21,6 +21,7 @@ import { moveReaction, type Reaction } from "@/lib/reactions";
 import { playLike, playPost, unlockSfx } from "@/lib/sfx";
 import { cn } from "@/lib/utils";
 import { ask, Clamp, Menu, Modal, scrollToTop, setParam, Tabs, toast } from "./kit";
+import { FeedVideo } from "./feed-video";
 import { ReactionButton } from "./reaction-button";
 import { CommentsSkeleton, PostsSkeleton } from "./skeleton";
 import { ago, Avatar, btnGhost, btnOutline, btnPrimary, CompanyLogo, Icon, icons, menuItem } from "./ui";
@@ -943,17 +944,7 @@ function MediaGrid({ media }: { media: FeedPost["media"] }) {
   const [open, setOpen] = useState<number | null>(null);
   if (media.length === 0) return null;
   const src = mediaUrl;
-  if (isVideo(media[0].type)) {
-    return (
-      <video
-        src={src(media[0].key)}
-        controls
-        playsInline
-        preload="metadata"
-        className="mt-3 max-h-[520px] w-full rounded-2xl border border-border bg-black"
-      />
-    );
-  }
+  if (isVideo(media[0].type)) return <FeedVideo src={src(media[0].key)} />;
   const n = media.length;
   return (
     <>
