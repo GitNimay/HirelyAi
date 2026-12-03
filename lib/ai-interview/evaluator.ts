@@ -22,14 +22,9 @@ import {
   type RoleConfig,
 } from "./harness";
 import type { RunResult } from "./workspace";
+import { RECOMMENDATIONS, type Recommendation } from "./labels";
 
-export const RECOMMENDATIONS = {
-  strong_hire: "Strong hire",
-  hire: "Hire",
-  lean_no: "Lean no",
-  no_hire: "No hire",
-} as const;
-export type Recommendation = keyof typeof RECOMMENDATIONS;
+export { RECOMMENDATIONS, type Recommendation };
 export type EvidenceKind = "transcript" | "code" | "run" | "whiteboard" | "note";
 export type Evidence = { ref: string; at: number; kind: EvidenceKind; quote: string; note: string };
 export type CompetencyScore = {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { memo, useCallback, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { saveMyResume } from "@/app/onboarding/actions";
 import type { CompanyCard } from "@/lib/companies";
 import {
@@ -10,75 +10,19 @@ import {
   emptyProject,
   LIMITS,
   missingFields,
-  STATUSES,
   type Education,
   type Experience,
   type Project,
   type Resume,
-  type Status,
 } from "@/lib/resume-fields";
-import { CompanyPicker } from "./company";
+import { CompanyPicker } from "./company-picker";
 import { ask, leaveIfClean, Modal, toast, useUnsavedGuard } from "./kit";
+import { F, input, StatusPicker } from "./resume-fields-ui";
 import { Block, ExperienceItem } from "./resume-view";
 import { backBtn, btnGhost, btnPrimary, Icon, icons } from "./ui";
 
-export const input =
-  "h-10 w-full rounded-md border bg-transparent px-3 text-base text-foreground placeholder:text-muted outline-none transition-colors duration-150 focus:border-ring disabled:opacity-50 sm:text-sm";
 const area = `${input} h-auto resize-y py-2`;
 const ring = (bad: boolean) => (bad ? "border-danger" : "border-border");
-
-/** One labelled control. `bad` outlines it and says why. */
-export function F({
-  label,
-  hint,
-  bad,
-  children,
-  className = "",
-}: {
-  label: string;
-  hint?: string;
-  bad?: boolean;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <label className={`block space-y-1.5 ${className}`}>
-      <span className="flex items-baseline justify-between gap-2 text-sm font-medium">
-        {label}
-        {bad ? (
-          <span className="text-xs font-normal text-danger">Required</span>
-        ) : (
-          hint && <span className="text-xs font-normal text-muted">{hint}</span>
-        )}
-      </span>
-      {children}
-    </label>
-  );
-}
-
-/** Student / Fresher / Working professional as a segmented control. */
-export function StatusPicker({ value, onChange }: { value: Status; onChange: (s: Status) => void }) {
-  return (
-    <div
-      role="radiogroup"
-      aria-label="Current status"
-      className="grid grid-cols-3 gap-1 rounded-lg border border-border p-1"
-    >
-      {(Object.keys(STATUSES) as Status[]).map((s) => (
-        <button
-          key={s}
-          type="button"
-          role="radio"
-          aria-checked={value === s}
-          onClick={() => onChange(s)}
-          className={`min-h-10 rounded-md px-1.5 py-1 text-sm transition-colors duration-150 sm:h-8 sm:min-h-0 sm:px-0 sm:py-0 outline-none focus-visible:ring-2 focus-visible:ring-ring ${value === s ? "bg-foreground font-medium text-background" : "text-muted hover:bg-surface-hover hover:text-foreground"}`}
-        >
-          {STATUSES[s]}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 /** Chips you add with Enter or a comma, and remove with × or Backspace. */
 export function Tags({
@@ -214,6 +158,211 @@ function Entry({ label, onRemove, children }: { label: string; onRemove: () => v
   );
 }
 
+// Same blanks missingFields outlines, read off this row so a fresh `missing` array doesn't rerender the others.
+const experienceBad = (e: Experience, show: boolean) =>
+  show
+    ? { title: !e.title, company: !e.company, start: !e.start, end: !!(e.end && e.start && e.end < e.start) }
+    : { title: false, company: false, start: false, end: false };
+
+const ExperienceRow = memo(function ExperienceRow({
+  entry: e,
+  index: i,
+  show,
+  onPatch,
+  onRemove,
+}: {
+  entry: Experience;
+  index: number;
+  show: boolean;
+  onPatch: (i: number, patch: Partial<Experience>) => void;
+  onRemove: (i: number) => void;
+}) {
+  const p = experienceBad(e, show);
+  return (
+    <Entry label="experience" onRemove={() => onRemove(i)}>
+      <F label="Title" bad={p.title}>
+        <input
+          value={e.title}
+          onChange={(ev) => onPatch(i, { title: ev.target.value })}
+          maxLength={LIMITS.short}
+          placeholder="Software engineer"
+          className={`${input} ${ring(p.title)}`}
+        />
+      </F>
+      <F label="Company" bad={p.company}>
+        <input
+          value={e.company}
+          onChange={(ev) => onPatch(i, { company: ev.target.value, companyId: undefined })}
+          maxLength={LIMITS.short}
+          className={`${input} ${ring(p.company)}`}
+        />
+      </F>
+      <F label="Start" bad={p.start}>
+        <input
+          type="month"
+          value={e.start}
+          onChange={(ev) => onPatch(i, { start: ev.target.value })}
+          className={`${input} ${ring(p.start)}`}
+        />
+      </F>
+      <F label="End" bad={p.end} hint={e.current ? "present" : undefined}>
+        <input
+          type="month"
+          value={e.current ? "" : e.end}
+          disabled={e.current}
+          onChange={(ev) => onPatch(i, { end: ev.target.value })}
+          className={`${input} ${ring(p.end)}`}
+        />
+      </F>
+      <label className="flex items-center gap-2 text-sm sm:col-span-2">
+        <input
+          type="checkbox"
+          checked={e.current}
+          onChange={(ev) => onPatch(i, { current: ev.target.checked, end: "" })}
+          className="size-4 accent-[var(--foreground)]"
+        />
+        I currently work here
+      </label>
+      <F label="Location" hint="optional" className="sm:col-span-2">
+        <input
+          value={e.location}
+          onChange={(ev) => onPatch(i, { location: ev.target.value })}
+          maxLength={LIMITS.short}
+          className={`${input} ${ring(false)}`}
+        />
+      </F>
+      <F label="What you did" hint="one point per line" className="sm:col-span-2">
+        <textarea
+          value={e.description}
+          onChange={(ev) => onPatch(i, { description: ev.target.value })}
+          rows={3}
+          maxLength={LIMITS.description}
+          className={`${area} ${ring(false)}`}
+        />
+      </F>
+    </Entry>
+  );
+});
+
+const EducationRow = memo(function EducationRow({
+  entry: e,
+  index: i,
+  show,
+  onPatch,
+  onRemove,
+}: {
+  entry: Education;
+  index: number;
+  show: boolean;
+  onPatch: (i: number, patch: Partial<Education>) => void;
+  onRemove: (i: number) => void;
+}) {
+  const school = show && !e.school;
+  const degree = show && !e.degree;
+  return (
+    <Entry label="education" onRemove={() => onRemove(i)}>
+      <F label="School or college" bad={school} className="sm:col-span-2">
+        <input
+          value={e.school}
+          onChange={(ev) => onPatch(i, { school: ev.target.value })}
+          maxLength={LIMITS.short}
+          className={`${input} ${ring(school)}`}
+        />
+      </F>
+      <F label="Degree" bad={degree}>
+        <input
+          value={e.degree}
+          onChange={(ev) => onPatch(i, { degree: ev.target.value })}
+          maxLength={LIMITS.short}
+          placeholder="B.Tech"
+          className={`${input} ${ring(degree)}`}
+        />
+      </F>
+      <F label="Field of study" hint="optional">
+        <input
+          value={e.field}
+          onChange={(ev) => onPatch(i, { field: ev.target.value })}
+          maxLength={LIMITS.short}
+          placeholder="Computer Science"
+          className={`${input} ${ring(false)}`}
+        />
+      </F>
+      <F label="Start" hint="optional">
+        <input
+          type="month"
+          value={e.start}
+          onChange={(ev) => onPatch(i, { start: ev.target.value })}
+          className={`${input} ${ring(false)}`}
+        />
+      </F>
+      <F label="End" hint="or expected">
+        <input
+          type="month"
+          value={e.end}
+          onChange={(ev) => onPatch(i, { end: ev.target.value })}
+          className={`${input} ${ring(false)}`}
+        />
+      </F>
+      <F label="Grade" hint="optional">
+        <input
+          value={e.grade}
+          onChange={(ev) => onPatch(i, { grade: ev.target.value })}
+          maxLength={30}
+          placeholder="8.6 CGPA"
+          className={`${input} ${ring(false)}`}
+        />
+      </F>
+    </Entry>
+  );
+});
+
+const ProjectRow = memo(function ProjectRow({
+  entry: pr,
+  index: i,
+  show,
+  onPatch,
+  onRemove,
+}: {
+  entry: Project;
+  index: number;
+  show: boolean;
+  onPatch: (i: number, patch: Partial<Project>) => void;
+  onRemove: (i: number) => void;
+}) {
+  const name = show && !pr.name;
+  return (
+    <Entry label="project" onRemove={() => onRemove(i)}>
+      <F label="Name" bad={name}>
+        <input
+          value={pr.name}
+          onChange={(ev) => onPatch(i, { name: ev.target.value })}
+          maxLength={LIMITS.short}
+          className={`${input} ${ring(name)}`}
+        />
+      </F>
+      <F label="Link" hint="optional">
+        <input
+          value={pr.link}
+          onChange={(ev) => onPatch(i, { link: ev.target.value })}
+          maxLength={LIMITS.link}
+          inputMode="url"
+          placeholder="github.com/you/project"
+          className={`${input} ${ring(false)}`}
+        />
+      </F>
+      <F label="Description" hint="optional" className="sm:col-span-2">
+        <textarea
+          value={pr.description}
+          onChange={(ev) => onPatch(i, { description: ev.target.value })}
+          rows={2}
+          maxLength={LIMITS.description}
+          className={`${area} ${ring(false)}`}
+        />
+      </F>
+    </Entry>
+  );
+});
+
 /**
  * The whole resume as a form. Controlled: the parent owns `value`.
  * `missing` holds paths from missingFields(); they're outlined once `show` is set (after a save attempt, or right after extraction).
@@ -227,20 +376,59 @@ export function ResumeEditor({
   basics = true,
 }: {
   value: Resume;
-  onChange: (r: Resume) => void;
+  onChange: Dispatch<SetStateAction<Resume>>;
   missing: string[];
   show: boolean;
   basics?: boolean;
 }) {
   const bad = (path: string) => show && missing.includes(path);
   const set = <K extends keyof Resume>(k: K, v: Resume[K]) => onChange({ ...r, [k]: v });
-  const setAt = <K extends "experience" | "education" | "projects">(
-    k: K,
-    i: number,
-    patch: Partial<Resume[K][number]>,
-  ) => set(k, r[k].map((e, j) => (j === i ? { ...e, ...patch } : e)) as Resume[K]);
-  const drop = (k: "experience" | "education" | "projects", i: number) =>
-    set(k, r[k].filter((_, j) => j !== i) as never);
+  // Functional updates: the callback identity stays put, and untouched row objects keep their reference.
+  const patchExperience = useCallback(
+    (i: number, patch: Partial<Experience>) => {
+      onChange((prev) => ({
+        ...prev,
+        experience: prev.experience.map((e, j) => (j === i ? { ...e, ...patch } : e)),
+      }));
+    },
+    [onChange],
+  );
+  const removeExperience = useCallback(
+    (i: number) => {
+      onChange((prev) => ({ ...prev, experience: prev.experience.filter((_, j) => j !== i) }));
+    },
+    [onChange],
+  );
+  const patchEducation = useCallback(
+    (i: number, patch: Partial<Education>) => {
+      onChange((prev) => ({
+        ...prev,
+        education: prev.education.map((e, j) => (j === i ? { ...e, ...patch } : e)),
+      }));
+    },
+    [onChange],
+  );
+  const removeEducation = useCallback(
+    (i: number) => {
+      onChange((prev) => ({ ...prev, education: prev.education.filter((_, j) => j !== i) }));
+    },
+    [onChange],
+  );
+  const patchProject = useCallback(
+    (i: number, patch: Partial<Project>) => {
+      onChange((prev) => ({
+        ...prev,
+        projects: prev.projects.map((e, j) => (j === i ? { ...e, ...patch } : e)),
+      }));
+    },
+    [onChange],
+  );
+  const removeProject = useCallback(
+    (i: number) => {
+      onChange((prev) => ({ ...prev, projects: prev.projects.filter((_, j) => j !== i) }));
+    },
+    [onChange],
+  );
   const text = (k: "name" | "headline" | "email" | "phone" | "city" | "summary") => ({
     value: r[k],
     onChange: (e: { target: { value: string } }) => set(k, e.target.value),
@@ -319,73 +507,16 @@ export function ResumeEditor({
         }
         addLabel="Add"
       >
-        {r.experience.map((e: Experience, i) => {
-          const p = (f: string) => bad(`experience.${i}.${f}`);
-          return (
-            <Entry key={i} label="experience" onRemove={() => drop("experience", i)}>
-              <F label="Title" bad={p("title")}>
-                <input
-                  value={e.title}
-                  onChange={(ev) => setAt("experience", i, { title: ev.target.value })}
-                  maxLength={LIMITS.short}
-                  placeholder="Software engineer"
-                  className={`${input} ${ring(p("title"))}`}
-                />
-              </F>
-              <F label="Company" bad={p("company")}>
-                <input
-                  value={e.company}
-                  onChange={(ev) => setAt("experience", i, { company: ev.target.value, companyId: undefined })}
-                  maxLength={LIMITS.short}
-                  className={`${input} ${ring(p("company"))}`}
-                />
-              </F>
-              <F label="Start" bad={p("start")}>
-                <input
-                  type="month"
-                  value={e.start}
-                  onChange={(ev) => setAt("experience", i, { start: ev.target.value })}
-                  className={`${input} ${ring(p("start"))}`}
-                />
-              </F>
-              <F label="End" bad={p("end")} hint={e.current ? "present" : undefined}>
-                <input
-                  type="month"
-                  value={e.current ? "" : e.end}
-                  disabled={e.current}
-                  onChange={(ev) => setAt("experience", i, { end: ev.target.value })}
-                  className={`${input} ${ring(p("end"))}`}
-                />
-              </F>
-              <label className="flex items-center gap-2 text-sm sm:col-span-2">
-                <input
-                  type="checkbox"
-                  checked={e.current}
-                  onChange={(ev) => setAt("experience", i, { current: ev.target.checked, end: "" })}
-                  className="size-4 accent-[var(--foreground)]"
-                />
-                I currently work here
-              </label>
-              <F label="Location" hint="optional" className="sm:col-span-2">
-                <input
-                  value={e.location}
-                  onChange={(ev) => setAt("experience", i, { location: ev.target.value })}
-                  maxLength={LIMITS.short}
-                  className={`${input} ${ring(false)}`}
-                />
-              </F>
-              <F label="What you did" hint="one point per line" className="sm:col-span-2">
-                <textarea
-                  value={e.description}
-                  onChange={(ev) => setAt("experience", i, { description: ev.target.value })}
-                  rows={3}
-                  maxLength={LIMITS.description}
-                  className={`${area} ${ring(false)}`}
-                />
-              </F>
-            </Entry>
-          );
-        })}
+        {r.experience.map((e, i) => (
+          <ExperienceRow
+            key={i}
+            entry={e}
+            index={i}
+            show={show}
+            onPatch={patchExperience}
+            onRemove={removeExperience}
+          />
+        ))}
       </Section>
 
       <Section
@@ -394,64 +525,9 @@ export function ResumeEditor({
         onAdd={() => set("education", [...r.education, emptyEducation()])}
         addLabel="Add"
       >
-        {r.education.map((e: Education, i) => {
-          const p = (f: string) => bad(`education.${i}.${f}`);
-          return (
-            <Entry key={i} label="education" onRemove={() => drop("education", i)}>
-              <F label="School or college" bad={p("school")} className="sm:col-span-2">
-                <input
-                  value={e.school}
-                  onChange={(ev) => setAt("education", i, { school: ev.target.value })}
-                  maxLength={LIMITS.short}
-                  className={`${input} ${ring(p("school"))}`}
-                />
-              </F>
-              <F label="Degree" bad={p("degree")}>
-                <input
-                  value={e.degree}
-                  onChange={(ev) => setAt("education", i, { degree: ev.target.value })}
-                  maxLength={LIMITS.short}
-                  placeholder="B.Tech"
-                  className={`${input} ${ring(p("degree"))}`}
-                />
-              </F>
-              <F label="Field of study" hint="optional">
-                <input
-                  value={e.field}
-                  onChange={(ev) => setAt("education", i, { field: ev.target.value })}
-                  maxLength={LIMITS.short}
-                  placeholder="Computer Science"
-                  className={`${input} ${ring(false)}`}
-                />
-              </F>
-              <F label="Start" hint="optional">
-                <input
-                  type="month"
-                  value={e.start}
-                  onChange={(ev) => setAt("education", i, { start: ev.target.value })}
-                  className={`${input} ${ring(false)}`}
-                />
-              </F>
-              <F label="End" hint="or expected">
-                <input
-                  type="month"
-                  value={e.end}
-                  onChange={(ev) => setAt("education", i, { end: ev.target.value })}
-                  className={`${input} ${ring(false)}`}
-                />
-              </F>
-              <F label="Grade" hint="optional">
-                <input
-                  value={e.grade}
-                  onChange={(ev) => setAt("education", i, { grade: ev.target.value })}
-                  maxLength={30}
-                  placeholder="8.6 CGPA"
-                  className={`${input} ${ring(false)}`}
-                />
-              </F>
-            </Entry>
-          );
-        })}
+        {r.education.map((e, i) => (
+          <EducationRow key={i} entry={e} index={i} show={show} onPatch={patchEducation} onRemove={removeEducation} />
+        ))}
       </Section>
 
       <Section
@@ -460,40 +536,9 @@ export function ResumeEditor({
         onAdd={() => set("projects", [...r.projects, emptyProject()])}
         addLabel="Add"
       >
-        {r.projects.map((pr: Project, i) => {
-          const p = (f: string) => bad(`projects.${i}.${f}`);
-          return (
-            <Entry key={i} label="project" onRemove={() => drop("projects", i)}>
-              <F label="Name" bad={p("name")}>
-                <input
-                  value={pr.name}
-                  onChange={(ev) => setAt("projects", i, { name: ev.target.value })}
-                  maxLength={LIMITS.short}
-                  className={`${input} ${ring(p("name"))}`}
-                />
-              </F>
-              <F label="Link" hint="optional">
-                <input
-                  value={pr.link}
-                  onChange={(ev) => setAt("projects", i, { link: ev.target.value })}
-                  maxLength={LIMITS.link}
-                  inputMode="url"
-                  placeholder="github.com/you/project"
-                  className={`${input} ${ring(false)}`}
-                />
-              </F>
-              <F label="Description" hint="optional" className="sm:col-span-2">
-                <textarea
-                  value={pr.description}
-                  onChange={(ev) => setAt("projects", i, { description: ev.target.value })}
-                  rows={2}
-                  maxLength={LIMITS.description}
-                  className={`${area} ${ring(false)}`}
-                />
-              </F>
-            </Entry>
-          );
-        })}
+        {r.projects.map((pr, i) => (
+          <ProjectRow key={i} entry={pr} index={i} show={show} onPatch={patchProject} onRemove={removeProject} />
+        ))}
       </Section>
 
       <Section title="Skills" hint="Press Enter or comma after each" bad={bad("skills")}>

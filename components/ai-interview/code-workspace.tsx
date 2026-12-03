@@ -1,23 +1,14 @@
 "use client";
 
-import "@excalidraw/excalidraw/index.css";
-import { Excalidraw, exportToBlob, exportToSvg } from "@excalidraw/excalidraw";
 import Editor from "@monaco-editor/react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import {
-  ENVS,
-  LANGUAGES,
-  type BoardElement,
-  type Language,
-  type PublicProblem,
-  type RunResult,
-} from "@/lib/ai-interview/workspace";
+import { ENVS, LANGUAGES, type Language, type PublicProblem, type RunResult } from "@/lib/ai-interview/workspace";
 import type { RoomSocket } from "./candidate";
 import { ask, Select } from "../kit";
-import { primary } from "../onboarding";
+import { primary } from "../step-frame";
 import { Icon, icons } from "../ui";
 
-// Follows the site theme (data-theme on <html>, else the OS)
+// Follows the site theme (data-theme on <html>, else the OS). Local so this chunk doesn't pull Excalidraw.
 const dark = () => {
   const t = document.documentElement.dataset.theme;
   return t ? t === "dark" : !matchMedia("(prefers-color-scheme: light)").matches;
@@ -54,7 +45,10 @@ export function CodeWorkspace({
   const [language, setLanguage] = useState<Language>(
     initial && initial.language in starter ? initial.language : langs[0],
   );
-  const [code, setCode] = useState(initial?.code ?? starter[language] ?? "");
+  // Seed is only the first value Monaco mounts with. Later keystrokes stay in the ref.
+  const [seed] = useState(() => initial?.code ?? starter[language] ?? "");
+  const codeRef = useRef(seed);
+  const editorRef = useRef<{ setValue(v: string): void } | null>(null);
   const env = problem.env ? ENVS[problem.env] : null;
   const checks = env?.grade === "checks";
   const timer = useRef(0);
@@ -63,14 +57,16 @@ export function CodeWorkspace({
   useEffect(() => () => clearTimeout(timer.current), []);
 
   function edit(v: string) {
-    setCode(v);
+    codeRef.current = v;
+    const lang = language;
     clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => push(language, v), 1500);
+    timer.current = window.setTimeout(() => push(lang, v), 1500);
   }
 
   async function switchTo(next: Language) {
     // A pending edit belongs to the old language: drop it so it can't land after the new starter
     clearTimeout(timer.current);
+    const code = codeRef.current;
     // Untouched starter code just swaps; real work asks first
     if (
       code.trim() !== (starter[language] ?? "").trim() &&
@@ -81,9 +77,11 @@ export function CodeWorkspace({
       }))
     )
       return;
+    const nextCode = starter[next] ?? "";
+    codeRef.current = nextCode;
+    editorRef.current?.setValue(nextCode);
     setLanguage(next);
-    setCode(starter[next] ?? "");
-    push(next, starter[next] ?? "");
+    push(next, nextCode);
   }
 
   return (
@@ -162,7 +160,7 @@ export function CodeWorkspace({
             aria-busy={run.running}
             disabled={run.running}
             className={`${primary} h-8`}
-            onClick={() => (clearTimeout(timer.current), push(language, code), socket.send({ t: "run" }))}
+            onClick={() => (clearTimeout(timer.current), push(language, codeRef.current), socket.send({ t: "run" }))}
           >
             <Icon d="M6 4l14 8-14 8z" size={14} />
             {run.running ? (checks ? "Checking…" : "Running…") : checks ? "Check" : "Run"}
@@ -171,14 +169,15 @@ export function CodeWorkspace({
         <div className="min-h-0 flex-1">
           <Editor
             language={LANGUAGES[language].monaco}
-            value={code}
+            defaultValue={seed}
             onChange={(v) => edit(v ?? "")}
-            onMount={(ed) =>
+            onMount={(ed) => {
+              editorRef.current = ed;
               ed.onDidPaste((e) => {
                 const text = ed.getModel()?.getValueInRange(e.range) ?? "";
                 socket.send({ t: "paste", chars: text.length, lines: text.split("\n").length, into: "editor" });
-              })
-            }
+              });
+            }}
             theme={isDark ? "vs-dark" : "light"}
             options={{
               minimap: { enabled: false },
@@ -243,161 +242,4 @@ function Results({ run, checks }: { run: { running: boolean; result: RunResult |
       )}
     </div>
   );
-}
-
-type ExEl = {
-  id: string;
-  type: string;
-  isDeleted?: boolean;
-  text?: string;
-  containerId?: string | null;
-  startBinding?: { elementId: string } | null;
-  endBinding?: { elementId: string } | null;
-  points?: readonly (readonly [number, number])[];
-  version?: number;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-};
-type ExApi = { getSceneElements(): readonly ExEl[]; getFiles(): Record<string, unknown> };
-
-/** Excalidraw elements → the fields the room's scene parser needs. */
-export const toBoard = (els: readonly ExEl[]): BoardElement[] =>
-  els
-    .filter((e) => !e.isDeleted)
-    .map((e) => ({
-      id: e.id,
-      type: e.type,
-      ...(e.text !== undefined && { text: e.text }),
-      containerId: e.containerId ?? null,
-      start: e.startBinding?.elementId ?? null,
-      end: e.endBinding?.elementId ?? null,
-      // Arrow endpoints in scene coordinates, so arrows that weren't snapped to a box still count as connections
-      ...(e.points?.length && {
-        p1: [Math.round(e.x + e.points[0][0]), Math.round(e.y + e.points[0][1])] as [number, number],
-        p2: [Math.round(e.x + e.points.at(-1)![0]), Math.round(e.y + e.points.at(-1)![1])] as [number, number],
-      }),
-      x: Math.round(e.x),
-      y: Math.round(e.y),
-      w: Math.round(e.width),
-      h: Math.round(e.height),
-    }));
-
-/**
- * System design round: the prompt and requirements on top, an infinite Excalidraw canvas below. Scene changes go to
- * the room debounced (structure for the agent, raw elements for the replay); the room can ask for a PNG snapshot.
- */
-export function Whiteboard({
-  socket,
-  design,
-  initial,
-  onSnapshot,
-  bare,
-}: {
-  socket: RoomSocket;
-  design: { title: string; prompt: string; requirements: string[] };
-  initial: unknown[];
-  onSnapshot: (fn: (id: string) => void) => void;
-  /** The prompt is shown elsewhere (the room's side panel): canvas only. */
-  bare?: boolean;
-}) {
-  const isDark = useDark();
-  const api = useRef<ExApi | null>(null);
-  const timer = useRef(0);
-  const last = useRef("");
-
-  useEffect(() => {
-    onSnapshot(async (id) => {
-      const a = api.current;
-      if (!a) return socket.send({ t: "snapshot", id, png: null });
-      const blob = await exportToBlob({
-        elements: a.getSceneElements() as never,
-        files: a.getFiles() as never,
-        mimeType: "image/png",
-        maxWidthOrHeight: 1600,
-        appState: { exportBackground: true, viewBackgroundColor: "#ffffff" } as never,
-      }).catch(() => null);
-      if (!blob) return socket.send({ t: "snapshot", id, png: null });
-      const bytes = new Uint8Array(await blob.arrayBuffer());
-      let bin = "";
-      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-      socket.send({ t: "snapshot", id, png: btoa(bin) });
-    });
-    return () => clearTimeout(timer.current);
-  }, [onSnapshot, socket]);
-
-  /**
-   * Excalidraw calls onChange on every render, selection and hover too. Only a real edit (an element's version
-   * changes) restarts the debounce; otherwise constant re-renders would keep postponing the send forever.
-   */
-  function change(els: readonly ExEl[]) {
-    const live = els.filter((e) => !e.isDeleted);
-    const key = live.map((e) => `${e.id}:${e.version ?? 0}`).join(",");
-    if (key === last.current) return;
-    last.current = key;
-    clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => socket.send({ t: "board", elements: toBoard(live), raw: live }), 1200);
-  }
-
-  return (
-    <div className="flex h-full min-h-0 flex-col">
-      <section className={`shrink-0 space-y-1 border-b border-border px-4 py-3 text-sm ${bare ? "hidden" : ""}`}>
-        <h2 className="font-medium">{design.title}</h2>
-        {design.prompt && <p className="text-muted">{design.prompt}</p>}
-        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
-          {design.requirements.map((r) => (
-            <li key={r} className="flex items-center gap-1">
-              <Icon d={icons.check} size={12} />
-              {r}
-            </li>
-          ))}
-        </ul>
-      </section>
-      <div className="min-h-0 flex-1">
-        <Excalidraw
-          excalidrawAPI={(a) => void (api.current = a as unknown as ExApi)}
-          initialData={{
-            elements: initial as never,
-            appState: { viewBackgroundColor: isDark ? "#121212" : "#ffffff" },
-          }}
-          theme={isDark ? "dark" : "light"}
-          onChange={(els) => change(els as unknown as readonly ExEl[])}
-          UIOptions={{
-            canvasActions: { loadScene: false, saveToActiveFile: false, export: false, saveAsImage: false },
-          }}
-        />
-      </div>
-    </div>
-  );
-}
-
-/**
- * The whiteboard as the candidate left it, as a static picture (SVG on white, like a screenshot): crisp on screen and
- * in the printed PDF, and nothing to scroll or zoom by accident.
- */
-export function BoardSnapshot({ elements }: { elements: unknown[] }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let live = true;
-    exportToSvg({
-      elements: elements as never,
-      files: null,
-      exportPadding: 24,
-      appState: { exportBackground: true, viewBackgroundColor: "#ffffff", exportWithDarkMode: false } as never,
-    })
-      .then((svg: SVGSVGElement) => {
-        if (!live || !box.current) return;
-        svg.removeAttribute("width");
-        svg.removeAttribute("height");
-        svg.setAttribute("role", "img");
-        svg.setAttribute("aria-label", "Final whiteboard");
-        svg.style.cssText = "display:block;width:100%;height:auto;max-height:20rem";
-        box.current.replaceChildren(svg);
-      })
-      .catch(() => live && setFailed(true));
-    return () => void (live = false);
-  }, [elements]);
-  return failed ? <p className="p-4 text-sm text-muted">The whiteboard couldn&apos;t be drawn.</p> : <div ref={box} />;
 }

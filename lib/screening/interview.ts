@@ -501,12 +501,37 @@ async function sessionFor(slug: string, sessionId: string | undefined) {
   const iv = await interviewBySlug(slug);
   const s =
     iv && sessionId
-      ? await env.DB.prepare("SELECT * FROM interview_sessions WHERE id = ? AND job_id = ?")
+      ? await env.DB.prepare(
+          "SELECT id, job_id, applicant_id, status, profile, answers, started_at FROM interview_sessions WHERE id = ? AND job_id = ?",
+        )
           .bind(sessionId, iv.job_id)
           .first<SessRow>()
       : null;
   if (!iv || !s) throw new Fail("Your session expired. Reload the page and sign in again.");
   return { iv, s };
+}
+
+/** saveAnswer / saveConsent / submitTest: one join, only the columns those clicks read. */
+async function clickSession(slug: string, sessionId: string | undefined) {
+  const s = sessionId
+    ? await env.DB.prepare(
+        `SELECT s.id, s.status, s.started_at, i.kind, i.questions
+         FROM interview_sessions s
+         JOIN interviews i ON i.job_id = s.job_id
+         JOIN jobs j ON j.id = i.job_id
+         WHERE s.id = ?1 AND i.slug = ?2`,
+      )
+        .bind(sessionId, slug)
+        .first<{
+          id: string;
+          status: SessionStatus;
+          started_at: number | null;
+          kind: Kind;
+          questions: string;
+        }>()
+    : null;
+  if (!s) throw new Fail("Your session expired. Reload the page and sign in again.");
+  return s;
 }
 
 export async function saveProfile(slug: string, sessionId: string | undefined, profile: Profile) {
@@ -522,11 +547,11 @@ export async function saveProfile(slug: string, sessionId: string | undefined, p
 
 /** The candidate accepted the consent notice (first time only; the timestamp is the record). */
 export async function saveConsent(slug: string, sessionId: string | undefined) {
-  const { iv, s } = await sessionFor(slug, sessionId);
+  const s = await clickSession(slug, sessionId);
   await env.DB.prepare("UPDATE interview_sessions SET consented_at = COALESCE(consented_at, ?) WHERE id = ?")
     .bind(Date.now(), s.id)
     .run();
-  funnel(s.id, "interview consent accepted", iv.kind);
+  funnel(s.id, "interview consent accepted", s.kind);
 }
 
 /** Checks the candidate may (re)join now and builds the agent's job metadata. */
@@ -618,9 +643,9 @@ export async function startTest(slug: string, sessionId: string | undefined) {
 
 /** Saves one pick (-1 clears it) while the clock runs. Past the time limit, submits what's saved instead. */
 export async function saveAnswer(slug: string, sessionId: string | undefined, index: number, pick: number) {
-  const { iv, s } = await sessionFor(slug, sessionId);
-  if (iv.kind !== "mcq" || s.status !== "live") throw new Fail("This test has already been submitted.");
-  const questions = JSON.parse(iv.questions) as Mcq[];
+  const s = await clickSession(slug, sessionId);
+  if (s.kind !== "mcq" || s.status !== "live") throw new Fail("This test has already been submitted.");
+  const questions = JSON.parse(s.questions) as Mcq[];
   if (testEnds(s.started_at!, questions.length) + GRACE < Date.now()) {
     await finishMcq(s.id);
     throw new Fail("Time's up. Your saved answers were submitted.");
@@ -636,8 +661,8 @@ export async function saveAnswer(slug: string, sessionId: string | undefined, in
 }
 
 export async function submitTest(slug: string, sessionId: string | undefined) {
-  const { iv, s } = await sessionFor(slug, sessionId);
-  if (iv.kind === "mcq" && s.status === "live") await finishMcq(s.id);
+  const s = await clickSession(slug, sessionId);
+  if (s.kind === "mcq" && s.status === "live") await finishMcq(s.id);
 }
 
 /** Grades a live MCQ attempt from its saved picks (no AI: the key decides) and tells the poster. Safe to call twice. */

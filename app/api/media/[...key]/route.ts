@@ -1,6 +1,11 @@
 import { auth } from "@clerk/nextjs/server";
-import { env } from "cloudflare:workers";
+import { env, waitUntil } from "cloudflare:workers";
 import { keyOwner } from "@/lib/media";
+
+// Not a public URL. Matched only after the auth check below, so a cache hit still required a signed-in caller.
+const mediaCacheRequest = (key: string) => new Request(`https://media-cache.internal/${encodeURIComponent(key)}`);
+// DOM lib's CacheStorage has no `default`; the Workers runtime does.
+const mediaCache = () => (caches as unknown as { default: Cache }).default;
 
 /** Serves post media from R2 to signed-in users, with Range support so videos can seek. */
 export async function GET(request: Request, { params }: { params: Promise<{ key: string[] }> }) {
@@ -25,6 +30,16 @@ export async function GET(request: Request, { params }: { params: Promise<{ key:
       .bind(owner, key, userId)
       .first();
     if (!ok) return new Response("Not found", { status: 404 });
+  }
+  // Resumes (and any other access-checked bytes) stay uncached. Range and conditional requests too: those are 206/304.
+  const cacheable =
+    !resume &&
+    !request.headers.has("Range") &&
+    !request.headers.has("If-None-Match") &&
+    !request.headers.has("If-Modified-Since");
+  if (cacheable) {
+    const hit = await mediaCache().match(mediaCacheRequest(key));
+    if (hit) return hit;
   }
   const obj = await env.MEDIA.get(key, { range: request.headers, onlyIf: request.headers });
   if (!obj) return new Response("Not found", { status: 404 });
@@ -53,5 +68,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ key:
     return new Response(obj.body, { status: 206, headers });
   }
   headers.set("Content-Length", String(obj.size));
-  return new Response(obj.body, { headers });
+  const body = new Response(obj.body, { headers });
+  if (cacheable) {
+    const copy = body.clone();
+    waitUntil(
+      mediaCache()
+        .put(mediaCacheRequest(key), copy)
+        .catch((e: unknown) => console.error("media cache", e)),
+    );
+  }
+  return body;
 }

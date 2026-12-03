@@ -2,7 +2,6 @@ import { env } from "cloudflare:workers";
 import { strToU8, zipSync } from "fflate";
 import { FITS, KINDS, type Kind, type Report } from "./screening/fields";
 import { STATUSES, type AppStatus } from "./job-fields.ts";
-import { getResume } from "./resume.ts";
 import { drawResume, pdfWriter } from "./resume-pdf.ts";
 import { cleanResume, fmtRange, STATUSES as CAREER, type Resume } from "./resume-fields.ts";
 
@@ -17,6 +16,25 @@ export type Completed = {
   report: Report;
   profile: Resume;
 };
+
+/** Current resume for members whose application stored none. Same fields getResume overlays onto the JSON. */
+async function currentResumes(ids: string[]) {
+  const out = new Map<string, Resume>();
+  if (!ids.length) return out;
+  const { results } = await env.DB.prepare(
+    `SELECT r.user_id, r.data, u.name, u.location, u.headline FROM resumes r
+     JOIN users u ON u.id = r.user_id WHERE r.user_id IN (SELECT value FROM json_each(?))`,
+  )
+    .bind(JSON.stringify(ids))
+    .all<{ user_id: string; data: string | null; name: string; location: string | null; headline: string | null }>();
+  for (const r of results) {
+    out.set(
+      r.user_id,
+      cleanResume({ ...JSON.parse(r.data ?? "{}"), name: r.name, city: r.location ?? "", headline: r.headline ?? "" }),
+    );
+  }
+  return out;
+}
 
 /** The poster's completed applicants for a job, best score first. Null when the viewer didn't post it. */
 export async function completedApplicants(
@@ -45,21 +63,19 @@ export async function completedApplicants(
       kind: Kind;
       report: string | null;
     }>();
-  const list = await Promise.all(
-    results
-      .filter((r) => r.report)
-      .map(async (r) => ({
-        id: r.applicant_id,
-        email: r.email,
-        phone: r.phone,
-        status: r.status,
-        at: r.created_at,
-        kind: r.kind,
-        report: JSON.parse(r.report!) as Report,
-        // Applications from before profiles were sent fall back to the current profile (like the applicant page)
-        profile: (r.profile ? cleanResume(JSON.parse(r.profile)) : await getResume(r.applicant_id)) ?? cleanResume({}),
-      })),
-  );
+  const done = results.filter((r) => r.report);
+  // Same shaping as getResume, one read for every applicant whose application has no snapshot.
+  const fallback = await currentResumes(done.filter((r) => !r.profile).map((r) => r.applicant_id));
+  const list = done.map((r) => ({
+    id: r.applicant_id,
+    email: r.email,
+    phone: r.phone,
+    status: r.status,
+    at: r.created_at,
+    kind: r.kind,
+    report: JSON.parse(r.report!) as Report,
+    profile: (r.profile ? cleanResume(JSON.parse(r.profile)) : fallback.get(r.applicant_id)) ?? cleanResume({}),
+  }));
   return { ...job, list };
 }
 

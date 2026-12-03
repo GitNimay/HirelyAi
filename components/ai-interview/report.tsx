@@ -2,18 +2,18 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { decideInterview, removeRecordings, retryInterview, reviewFlag, shareInterview } from "@/app/dashboard/actions";
 import type { AiReportData } from "@/lib/ai-interview/session";
 import { RECOMMENDATIONS, type Evidence } from "@/lib/ai-interview/evaluator";
 import { phaseLabel, type PhaseId } from "@/lib/ai-interview/harness";
 import { ENVS, LANGUAGES, type Language, type RunResult } from "@/lib/ai-interview/workspace";
 import { ThemeToggle } from "../account-menu";
-import { Logo } from "../auth";
+import { Logo } from "../hero-logo";
 import { ask, Modal, toast } from "../kit";
 import { Avatar, btnGhost, btnOutline, btnPrimary, Icon, icons } from "../ui";
 
-const BoardSnapshot = dynamic(() => import("./workspace").then((m) => m.BoardSnapshot), {
+const BoardSnapshot = dynamic(() => import("./board-snapshot").then((m) => m.BoardSnapshot), {
   ssr: false,
   loading: () => <div className="aspect-[16/9] w-full bg-white" />,
 });
@@ -158,22 +158,43 @@ export function AiReportView({ data, shareKey }: { data: AiReportData; shareKey?
   const full = data.access !== "public";
   const start = ai?.startedAt ?? data.startedAt ?? data.flags[0]?.at ?? 0;
   const end = data.endedAt ?? data.phases.at(-1)?.end ?? start;
-  const [t, setT] = useState(start);
+  // Playhead time lives in a ref. segKey changes only when the recording file under the playhead changes.
+  const tRef = useRef(start);
+  const headRef = useRef<HTMLSpanElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const [segKey, setSegKey] = useState<number | null>(() => {
+    const list = data.segments.filter((s) => s.track === "cam");
+    return (list.findLast((s) => s.start <= start) ?? list[0])?.start ?? null;
+  });
   const [track, setTrack] = useState<"cam" | "screen">("cam");
   const [transcript, setTranscript] = useState(false);
   const player = useRef<HTMLVideoElement>(null);
 
-  const segments = data.segments.filter((s) => s.track === track);
-  const segment = segments.findLast((s) => s.start <= t) ?? segments[0];
+  const segments = useMemo(() => data.segments.filter((s) => s.track === track), [data.segments, track]);
+  const segment = segments.find((s) => s.start === segKey) ?? segments[0];
   const canPlay = full && data.segments.length > 0 && !data.mediaDeleted;
   const signIn = shareKey ? `/sign-in?next=${encodeURIComponent(`/r/${shareKey}`)}` : "/sign-in";
 
+  function place(ms: number) {
+    tRef.current = ms;
+    if (end <= start) return;
+    const left = `${Math.min(100, Math.max(0, ((ms - start) / (end - start)) * 100))}%`;
+    if (headRef.current) headRef.current.style.left = left;
+    barRef.current?.setAttribute("aria-valuenow", String(Math.round((ms - start) / 1000)));
+  }
+
+  function onTime(ms: number) {
+    place(ms);
+    const id = (segments.findLast((s) => s.start <= ms) ?? segments[0])?.start ?? null;
+    setSegKey((cur) => (cur === id ? cur : id));
+  }
+
   /** Jumps the recording (and the transcript highlight) to an absolute time. */
   function seek(ms: number) {
-    setT(ms);
     const seg = segments.findLast((s) => s.start <= ms);
     const v = player.current;
     document.getElementById("recording")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    onTime(ms);
     if (!seg || !v) return;
     if (seg !== segment)
       v.addEventListener(
@@ -200,19 +221,30 @@ export function AiReportView({ data, shareKey }: { data: AiReportData; shareKey?
     return () => (removeEventListener("beforeprint", before), removeEventListener("afterprint", after));
   }, []);
 
-  const finalHidden = data.runs.map(resultOf).findLast((r) => r.suite === "hidden");
-  const finalVisible = data.runs.map(resultOf).findLast((r) => r.suite === "visible");
-  const tests = finalHidden ?? finalVisible;
-  const claims = ai?.claims ?? [];
-  const verified = claims.filter((c) => c.status === "verified").length;
+  const tests = useMemo(() => {
+    const runs = data.runs.map(resultOf);
+    return runs.findLast((r) => r.suite === "hidden") ?? runs.findLast((r) => r.suite === "visible");
+  }, [data.runs]);
+  const claims = useMemo(() => ai?.claims ?? [], [ai]);
+  const verified = useMemo(() => claims.filter((c) => c.status === "verified").length, [claims]);
   const facts = ai?.integrity.facts;
-  const openSignals = ai?.integrity.signals.filter((s) => !data.dismissed.includes(s.signal)) ?? [];
+  const openSignals = useMemo(
+    () => ai?.integrity.signals.filter((s) => !data.dismissed.includes(s.signal)) ?? [],
+    [ai, data.dismissed],
+  );
   const integrity = !ai ? null : openSignals.length ? ai.integrity.level : "none";
   // The whiteboard sits under the round it was drawn in (Technical now; older interviews drew in Design or Experience)
-  const boardPhase = (["technical", "design", "resume"] as const).find((p) => ai?.sections.some((s) => s.phase === p));
-  const date = data.startedAt
-    ? new Date(data.startedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
-    : null;
+  const boardPhase = useMemo(
+    () => (["technical", "design", "resume"] as const).find((p) => ai?.sections.some((s) => s.phase === p)),
+    [ai],
+  );
+  const date = useMemo(
+    () =>
+      data.startedAt
+        ? new Date(data.startedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+        : null,
+    [data.startedAt],
+  );
 
   const recording = (
     <Recording
@@ -221,10 +253,14 @@ export function AiReportView({ data, shareKey }: { data: AiReportData; shareKey?
       signIn={signIn}
       shareKey={shareKey}
       track={track}
-      setTrack={setTrack}
+      setTrack={(next) => {
+        const list = data.segments.filter((s) => s.track === next);
+        setSegKey((list.findLast((s) => s.start <= tRef.current) ?? list[0])?.start ?? null);
+        setTrack(next);
+      }}
       segment={segment}
       player={player}
-      onTime={setT}
+      onTime={onTime}
     />
   );
 
@@ -344,7 +380,10 @@ export function AiReportView({ data, shareKey }: { data: AiReportData; shareKey?
                 flags={data.flags}
                 start={start}
                 end={end}
-                t={canPlay ? t : null}
+                tRef={tRef}
+                headRef={headRef}
+                barRef={barRef}
+                showHead={canPlay}
                 onSeek={canPlay ? seek : undefined}
               />
             </section>
@@ -627,20 +666,35 @@ function Timeline({
   flags,
   start,
   end,
-  t,
+  tRef,
+  headRef,
+  barRef,
+  showHead,
   onSeek,
 }: {
   phases: AiReportData["phases"];
   flags: AiReportData["flags"];
   start: number;
   end: number;
-  t: number | null;
+  tRef: React.RefObject<number>;
+  headRef: React.RefObject<HTMLSpanElement | null>;
+  barRef: React.RefObject<HTMLDivElement | null>;
+  showHead: boolean;
   onSeek?: (ms: number) => void;
 }) {
+  useLayoutEffect(() => {
+    // Playhead and aria follow the ref so a timeupdate doesn't re-render the report. Re-apply after a real render.
+    if (!showHead || end <= start) return;
+    const ms = tRef.current;
+    const left = `${Math.min(100, Math.max(0, ((ms - start) / (end - start)) * 100))}%`;
+    if (headRef.current) headRef.current.style.left = left;
+    barRef.current?.setAttribute("aria-valuenow", String(Math.round((ms - start) / 1000)));
+  }, [showHead, start, end, tRef, headRef, barRef]);
   if (!phases.length || end <= start) return null;
   const pct = (ms: number) => `${Math.min(100, Math.max(0, ((ms - start) / (end - start)) * 100))}%`;
   return (
     <div
+      ref={onSeek ? barRef : undefined}
       className={`relative h-9 overflow-hidden rounded-lg border border-border ${onSeek ? "cursor-pointer" : ""}`}
       role={onSeek ? "slider" : "img"}
       aria-label="Interview timeline"
@@ -648,12 +702,12 @@ function Timeline({
         tabIndex: 0,
         "aria-valuemin": 0,
         "aria-valuemax": Math.round((end - start) / 1000),
-        "aria-valuenow": Math.round(((t ?? start) - start) / 1000),
+        "aria-valuenow": 0,
         onKeyDown: (e: React.KeyboardEvent) =>
           e.key === "ArrowRight"
-            ? onSeek((t ?? start) + 10_000)
+            ? onSeek(tRef.current + 10_000)
             : e.key === "ArrowLeft"
-              ? onSeek((t ?? start) - 10_000)
+              ? onSeek(tRef.current - 10_000)
               : null,
         onClick: (e: React.MouseEvent<HTMLDivElement>) => {
           const r = e.currentTarget.getBoundingClientRect();
@@ -679,7 +733,7 @@ function Timeline({
           style={{ left: pct(f.at) }}
         />
       ))}
-      {t !== null && <span className="absolute inset-y-0 w-0.5 bg-foreground" style={{ left: pct(t) }} />}
+      {showHead && <span ref={headRef} className="absolute inset-y-0 w-0.5 bg-foreground" />}
     </div>
   );
 }
@@ -854,15 +908,25 @@ function Whiteboard({ topic, elements }: { topic: string | null; elements: unkno
 
 /** Each problem as the candidate saw it, the code they ended with, and how it did against the tests. */
 function Coding({ data, start }: { data: AiReportData; start: number }) {
+  const derived = useMemo(
+    () =>
+      data.problems.map((p, i) => {
+        const next = data.problems[i + 1]?.at ?? Infinity;
+        const runs = data.runs.filter((r) => r.at >= (p.at ?? 0) && r.at < next);
+        return {
+          runs,
+          vis: runs.map(resultOf).findLast((r) => r.suite === "visible"),
+          hid: runs.map(resultOf).findLast((r) => r.suite === "hidden"),
+        };
+      }),
+    [data.problems, data.runs],
+  );
   if (!data.problems.length && !data.code) return <p className="text-sm text-muted">No coding work recorded.</p>;
   const last = data.problems.length - 1;
   return (
     <div className="space-y-8">
       {data.problems.map((p, i) => {
-        const next = data.problems[i + 1]?.at ?? Infinity;
-        const runs = data.runs.filter((r) => r.at >= (p.at ?? 0) && r.at < next);
-        const vis = runs.map(resultOf).findLast((r) => r.suite === "visible");
-        const hid = runs.map(resultOf).findLast((r) => r.suite === "hidden");
+        const { runs, vis, hid } = derived[i];
         return (
           <article key={p.id} className="space-y-4">
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -998,7 +1062,7 @@ function Coding({ data, start }: { data: AiReportData; start: number }) {
 
 /** Final code, numbered, in Geist Mono. Static text so it copies, wraps on paper and prints in full. */
 function CodeBlock({ code, language }: { code: string; language: Language }) {
-  const lines = code.replace(/\s+$/, "").split("\n");
+  const lines = useMemo(() => code.replace(/\s+$/, "").split("\n"), [code]);
   return (
     <figure className="overflow-hidden rounded-xl border border-border">
       <figcaption className="flex items-center justify-between gap-3 border-b border-border bg-surface px-4 py-2 text-xs text-muted">

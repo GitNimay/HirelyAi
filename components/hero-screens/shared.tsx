@@ -1,12 +1,26 @@
 "use client";
 
-import { useReducedMotion } from "motion/react";
 import { LogoMark } from "../hero-logo";
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ThinkingOrb, type OrbState } from "thinking-orbs";
 import s from "./screens.module.css";
 
 /* Bits shared by the hero screens: icons, the interview room header and tiles, the candidate flow frame */
+
+const REDUCED = "(prefers-reduced-motion: reduce)";
+const subscribeReduced = (onChange: () => void) => {
+  const mq = matchMedia(REDUCED);
+  mq.addEventListener("change", onChange);
+  return () => mq.removeEventListener("change", onChange);
+};
+// null on the server and during hydration: callers wait (`reduced === null`) until the client knows
+export function useReducedMotion(): boolean | null {
+  return useSyncExternalStore(
+    subscribeReduced,
+    (): boolean | null => matchMedia(REDUCED).matches,
+    (): boolean | null => null,
+  );
+}
 
 export type ScreenProps = { active: boolean };
 

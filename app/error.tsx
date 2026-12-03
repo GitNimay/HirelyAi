@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Logo } from "@/components/auth";
+import { Logo } from "@/components/hero-logo";
 import { btnGhost, btnLg, btnPrimary } from "@/components/ui";
 
 export default function ErrorPage({ reset }: { error: Error; reset: () => void }) {

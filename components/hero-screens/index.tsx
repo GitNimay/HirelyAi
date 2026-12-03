@@ -1,12 +1,11 @@
 "use client";
 
-import { useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CodingScreen } from "./coding";
 import { DashboardScreen } from "./dashboard";
 import { IntroScreen } from "./intro";
 import { McqScreen } from "./mcq";
-import { Cursor } from "./shared";
+import { Cursor, useReducedMotion } from "./shared";
 import s from "./screens.module.css";
 import { STORIES, type Ctx, createCtx } from "./stories";
 import { advance } from "./advance";
@@ -225,7 +224,10 @@ export function HeroScreens() {
                     inert
                     className={`${s.fit} w-full shrink-0 ${i === at ? "motion-reduce:animate-[hero-fade_.4s_ease-out]" : ""}`}
                   >
-                    <div data-camera className="absolute inset-0 origin-top-left will-change-transform">
+                    <div
+                      data-camera
+                      className={`absolute inset-0 origin-top-left ${i === at ? "will-change-transform" : ""}`}
+                    >
                       <Screen active={i === at} />
                       <Cursor />
                     </div>
@@ -257,7 +259,7 @@ export function HeroScreens() {
               {i === at && (
                 <span
                   key={`${at}-${replay}-${hydrated}`}
-                  className={`absolute inset-y-0 left-0 bg-foreground ${hydrated && reduced === false ? "animate-[hero-fill_4s_linear_forwards]" : "w-full"}`}
+                  className={`absolute inset-y-0 left-0 w-full origin-left bg-foreground ${hydrated && reduced === false ? "animate-[hero-fill_4s_linear_forwards]" : ""}`}
                   style={{ animationDuration: `${story.duration}s`, animationPlayState: paused ? "paused" : "running" }}
                 />
               )}

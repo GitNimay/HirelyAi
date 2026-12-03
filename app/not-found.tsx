@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Logo } from "@/components/auth";
+import { Logo } from "@/components/hero-logo";
 import { btnLg, btnPrimary } from "@/components/ui";
 
 export const metadata = { title: "Page not found | Hirely AI" };

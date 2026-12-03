@@ -5,7 +5,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { answer, finishTest } from "@/app/interview/actions";
 import type { McqPublic } from "@/lib/screening/fields";
-import { Alert, primary } from "../onboarding";
+import { Alert, primary } from "../step-frame";
 import { ask } from "../kit";
 import { btnGhost, Icon, icons } from "../ui";
 
@@ -16,6 +16,39 @@ const clock = (ms: number) => {
   const s = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
+
+/** The visible clock. Re-renders only when the shown second, the danger style, or the spoken warning changes. */
+function TestClock({ endsAt, initial, onExpire }: { endsAt: number; initial: number; onExpire: () => void }) {
+  const [left, setLeft] = useState(initial);
+  const fire = useEffectEvent(onExpire);
+  useEffect(() => {
+    const t = setInterval(() => {
+      const l = endsAt - Date.now();
+      setLeft((prev) => {
+        const sameSecond = Math.ceil(Math.max(0, prev) / 1000) === Math.ceil(Math.max(0, l) / 1000);
+        const sameLow = prev <= 60_000 === l <= 60_000 && prev > 0 === l > 0;
+        return sameSecond && sameLow ? prev : l;
+      });
+      if (l <= 0) fire();
+    }, 500);
+    return () => clearInterval(t);
+  }, [endsAt]);
+  const low = left <= 60_000;
+  return (
+    <>
+      <span
+        className={`flex items-center gap-1.5 tabular-nums ${low ? "font-medium text-danger" : ""}`}
+        suppressHydrationWarning
+      >
+        <Icon d={icons.clock} size={14} />
+        {clock(left)}
+      </span>
+      <span className="sr-only" aria-live="assertive">
+        {low && left > 0 ? "One minute left" : ""}
+      </span>
+    </>
+  );
+}
 
 /**
  * One question at a time with a jump grid, like most online assessments. Each pick is saved right away (a reload
@@ -39,7 +72,6 @@ export function McqTest({
     ),
   );
   const [endsAt] = useState(() => Date.now() + test.left);
-  const [left, setLeft] = useState(test.left);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const done = useRef(false);
@@ -57,16 +89,10 @@ export function McqTest({
     onDone();
   }
 
-  const tick = useEffectEvent(() => {
-    const l = endsAt - Date.now();
-    setLeft(l);
-    if (l <= 0) void submit();
-  });
   useEffect(() => {
-    const t = setInterval(tick, 500);
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     addEventListener("beforeunload", warn);
-    return () => (clearInterval(t), removeEventListener("beforeunload", warn));
+    return () => removeEventListener("beforeunload", warn);
   }, []);
 
   async function pick(i: number) {
@@ -93,7 +119,6 @@ export function McqTest({
     if (ok) void submit();
   }
 
-  const low = left <= 60_000;
   return (
     <div className="space-y-6">
       <div className="space-y-3 border-b border-border pb-4">
@@ -101,16 +126,7 @@ export function McqTest({
           <span>
             Question <span className="font-medium text-foreground tabular-nums">{at + 1}</span> of {qs.length}
           </span>
-          <span
-            className={`flex items-center gap-1.5 tabular-nums ${low ? "font-medium text-danger" : ""}`}
-            suppressHydrationWarning
-          >
-            <Icon d={icons.clock} size={14} />
-            {clock(left)}
-          </span>
-          <span className="sr-only" aria-live="assertive">
-            {low && left > 0 ? "One minute left" : ""}
-          </span>
+          <TestClock endsAt={endsAt} initial={test.left} onExpire={() => void submit()} />
         </div>
         <div
           className="h-1 overflow-hidden rounded-full bg-border"

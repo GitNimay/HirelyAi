@@ -1,4 +1,4 @@
-import { Logo } from "@/components/auth";
+import { Logo } from "@/components/hero-logo";
 import { FieldSkeleton, Line, Loading, Skeleton } from "@/components/skeleton";
 
 const STEPS = ["Your details", "Choose a method", "Review profile", "All set"];

@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { env } from "cloudflare:workers";
 import { gradeChecks } from "./checks";
 import {
@@ -21,14 +22,9 @@ import {
  * self-hosted Judge0 without code changes.
  */
 const LIMITS = { cpu_time_limit: 5, wall_time_limit: 10, memory_limit: 256_000, enable_network: false };
-const b64 = (s: string) => {
-  const bytes = new TextEncoder().encode(s);
-  let bin = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); // spread caps out on big inputs
-  return btoa(bin);
-};
-const unb64 = (s: string | null) =>
-  s ? new TextDecoder().decode(Uint8Array.from(atob(s), (c) => c.charCodeAt(0))) : "";
+// nodejs_compat: same UTF-8 bytes as the old btoa/atob path, without the chunked spread
+const b64 = (s: string) => Buffer.from(s, "utf8").toString("base64");
+const unb64 = (s: string | null) => (s ? Buffer.from(s, "base64").toString("utf8") : "");
 
 /** One sandboxed run. `id` is Judge0's status: 3 accepted (ran cleanly), 6 compile error, 0 unavailable. */
 export type RawRun = {

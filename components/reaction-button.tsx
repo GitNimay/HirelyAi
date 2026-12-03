@@ -8,7 +8,7 @@
 import { ThumbsUp } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { memo, useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { REACTIONS, reactionOf, reactionSrc, topReactions, type Reaction, type ReactionCounts } from "@/lib/reactions";
+import { REACTIONS, reactionOf, reactionSrc, type Reaction } from "@/lib/reactions";
 import { cn } from "@/lib/utils";
 
 const HOVER_OPEN = 450; // ms resting on Like before the picker opens (LinkedIn ~500)
@@ -358,37 +358,5 @@ export function ReactionButton({ reaction, onReact, className, children }: Props
         {children ?? <span className="hidden font-medium sm:inline">{current?.label ?? "Like"}</span>}
       </button>
     </div>
-  );
-}
-
-/** "👍❤️👏 12" above the action bar: the top three kinds and the total. */
-export function ReactionSummary({ counts, total }: { counts: ReactionCounts; total: number }) {
-  if (total <= 0) return null;
-  const kinds = topReactions(counts);
-  const breakdown = REACTIONS.filter((r) => counts[r.kind])
-    .map((r) => `${counts[r.kind]} ${r.label}`)
-    .join(", ");
-  return (
-    <p className="mt-3 flex items-center gap-1.5 text-xs text-muted" title={breakdown}>
-      <span className="flex" aria-hidden>
-        {kinds.map((k, i) => (
-          <img
-            key={k}
-            src={reactionSrc(k)}
-            alt=""
-            width={18}
-            height={18}
-            className={cn("rounded-full bg-background ring-2 ring-background", i > 0 && "-ml-1.5")}
-            style={{ zIndex: 3 - i }}
-          />
-        ))}
-      </span>
-      <span className="tabular-nums">
-        <span className="sr-only">
-          {total === 1 ? "1 reaction" : `${total} reactions`}: {breakdown}
-        </span>
-        <span aria-hidden>{total}</span>
-      </span>
-    </p>
   );
 }

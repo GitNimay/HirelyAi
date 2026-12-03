@@ -10,20 +10,20 @@ import type { CandidateView } from "@/lib/screening/interview";
 import { LIMITS, PHASES, phaseLabel, type PhaseId } from "@/lib/ai-interview/harness";
 import { JOB_TYPES, LEVELS, WORKPLACES } from "@/lib/job-fields";
 import { MOBILE_UA, type PublicProblem, type RunResult, type Language } from "@/lib/ai-interview/workspace";
-import { Details, Gate } from "../screening/interview";
-import { MicCheck } from "../screening/voice";
+import { Details, Gate } from "../screening/gate";
+import { CAPTURE, MicCheck } from "../screening/voice";
 import { ask } from "../kit";
-import { Alert, Head, primary, StepFrame, ThemeToggle } from "../onboarding";
-import { Logo } from "../auth";
+import { Logo } from "../hero-logo";
+import { Alert, Head, primary, StepFrame, ThemeToggle } from "../step-frame";
 import { btnGhost, Icon, icons } from "../ui";
 
 // Heavy and only needed in their rounds: loaded when the round starts
 // memo: captions and agent state update the room many times a second; the workspaces' props rarely change
-const CodeWorkspace = dynamic(() => import("./workspace").then((m) => memo(m.CodeWorkspace)), {
+const CodeWorkspace = dynamic(() => import("./code-workspace").then((m) => memo(m.CodeWorkspace)), {
   ssr: false,
   loading: () => <Loading what="editor" />,
 });
-const Whiteboard = dynamic(() => import("./workspace").then((m) => memo(m.Whiteboard)), {
+const Whiteboard = dynamic(() => import("./whiteboard").then((m) => memo(m.Whiteboard)), {
   ssr: false,
   loading: () => <Loading what="whiteboard" />,
 });
@@ -49,7 +49,6 @@ const STATE_LABEL: Record<AgentState, string> = {
   thinking: "Thinking",
   speaking: "Speaking",
 };
-const CAPTURE = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
 const chevron = "m9 18 6-6-6-6";
 const mmss = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.max(0, s) % 60).padStart(2, "0")}`;
 
@@ -92,6 +91,34 @@ export function AiInterview({
   const go = (s: Step) => (setLocal(s), window.scrollTo({ top: 0 }));
   const rejoin = view.session?.status === "live";
   const [attempt, setAttempt] = useState(0);
+  const warmIdle = useRef(0);
+  const warmTimer = useRef(0);
+
+  // Editor and whiteboard are heavy. Warm only the rounds this interview actually has, while they read the overview.
+  useEffect(() => {
+    // Brief is the overview. A rejoin reloads on the device check instead, which is the same wait before the room.
+    if ((step !== "brief" && !(step === "check" && rejoin)) || warmIdle.current || warmTimer.current) return;
+    const coding = view.phases.some((p) => p.id === "coding");
+    // Whiteboard opens in the technical round (older interviews used a "design" phase)
+    const board = view.phases.some((p) => p.id === "technical" || p.id === "design");
+    if (!coding && !board) return;
+    const warm = () => {
+      if (board) void import("./whiteboard").catch(() => {});
+      if (coding) {
+        void import("./code-workspace").catch(() => {});
+        void import("@monaco-editor/react").then((m) => m.loader.init()).catch(() => {});
+      }
+    };
+    if (typeof requestIdleCallback === "function") warmIdle.current = requestIdleCallback(warm, { timeout: 5_000 });
+    else warmTimer.current = window.setTimeout(warm, 1);
+  }, [step, rejoin, view.phases]);
+  useEffect(
+    () => () => {
+      if (warmIdle.current) cancelIdleCallback(warmIdle.current);
+      clearTimeout(warmTimer.current);
+    },
+    [],
+  );
 
   // Open the voice connection while they read the overview (or re-check devices to rejoin), so the interviewer joins
   // right after Start. Re-warmed every 40 s: an unused connection expires on the server after 45 s.
@@ -611,7 +638,12 @@ class Cap extends AudioWorkletProcessor {
     if (ch) for (let i = 0; i < ch.length; i++) {
       const v = Math.max(-1, Math.min(1, ch[i]));
       this.buf[this.n++] = v < 0 ? v * 0x8000 : v * 0x7fff;
-      if (this.n === 640) { this.port.postMessage(this.buf.buffer.slice(0)); this.n = 0; }
+      if (this.n === 640) {
+        const ab = this.buf.buffer;
+        this.port.postMessage(ab, [ab]);
+        this.buf = new Int16Array(640);
+        this.n = 0;
+      }
     }
     return true;
   }
@@ -619,13 +651,19 @@ class Cap extends AudioWorkletProcessor {
 registerProcessor("cap", Cap);
 class Play extends AudioWorkletProcessor {
   constructor() {
-    super(); this.q = []; this.cur = null; this.i = 0;
-    this.port.onmessage = (e) => { if (e.data === "flush") { this.q = []; this.cur = null; } else this.q.push(new Int16Array(e.data)); };
+    super(); this.q = []; this.head = 0; this.cur = null; this.i = 0;
+    this.port.onmessage = (e) => {
+      if (e.data === "flush") { this.q = []; this.head = 0; this.cur = null; this.i = 0; }
+      else this.q.push(new Int16Array(e.data));
+    };
   }
   process(_, outputs) {
     const out = outputs[0][0];
     for (let k = 0; k < out.length; k++) {
-      if (!this.cur || this.i >= this.cur.length) { this.cur = this.q.shift() || null; this.i = 0; }
+      if (!this.cur || this.i >= this.cur.length) {
+        if (this.head < this.q.length) { this.cur = this.q[this.head++]; this.i = 0; }
+        else { this.cur = null; this.i = 0; if (this.head) { this.q = []; this.head = 0; } }
+      }
       out[k] = this.cur ? this.cur[this.i++] / 0x8000 : 0;
     }
     return true;
@@ -705,6 +743,35 @@ type Workspace =
 /** Where the room is on its way to a live interviewer. "ready" once Phonic said it's ready; "reconnecting" mid-interview. */
 type Stage = "audio" | "room" | "joining" | "reconnecting" | "ready" | "failed";
 
+/** Captions update many times a second. A store keeps those renders in the caption leaves, not the whole room. */
+type Talk = { agent: string; you: string; question: string; youSpeaking: boolean };
+const TALK0: Talk = { agent: "", you: "", question: "", youSpeaking: false };
+function createTalk() {
+  let snap: Talk = TALK0;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => snap,
+    server: () => TALK0,
+    set(patch: Partial<Talk>) {
+      const next: Talk = { ...snap, ...patch };
+      if (
+        next.agent === snap.agent &&
+        next.you === snap.you &&
+        next.question === snap.question &&
+        next.youSpeaking === snap.youSpeaking
+      )
+        return;
+      snap = next;
+      listeners.forEach((l) => l());
+    },
+    subscribe(l: () => void) {
+      listeners.add(l);
+      return () => void listeners.delete(l);
+    },
+  };
+}
+type TalkStore = ReturnType<typeof createTalk>;
+
 function Room({
   view,
   onDone,
@@ -720,9 +787,7 @@ function Room({
   const [stage, setStage] = useState<Stage>("audio");
   const [started, setStarted] = useState(() => Date.now()); // when the current stage wait began, for "taking longer"
   const [everReady, setEverReady] = useState(false);
-  const [caption, setCaption] = useState({ agent: "", you: "" });
-  const [question, setQuestion] = useState("");
-  const [youSpeaking, setYouSpeaking] = useState(false);
+  const [talk] = useState(createTalk);
   const [clock, setClock] = useState<Clock | null>(null);
   const [micOn, setMicOn] = useState(true);
   const micTrack = useRef<MediaStreamTrack | null>(null);
@@ -772,11 +837,12 @@ function Room({
                 ?.at(-1)
                 ?.trim()
             : "";
-        if (asked) setQuestion(asked);
-        return setCaption((c) => ({ ...c, [m.who as string]: text }));
+        const who = m.who === "you" || m.who === "agent" ? m.who : null;
+        if (who) talk.set(asked ? { question: asked, [who]: text } : { [who]: text });
+        return;
       }
       case "you":
-        return setYouSpeaking(!!m.speaking);
+        return talk.set({ youSpeaking: !!m.speaking });
       case "flush":
         return play.current?.port.postMessage("flush");
       case "clock":
@@ -827,10 +893,19 @@ function Room({
       try {
         const ctx = new AudioContext({ sampleRate: 16_000 });
         cleanup.push(() => void ctx.close());
-        await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" })));
-        const mic = await navigator.mediaDevices.getUserMedia({
+        const workletUrl = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
+        const micPromise = navigator.mediaDevices.getUserMedia({
           audio: { ...CAPTURE, ...(media.mic && { deviceId: { exact: media.mic } }) },
         });
+        let mic: MediaStream;
+        try {
+          [, mic] = await Promise.all([ctx.audioWorklet.addModule(workletUrl), micPromise]);
+        } catch (err) {
+          micPromise.then((s) => s.getTracks().forEach((t) => t.stop())).catch(() => {});
+          throw err;
+        } finally {
+          URL.revokeObjectURL(workletUrl);
+        }
         // Unmounted while the mic prompt was open: cleanup already ran, so release the device here
         if (closed) return void mic.getTracks().forEach((t) => t.stop());
         cleanup.push(() => mic.getTracks().forEach((t) => t.stop()));
@@ -864,6 +939,7 @@ function Room({
         );
         sock.binaryType = "arraybuffer";
         let opened = false;
+        let retry = 0;
         ws.current = sock;
         cap.port.onmessage = (e) => sock.readyState === 1 && sock.send(e.data as ArrayBuffer);
         sock.onmessage = (e) => {
@@ -880,7 +956,8 @@ function Room({
           if (e.code !== 4000 && live && rejoins.n < 3) {
             rejoins.n++;
             setStage("reconnecting");
-            return void setTimeout(rejoin, 500 * 2 ** rejoins.n);
+            retry = window.setTimeout(rejoin, 500 * 2 ** rejoins.n);
+            return;
           }
           setError(
             e.code === 4000
@@ -889,7 +966,7 @@ function Room({
           );
           dropped();
         };
-        cleanup.push(() => sock.close(1000));
+        cleanup.push(() => (clearTimeout(retry), sock.close(1000)));
 
         // Recordings: camera + both voices, and the shared screen
         if (media.camera) {
@@ -929,21 +1006,6 @@ function Room({
       }
     };
   }, [view.slug]);
-
-  // Once the interviewer is live, warm the code editor and whiteboard in the background (the workspace chunk with
-  // Excalidraw, and Monaco from its CDN) so they open instantly when the technical or coding round starts
-  useEffect(() => {
-    if (!everReady) return;
-    const warm = () => {
-      void import("./workspace").catch(() => {});
-      void import("@monaco-editor/react").then((m) => m.loader.init()).catch(() => {});
-    };
-    const t = setTimeout(
-      () => (typeof requestIdleCallback === "function" ? requestIdleCallback(warm, { timeout: 10_000 }) : warm()),
-      5_000,
-    );
-    return () => clearTimeout(t);
-  }, [everReady]);
 
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -1146,8 +1208,7 @@ function Room({
                   className="flex flex-1 flex-col"
                 >
                   <div className="space-y-3.5 p-5" aria-live="polite">
-                    <Line who="Interviewer" text={caption.agent} />
-                    <Line who="You" text={caption.you} quiet={!youSpeaking} />
+                    <TalkLines store={talk} />
                   </div>
                   {workspace !== "chat" && (
                     <section className="flex-1 space-y-2.5 border-t border-border p-5">
@@ -1167,12 +1228,7 @@ function Room({
                           </ul>
                         </>
                       ) : (
-                        <>
-                          <h2 className="text-xs text-muted">Latest question</h2>
-                          <p className="text-sm leading-snug font-medium text-pretty">
-                            {question || "Your interviewer's latest question stays pinned here."}
-                          </p>
-                        </>
+                        <PinnedQuestion store={talk} />
                       )}
                     </section>
                   )}
@@ -1182,9 +1238,7 @@ function Room({
                 <div
                   className={`mt-6 grid grid-cols-[var(--stage-w)_12rem_var(--stage-w)] gap-x-12 [--stage-w:min(440px,34vw)]`}
                 >
-                  <Line who="Interviewer" text={caption.agent} center live />
-                  <span />
-                  <Line who="You" text={caption.you} quiet={!youSpeaking} center />
+                  <TalkLines store={talk} center />
                   <div className="col-span-3 mx-auto mt-4 w-full max-w-sm empty:hidden">
                     <Notices muted={muted} error={error} onHear={() => void audioCtx.current?.resume()} />
                   </div>
@@ -1265,11 +1319,43 @@ function Line({
     <div className={center ? "text-center" : ""} aria-live={live ? "polite" : undefined}>
       <p className="text-xs font-medium text-muted">{who}</p>
       <p
-        className={`mt-1 line-clamp-3 min-h-[4.5em] leading-normal break-words transition-colors ${quiet ? "text-muted" : "text-foreground"} ${center ? "text-sm" : "text-sm"}`}
+        className={`mt-1 line-clamp-3 min-h-[4.5em] text-sm leading-normal break-words transition-colors ${quiet ? "text-muted" : "text-foreground"}`}
       >
         {text}
       </p>
     </div>
+  );
+}
+
+function TalkLines({ store, center }: { store: TalkStore; center?: boolean }) {
+  const snap = useSyncExternalStore(store.subscribe, store.get, store.server);
+  return center ? (
+    <>
+      <Line who="Interviewer" text={snap.agent} center live />
+      <span />
+      <Line who="You" text={snap.you} quiet={!snap.youSpeaking} center />
+    </>
+  ) : (
+    <>
+      <Line who="Interviewer" text={snap.agent} />
+      <Line who="You" text={snap.you} quiet={!snap.youSpeaking} />
+    </>
+  );
+}
+
+function PinnedQuestion({ store }: { store: TalkStore }) {
+  const question = useSyncExternalStore(
+    store.subscribe,
+    () => store.get().question,
+    () => store.server().question,
+  );
+  return (
+    <>
+      <h2 className="text-xs text-muted">Latest question</h2>
+      <p className="text-sm leading-snug font-medium text-pretty">
+        {question || "Your interviewer's latest question stays pinned here."}
+      </p>
+    </>
   );
 }
 
@@ -1581,11 +1667,14 @@ function useProctoring(socket: RoomSocket, self: React.RefObject<HTMLVideoElemen
     document.addEventListener("paste", onPaste, true);
     onFs();
 
+    const offs: (() => void)[] = [];
     const watch = (s: MediaStream | null, signal: string) => {
       const t = s?.getVideoTracks()[0];
       if (!t) return set(signal, true);
       set(signal, t.readyState === "ended" || !t.enabled);
-      t.addEventListener("ended", () => set(signal, true));
+      const onEnded = () => set(signal, true);
+      t.addEventListener("ended", onEnded);
+      offs.push(() => t.removeEventListener("ended", onEnded));
     };
     watch(media.camera, "camera_off");
     watch(media.screen, "screen_share_stopped");
@@ -1605,24 +1694,29 @@ function useProctoring(socket: RoomSocket, self: React.RefObject<HTMLVideoElemen
     (async () => {
       const detect = await faceDetector();
       if (!detect || stop) return;
-      faceTimer = window.setInterval(async () => {
+      const tick = async () => {
+        if (stop) return;
         const v = self.current;
-        if (!v || v.readyState < 2) return;
-        const n = await detect(v).catch(() => -1);
-        if (n < 0) return;
-        const now = Date.now();
-        if (n === 0) {
-          missingSince ||= now;
-          if (now - missingSince > 10_000) set("face_absent", true);
-        } else {
-          missingSince = 0;
-          set("face_absent", false);
+        if (v && v.readyState >= 2) {
+          const n = await detect(v).catch(() => -1);
+          if (!stop && n >= 0) {
+            const now = Date.now();
+            if (n === 0) {
+              missingSince ||= now;
+              if (now - missingSince > 10_000) set("face_absent", true);
+            } else {
+              missingSince = 0;
+              set("face_absent", false);
+            }
+            if (n > 1 && now - lastMulti > 30_000) {
+              lastMulti = now;
+              send("multiple_faces", { detail: `${n} faces` });
+            }
+          }
         }
-        if (n > 1 && now - lastMulti > 30_000) {
-          lastMulti = now;
-          send("multiple_faces", { detail: `${n} faces` });
-        }
-      }, 2000);
+        if (!stop) faceTimer = window.setTimeout(tick, 2000);
+      };
+      faceTimer = window.setTimeout(tick, 2000);
     })();
 
     return () => {
@@ -1632,8 +1726,9 @@ function useProctoring(socket: RoomSocket, self: React.RefObject<HTMLVideoElemen
       document.removeEventListener("fullscreenchange", onFs);
       document.removeEventListener("paste", onPaste, true);
       window.removeEventListener("screen-shared", reshared);
+      offs.forEach((f) => f());
       clearInterval(mon);
-      clearInterval(faceTimer);
+      clearTimeout(faceTimer);
     };
   }, [self]);
 }

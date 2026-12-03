@@ -8,5 +8,11 @@
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 /logo-*.png
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/brand/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/email/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/auth-sky-*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 /og.jpg
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800

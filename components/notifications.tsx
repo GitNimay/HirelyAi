@@ -7,9 +7,10 @@ import * as actions from "@/app/dashboard/actions";
 import { categoryOf, hasPreview, verb, who, type Category, type NotificationType } from "@/lib/notification-format";
 import { FluidHoverHighlight, spring, useFluidHover } from "@/lib/fluid-hover";
 import type { Notification } from "@/lib/notifications";
-import { ask, setParam, Tabs, toast, useClientValue, useTick } from "./kit";
+import { ask, setParam, Tabs, toast, useClientValue } from "./kit";
 import { NotificationRowsSkeleton } from "./skeleton";
-import { ago, Avatar, btnGhost, btnOutline, btnPrimary, Icon, icons, type IconDef } from "./ui";
+import { Ago } from "./clock";
+import { Avatar, btnGhost, btnOutline, btnPrimary, Icon, icons, type IconDef } from "./ui";
 import { useRealtime, type ClientEvent } from "./use-realtime";
 
 type Page = { items: Notification[]; next: string | null };
@@ -86,11 +87,8 @@ export function Notifications({ initial, initialTab = "all" }: { initial: Page; 
   const [tab, setTab] = useState<Tab>(initialTab);
   const midnight = useClientValue<number | null>(() => new Date().setHours(0, 0, 0, 0), null);
   const [loading, setLoading] = useState(false);
-  useTick();
 
   const refresh = () => actions.loadNotifications().then(setPage, () => {});
-  const list = useRef<HTMLDivElement>(null);
-  const hover = useFluidHover(list, { selector: "[data-notif]", gapClick: false });
   const markSeen = useMarkSeen();
 
   // Being here (and looking at it) means they're seen: clears the badge on every open tab and device
@@ -219,8 +217,7 @@ export function Notifications({ initial, initialTab = "all" }: { initial: Page; 
           </p>
         </div>
       ) : (
-        <div ref={list} {...hover.handlers} className="relative">
-          <FluidHoverHighlight hover={hover} className={HIGHLIGHT} />
+        <NotifHover>
           {groups(items, midnight).map(([label, group]) => (
             <section key={label} aria-label={label}>
               {midnight !== null && <h2 className="relative px-4 pb-1 pt-5 text-xs font-medium text-muted">{label}</h2>}
@@ -233,7 +230,7 @@ export function Notifications({ initial, initialTab = "all" }: { initial: Page; 
               </ul>
             </section>
           ))}
-        </div>
+        </NotifHover>
       )}
 
       {loading ? (
@@ -253,6 +250,29 @@ export function Notifications({ initial, initialTab = "all" }: { initial: Page; 
 
 /** The fluid hover fill, as in the nav rail: one highlight that springs between rows instead of each row blinking. */
 const HIGHLIGHT = "bg-surface light:bg-surface-hover";
+
+/** Hover state lives here so a highlight move doesn't re-render every row. */
+function NotifHover({ children }: { children: ReactNode }) {
+  const list = useRef<HTMLDivElement>(null);
+  const hover = useFluidHover(list, { selector: "[data-notif]", gapClick: false });
+  return (
+    <div ref={list} {...hover.handlers} className="relative">
+      <FluidHoverHighlight hover={hover} className={HIGHLIGHT} />
+      {children}
+    </div>
+  );
+}
+
+function QuickHover({ children }: { children: ReactNode }) {
+  const list = useRef<HTMLUListElement>(null);
+  const hover = useFluidHover(list, { selector: "[data-notif]", gapClick: false });
+  return (
+    <ul ref={list} {...hover.handlers} className="relative">
+      <FluidHoverHighlight hover={hover} className={HIGHLIGHT} />
+      {children}
+    </ul>
+  );
+}
 
 /** Comments read as a quote people answer; reactions and reposts only need a reminder of which post. */
 const QUOTE: NotificationType[] = ["comment", "thread"];
@@ -339,7 +359,9 @@ function Row({
         <span
           className={`absolute right-4 flex flex-col items-end text-xs tabular-nums text-muted ${compact ? "top-3.5" : "top-4"}`}
         >
-          <span className="whitespace-nowrap">{ago(n.at)}</span>
+          <span className="whitespace-nowrap">
+            <Ago at={n.at} />
+          </span>
           {!n.read && <span className="font-medium text-link">New</span>}
         </span>
       </Link>
@@ -373,9 +395,6 @@ function Row({
 export function QuickNotifications({ initial }: { initial: Notification[] }) {
   const [items, setItems] = useState(initial);
   const reload = () => actions.loadLatestNotifications().then(setItems, () => {});
-  const list = useRef<HTMLUListElement>(null);
-  const hover = useFluidHover(list, { selector: "[data-notif]", gapClick: false });
-  useTick();
 
   useRealtime((e) => {
     if (e.t === "resync") return void reload();
@@ -419,14 +438,13 @@ export function QuickNotifications({ initial }: { initial: Notification[] }) {
       {items.length === 0 ? (
         <Caught>You&apos;re all caught up</Caught>
       ) : (
-        <ul ref={list} {...hover.handlers} className="relative">
-          <FluidHoverHighlight hover={hover} className={HIGHLIGHT} />
+        <QuickHover>
           <AnimatePresence initial={false}>
             {items.map((n) => (
               <Row key={n.id} n={n} onOpen={dismiss} onRemove={dismiss} compact />
             ))}
           </AnimatePresence>
-        </ul>
+        </QuickHover>
       )}
       <div className="px-2 pb-2 pt-1">
         <Link href="/dashboard/notifications" className={`${btnGhost} h-9 w-full`}>

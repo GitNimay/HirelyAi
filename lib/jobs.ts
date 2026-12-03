@@ -106,7 +106,7 @@ const DAY = 86_400_000;
 const POSTED_DAYS = { day: 1, week: 7, month: 30 };
 
 // ?1 is always the viewer
-const SELECT = `
+const JOB_COLUMNS = `
   SELECT j.*, u.name, u.image_url, u.headline, a.status AS app_status, a.created_at AS applied_at,
          EXISTS (SELECT 1 FROM saved_jobs s WHERE s.user_id = ?1 AND s.job_id = j.id) AS saved,
          co.slug AS co_slug, co.logo_key AS co_logo, co.tagline AS co_tagline, co.about AS co_about, co.industry AS co_industry,
@@ -116,13 +116,27 @@ const SELECT = `
          CASE WHEN j.poster_id = ?1 THEN i.slug END AS iv_slug,
          CASE WHEN json_extract(i.config, '$.timing') = 'flexible' THEN ${LIMITS_IV.flexibleMinutes}
            ELSE (SELECT SUM(json_extract(p.value, '$.minutes')) FROM json_each(i.config, '$.phases') p) END AS iv_minutes,
-         json_extract(i.config, '$.timing') = 'flexible' AS iv_flexible
+         json_extract(i.config, '$.timing') = 'flexible' AS iv_flexible`;
+
+const SELECT = `
+  ${JOB_COLUMNS}
   FROM jobs j
   JOIN users u ON u.id = j.poster_id
   LEFT JOIN companies co ON co.id = j.company_id
   LEFT JOIN applications a ON a.job_id = j.id AND a.applicant_id = ?1
   LEFT JOIN interviews i ON i.job_id = j.id
   LEFT JOIN interview_sessions ivs ON ivs.job_id = j.id AND ivs.applicant_id = ?1`;
+
+// Applied tab: the applicant index leads. `jobs LEFT JOIN applications WHERE a… IS NOT NULL` cannot.
+const APPLIED = `
+  ${JOB_COLUMNS}
+  FROM applications a
+  JOIN jobs j ON j.id = a.job_id
+  JOIN users u ON u.id = j.poster_id
+  LEFT JOIN companies co ON co.id = j.company_id
+  LEFT JOIN interviews i ON i.job_id = j.id
+  LEFT JOIN interview_sessions ivs ON ivs.job_id = j.id AND ivs.applicant_id = ?1
+  WHERE a.applicant_id = ?1`;
 
 const toJob = (r: Row): Job => ({
   id: r.id,
@@ -205,7 +219,7 @@ export async function searchJobs(viewerId: string, f: JobFilters, cursor?: strin
 export async function myJobs(viewerId: string, tab: MyJobsTab): Promise<Job[]> {
   const sql = {
     saved: `${SELECT} JOIN saved_jobs s ON s.job_id = j.id AND s.user_id = ?1 ORDER BY s.created_at DESC`,
-    applied: `${SELECT} WHERE a.applicant_id IS NOT NULL ORDER BY a.created_at DESC`,
+    applied: `${APPLIED} ORDER BY a.created_at DESC`,
     posted: `${SELECT} WHERE j.poster_id = ?1 ORDER BY j.created_at DESC`,
   }[tab];
   const { results } = await env.DB.prepare(`${sql} LIMIT 100`).bind(viewerId).all<Row>();

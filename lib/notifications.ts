@@ -24,7 +24,6 @@ type Row = {
   read_at: number | null;
   count: number;
   actors: string | null;
-  unseen: number;
 };
 
 const toNotification = (r: Row): Notification => ({
@@ -38,13 +37,28 @@ const toNotification = (r: Row): Notification => ({
   actors: r.actors ? JSON.parse(r.actors) : [],
 });
 
+// List rows don't carry the badge. The unseen count is one grouped read per recipient batch (below), not a
+// correlated COUNT joined onto every notification.
 const SELECT = `SELECT n.id, n.user_id, n.type, n.link, n.body, n.created_at, n.read_at,
     (SELECT COUNT(*) FROM notification_actors a WHERE a.notification_id = n.id) AS count,
     (SELECT json_group_array(json_object('id', u.id, 'name', u.name, 'imageUrl', u.image_url))
        FROM (SELECT actor_id FROM notification_actors WHERE notification_id = n.id ORDER BY created_at DESC LIMIT 3) t
-       JOIN users u ON u.id = t.actor_id) AS actors,
-    (SELECT COUNT(*) FROM notifications x WHERE x.user_id = n.user_id AND x.created_at > me.notif_seen_at) AS unseen
-  FROM notifications n JOIN users me ON me.id = n.user_id`;
+       JOIN users u ON u.id = t.actor_id) AS actors
+  FROM notifications n`;
+
+/** Badge for these recipients: notifications strictly newer than notif_seen_at. Missing users count as 0. */
+async function unseenByUser(ids: string[]) {
+  const unique = [...new Set(ids)];
+  if (!unique.length) return new Map<string, number>();
+  const { results } = await env.DB.prepare(
+    `SELECT u.id, COUNT(n.id) AS n FROM users u
+     LEFT JOIN notifications n ON n.user_id = u.id AND n.created_at > u.notif_seen_at
+     WHERE u.id IN (SELECT value FROM json_each(?)) GROUP BY u.id`,
+  )
+    .bind(JSON.stringify(unique))
+    .all<{ id: string; n: number }>();
+  return new Map(results.map((r) => [r.id, r.n]));
+}
 
 /**
  * Is what the notification announces still true? Checked when a queued delivery lands: the actor may have unliked,
@@ -111,7 +125,13 @@ export async function deliverNotifications(to: string[], s: Spec) {
   )
     .bind(s.type, s.ref, ids, now)
     .all<Row>();
-  sendEach(results.map((r) => ({ to: r.user_id, event: { t: "notif", n: toNotification(r), unseen: r.unseen } })));
+  const unseen = await unseenByUser(results.map((r) => r.user_id));
+  sendEach(
+    results.map((r) => ({
+      to: r.user_id,
+      event: { t: "notif", n: toNotification(r), unseen: unseen.get(r.user_id) ?? 0 },
+    })),
+  );
 }
 
 /**
@@ -134,7 +154,7 @@ export async function retractNotification(type: NotificationType, actor: string,
   const row = await env.DB.prepare(`${SELECT} WHERE n.user_id = ?1 AND n.type = ?2 AND n.ref_id = ?3`)
     .bind(to, type, ref)
     .first<Row>();
-  if (row) sendTo(to, { t: "notif", n: toNotification(row), unseen: row.unseen });
+  if (row) sendTo(to, { t: "notif", n: toNotification(row), unseen: (await unseenByUser([to])).get(to) ?? 0 });
 }
 
 /** Notifications just deleted (`DELETE … RETURNING id, user_id`): remove them from their owners' open tabs, with fresh badge counts. */

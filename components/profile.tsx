@@ -19,7 +19,8 @@ import {
   profileHref,
   shortUrl,
 } from "@/lib/profile-fields";
-import { field, Field } from "./jobs";
+import { field, Field } from "./form-field";
+import { uploadImage } from "./upload-image";
 import { ask, BackButton, leaveIfClean, TabLabel, toast, useUnsavedGuard } from "./kit";
 import { PendingButton } from "./network";
 import { MediaTilesSkeleton, RepliesSkeleton } from "./skeleton";
@@ -154,7 +155,7 @@ export function ProfileHeader({ profile, own }: { profile: Profile; own: boolean
           <div className="flex items-end justify-between gap-3">
             {/* Phones: 80px avatar (the Avatar sets an inline size, so the child is sized here) */}
             <div className="-mt-10 shrink-0 rounded-full border-4 border-background bg-background sm:-mt-12 [&>*]:size-20! sm:[&>*]:size-24!">
-              <Avatar name={profile.name} src={profile.imageUrl ?? undefined} size={96} />
+              <Avatar name={profile.name} src={profile.imageUrl ?? undefined} size={96} loading="eager" />
             </div>
             <div className="flex min-w-0 flex-wrap justify-end gap-2 pt-3">
               {own ? (
@@ -287,18 +288,6 @@ export function ProfileHeader({ profile, own }: { profile: Profile; own: boolean
 
 type Picked = { blob: Blob; url: string };
 
-/** Upload a cropped JPEG for a profile (avatar, cover) or a company page (logo, cover); returns its R2 key. */
-export async function uploadImage(blob: Blob, kind: "profile" | "company" = "profile") {
-  const res = await fetch(`/api/uploads?for=${kind}`, {
-    method: "PUT",
-    headers: { "Content-Type": "image/jpeg" },
-    body: blob,
-  });
-  const json = (await res.json()) as { key?: string; error?: string };
-  if (!res.ok || !json.key) throw new Error(json.error || "Upload failed");
-  return json.key;
-}
-
 /**
  * The /settings/profile page: everything about the profile that members can change.
  * Images are cropped in the browser (1:1 avatar, 3:1 cover), uploaded, then the text fields are saved.
@@ -427,7 +416,7 @@ export function ProfileForm({ profile }: { profile: Profile }) {
 
       <div className="px-4">
         <div className="relative -mt-14 w-fit rounded-full border-4 border-background bg-background">
-          <Avatar name={profile.name} src={avatar?.url ?? profile.imageUrl ?? undefined} size={88} />
+          <Avatar name={profile.name} src={avatar?.url ?? profile.imageUrl ?? undefined} size={88} loading="eager" />
           <button
             type="button"
             aria-label="Change profile photo"

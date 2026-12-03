@@ -588,10 +588,10 @@ select option {
 /* Landing hero: the active pager dash fills while its screen is shown */
 @keyframes hero-fill {
   from {
-    width: 0;
+    transform: scaleX(0);
   }
   to {
-    width: 100%;
+    transform: scaleX(1);
   }
 }
 
@@ -694,4 +694,13 @@ select option {
   .logo-morph.is-playing path {
     animation: none;
   }
+}
+
+/* Skip layout and paint for timeline cards far from the viewport. An open menu or reaction picker must stay painted or its popover is clipped. */
+article.feed-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 12rem;
+}
+article.feed-card:has([aria-expanded="true"]) {
+  content-visibility: visible;
 }

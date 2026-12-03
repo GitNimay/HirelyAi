@@ -2,18 +2,17 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   addAdmin,
   createCompany,
-  findCompanies,
   removeAdmin,
   toggleCompanyFollow,
   updateCompany,
   verifyWorkEmail,
   type PageInput,
 } from "@/app/company/actions";
-import type { Admin, Company, CompanyCard } from "@/lib/companies";
+import type { Admin, Company } from "@/lib/companies";
 import { INDUSTRIES, LIMITS, SIZES, TYPES } from "@/lib/company-fields";
 import { cropImage } from "@/lib/crop-image";
 import {
@@ -26,9 +25,9 @@ import {
   shortUrl,
   slugify,
 } from "@/lib/profile-fields";
-import { field, Field } from "./jobs";
+import { field, Field } from "./form-field";
 import { ask, BackButton, leaveIfClean, Select, TabLabel, toast, useUnsavedGuard } from "./kit";
-import { uploadImage } from "./profile";
+import { uploadImage } from "./upload-image";
 import { Avatar, backBtn, btnGhost, btnLg, btnOutline, btnPrimary, CompanyLogo, Icon, icons } from "./ui";
 
 const errMsg = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong");
@@ -36,6 +35,105 @@ const camera =
   "M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8";
 const control = `${field} max-sm:text-base`; // 16px on phones so iOS doesn't zoom on focus
 const select = `${control} bg-surface`;
+const overlay =
+  "flex size-9 items-center justify-center rounded-full bg-black/60 text-white transition-colors hover:bg-black/80 disabled:opacity-50";
+
+type PageName = { name: string; slug: string };
+
+/** Name, URL and logo preview. Typing here used to re-render the whole page form. */
+function PageIdentity({
+  onPage,
+  initialName,
+  initialSlug,
+  lockSlug,
+  logoSrc,
+  busy,
+  onLogoFile,
+  children,
+}: {
+  onPage: (next: PageName) => void;
+  initialName: string;
+  initialSlug: string;
+  /** An existing page keeps its URL until the member edits it. */
+  lockSlug: boolean;
+  logoSrc?: string | null;
+  busy: boolean;
+  onLogoFile: (file: File | undefined) => void;
+  children: ReactNode;
+}) {
+  const [name, setName] = useState(initialName);
+  const [slug, setSlug] = useState(initialSlug);
+  const [slugTouched, setSlugTouched] = useState(lockSlug);
+  const logoInput = useRef<HTMLInputElement>(null);
+
+  return (
+    <>
+      <div className="px-4">
+        <div className="relative -mt-12 w-fit rounded-lg border-4 border-background bg-background">
+          <CompanyLogo name={name || "?"} src={logoSrc} size={80} loading="eager" />
+          <button
+            type="button"
+            aria-label="Change logo"
+            disabled={busy}
+            onClick={() => logoInput.current?.click()}
+            className={`${overlay} absolute inset-0 m-auto`}
+          >
+            <Icon d={camera} size={18} />
+          </button>
+          <input
+            ref={logoInput}
+            type="file"
+            hidden
+            accept={PROFILE_IMAGE_TYPES.join()}
+            onChange={(e) => (onLogoFile(e.target.files?.[0]), (e.target.value = ""))}
+          />
+        </div>
+      </div>
+
+      <div className="space-y-4 px-4">
+        <Field label="Name">
+          <input
+            required
+            autoFocus={!lockSlug}
+            maxLength={LIMITS.name}
+            value={name}
+            onChange={(e) => {
+              const nextName = e.target.value;
+              const nextSlug = slugTouched ? slug : slugify(nextName).replace(/-member$/, "");
+              setName(nextName);
+              if (!slugTouched) setSlug(nextSlug);
+              onPage({ name: nextName, slug: nextSlug });
+            }}
+            placeholder="Acme Inc."
+            className={control}
+          />
+        </Field>
+        <Field label="Page URL" hint="3-30 letters, numbers, hyphens">
+          <div className="flex h-10 items-center rounded-md border border-border pl-3 text-sm text-muted transition-colors focus-within:border-ring">
+            <span>/company/</span>
+            <input
+              required
+              minLength={3}
+              maxLength={30}
+              pattern="[a-zA-Z0-9]+(-[a-zA-Z0-9]+)*"
+              value={slug}
+              onChange={(e) => {
+                const nextSlug = e.target.value;
+                setSlug(nextSlug);
+                setSlugTouched(true);
+                onPage({ name, slug: nextSlug });
+              }}
+              autoCapitalize="none"
+              spellCheck={false}
+              className="h-full min-w-0 flex-1 bg-transparent px-1 text-foreground outline-none max-sm:text-base"
+            />
+          </div>
+        </Field>
+        {children}
+      </div>
+    </>
+  );
+}
 
 /** Cover, logo, name, actions and tabs of a company page. The tab pages render below it. */
 export function CompanyHeader({ company: c }: { company: Company }) {
@@ -96,7 +194,7 @@ export function CompanyHeader({ company: c }: { company: Company }) {
         <div className="px-4">
           <div className="flex items-end justify-between gap-3">
             <div className="-mt-10 rounded-lg border-4 border-background bg-background">
-              <CompanyLogo name={c.name} src={c.logoUrl} size={80} />
+              <CompanyLogo name={c.name} src={c.logoUrl} size={80} loading="eager" />
             </div>
             <div className="flex flex-wrap justify-end gap-2 pt-3">
               {c.me.role && (
@@ -211,10 +309,11 @@ export function CompanyForm({ company: c }: { company?: Company }) {
   const [logo, setLogo] = useState<Picked | null>(null);
   const [cover, setCover] = useState<Picked | null>(null);
   const [coverRemoved, setCoverRemoved] = useState(false);
-  const [name, setName] = useState(c?.name ?? "");
-  const [slug, setSlug] = useState(c?.slug ?? "");
-  const [slugTouched, setSlugTouched] = useState(!!c);
-  const logoInput = useRef<HTMLInputElement>(null);
+  // Latest name and slug, written from PageIdentity so a keystroke doesn't re-render this form.
+  const page = useRef<PageName>({ name: c?.name ?? "", slug: c?.slug ?? "" });
+  const rememberPage = (next: PageName) => {
+    page.current = next;
+  };
   const coverInput = useRef<HTMLInputElement>(null);
   const unsaved = dirty || !!logo || !!cover || coverRemoved;
   useUnsavedGuard(unsaved && !busy);
@@ -250,8 +349,8 @@ export function CompanyForm({ company: c }: { company?: Company }) {
         cover && uploadImage(cover.blob, "company"),
       ]);
       const input: PageInput = {
-        name,
-        slug,
+        name: page.current.name,
+        slug: page.current.slug,
         tagline: val("tagline"),
         about: val("about"),
         website: val("website"),
@@ -278,8 +377,6 @@ export function CompanyForm({ company: c }: { company?: Company }) {
   }
 
   const coverSrc = cover?.url ?? (coverRemoved ? null : c?.coverUrl);
-  const overlay =
-    "flex size-9 items-center justify-center rounded-full bg-black/60 text-white transition-colors hover:bg-black/80 disabled:opacity-50";
   const options = (list: string[]) => [{ value: "", label: "Choose…" }, ...list.map((v) => ({ value: v, label: v }))];
 
   return (
@@ -330,59 +427,15 @@ export function CompanyForm({ company: c }: { company?: Company }) {
           )}
         />
       </div>
-      <div className="px-4">
-        <div className="relative -mt-12 w-fit rounded-lg border-4 border-background bg-background">
-          <CompanyLogo name={name || "?"} src={logo?.url ?? c?.logoUrl} size={80} />
-          <button
-            type="button"
-            aria-label="Change logo"
-            disabled={busy}
-            onClick={() => logoInput.current?.click()}
-            className={`${overlay} absolute inset-0 m-auto`}
-          >
-            <Icon d={camera} size={18} />
-          </button>
-          <input
-            ref={logoInput}
-            type="file"
-            hidden
-            accept={PROFILE_IMAGE_TYPES.join()}
-            onChange={(e) => (pick(e.target.files?.[0], AVATAR_PX, setLogo), (e.target.value = ""))}
-          />
-        </div>
-      </div>
-
-      <div className="space-y-4 px-4">
-        <Field label="Name">
-          <input
-            required
-            autoFocus={!c}
-            maxLength={LIMITS.name}
-            value={name}
-            onChange={(e) => (
-              setName(e.target.value),
-              !slugTouched && setSlug(slugify(e.target.value).replace(/-member$/, ""))
-            )}
-            placeholder="Acme Inc."
-            className={control}
-          />
-        </Field>
-        <Field label="Page URL" hint="3-30 letters, numbers, hyphens">
-          <div className="flex h-10 items-center rounded-md border border-border pl-3 text-sm text-muted transition-colors focus-within:border-ring">
-            <span>/company/</span>
-            <input
-              required
-              minLength={3}
-              maxLength={30}
-              pattern="[a-zA-Z0-9]+(-[a-zA-Z0-9]+)*"
-              value={slug}
-              onChange={(e) => (setSlug(e.target.value), setSlugTouched(true))}
-              autoCapitalize="none"
-              spellCheck={false}
-              className="h-full min-w-0 flex-1 bg-transparent px-1 text-foreground outline-none max-sm:text-base"
-            />
-          </div>
-        </Field>
+      <PageIdentity
+        onPage={rememberPage}
+        initialName={c?.name ?? ""}
+        initialSlug={c?.slug ?? ""}
+        lockSlug={!!c}
+        logoSrc={logo?.url ?? c?.logoUrl}
+        busy={busy}
+        onLogoFile={(file) => pick(file, AVATAR_PX, setLogo)}
+      >
         <Field label="Tagline" hint="optional">
           <input
             name="tagline"
@@ -476,7 +529,7 @@ export function CompanyForm({ company: c }: { company?: Company }) {
             {c ? "Save" : "Create page"}
           </button>
         </div>
-      </div>
+      </PageIdentity>
     </form>
   );
 }
@@ -553,82 +606,5 @@ export function AdminList({ company, admins, viewerId }: { company: Company; adm
         </form>
       )}
     </section>
-  );
-}
-
-/**
- * A company text field with page suggestions (LinkedIn's experience typeahead). Typing frees the link; picking a page
- * links it (its logo shows on the profile). Anything without a page stays plain text with a grey logo.
- */
-export function CompanyPicker({
-  value,
-  companyId,
-  logoUrl,
-  onChange,
-  invalid,
-}: {
-  value: string;
-  companyId?: string;
-  logoUrl?: string | null;
-  onChange: (company: string, companyId?: string, logoUrl?: string | null) => void;
-  invalid?: boolean;
-}) {
-  const [hits, setHits] = useState<CompanyCard[]>([]);
-  const [open, setOpen] = useState(false);
-  const listId = useId();
-
-  useEffect(() => {
-    if (!open || value.trim().length < 2) return;
-    const t = setTimeout(() => findCompanies(value).then(setHits, () => {}), 200);
-    return () => clearTimeout(t);
-  }, [value, open]);
-
-  const shown = open && value.trim().length >= 2 ? hits : [];
-  return (
-    <div className="relative">
-      <div
-        className={`flex h-10 items-center gap-2 rounded-md border px-2 transition-colors focus-within:border-ring ${invalid ? "border-danger" : "border-border"}`}
-      >
-        <CompanyLogo name={value || "?"} src={companyId ? logoUrl : null} size={24} />
-        <input
-          value={value}
-          onChange={(e) => (onChange(e.target.value), setOpen(true))}
-          onFocus={() => setOpen(true)}
-          onBlur={() => setTimeout(() => setOpen(false), 150)}
-          maxLength={100}
-          role="combobox"
-          aria-controls={listId}
-          aria-expanded={shown.length > 0}
-          aria-autocomplete="list"
-          placeholder="Search or type a company"
-          className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted max-sm:text-base"
-        />
-        {companyId && <span className="shrink-0 text-xs text-success">Linked</span>}
-      </div>
-      {shown.length > 0 && (
-        <ul
-          id={listId}
-          role="listbox"
-          className="absolute inset-x-0 top-11 z-20 max-h-64 overflow-auto rounded-md border border-border bg-background py-1 shadow-lg"
-        >
-          {shown.map((h) => (
-            <li key={h.id} role="option" aria-selected={h.id === companyId}>
-              <button
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => (onChange(h.name, h.id, h.logoUrl), setOpen(false))}
-                className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors hover:bg-surface-hover"
-              >
-                <CompanyLogo name={h.name} src={h.logoUrl} size={28} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{h.name}</span>
-                  {h.industry && <span className="block truncate text-xs text-muted">{h.industry}</span>}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
   );
 }

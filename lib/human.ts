@@ -46,15 +46,22 @@ export async function verifyTurnstile(token: unknown, ip: string | null) {
   return false;
 }
 
-// Cookie value: "<expiry ms>.<HMAC-SHA256(expiry)>", keyed by the Turnstile secret (server-only, rotates with the widget)
-const key = () =>
-  crypto.subtle.importKey(
+// Cookie value: "<expiry ms>.<HMAC-SHA256(expiry)>", keyed by the Turnstile secret (server-only, rotates with the widget).
+// importKey is the slow part; one key per secret is reused for every sign and verify.
+let hmac: { secret: string; key: CryptoKey } | undefined;
+async function key() {
+  const secret = env.TURNSTILE_SECRET;
+  if (hmac?.secret === secret) return hmac.key;
+  const cryptoKey = await crypto.subtle.importKey(
     "raw",
-    new TextEncoder().encode(`human-pass:${env.TURNSTILE_SECRET}`),
+    new TextEncoder().encode(`human-pass:${secret}`),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign", "verify"],
   );
+  hmac = { secret, key: cryptoKey };
+  return cryptoKey;
+}
 const hex = (b: ArrayBuffer) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
 
 // __Host- (Secure, whole site, no Domain) in production. Plain http is local dev only, where some browsers refuse Secure cookies.
