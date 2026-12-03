@@ -54,15 +54,51 @@ export function Modal({
   );
 }
 
-type Toast = { id: number; text: string; tone?: "error" };
+type ToastAction = { label: string; run: () => void };
+type Toast = { id: number; text: string; tone?: "error"; action?: ToastAction };
 type Ask = { title: string; body?: string; confirm: string; danger?: boolean; resolve: (ok: boolean) => void };
 
 let pushToast: ((t: Toast) => void) | null = null;
 let openAsk: ((a: Ask) => void) | null = null;
 
-/** A short message at the bottom-left of the screen, announced to screen readers. Pass "error" for failures. */
-export function toast(text: string, tone?: "error") {
-  pushToast?.({ id: Date.now() + Math.random(), text, tone });
+/** A short message at the bottom-right of the screen, announced to screen readers. Pass "error" for failures,
+ *  and an optional action ("See it", "Again") shown as shimmering text after the message. */
+export function toast(text: string, tone?: "error", action?: ToastAction) {
+  pushToast?.({ id: Date.now() + Math.random(), text, tone, action });
+}
+
+/** Still faces: a smile for success, a worried "oh" for errors. */
+function ToastFace({ error }: { error?: boolean }) {
+  const ink = "rgb(0 0 0 / 0.75)";
+  return (
+    <svg width={18} height={18} viewBox="0 0 24 24" aria-hidden className="shrink-0">
+      <circle cx="12" cy="12" r="10" fill={error ? "var(--danger)" : "var(--success)"} />
+      {error ? (
+        <>
+          <path
+            d="M7.4 9.8 9.9 8.6M16.6 9.8 14.1 8.6"
+            fill="none"
+            stroke={ink}
+            strokeWidth={1.6}
+            strokeLinecap="round"
+          />
+          <circle cx="12" cy="15.4" r="1.9" fill={ink} />
+        </>
+      ) : (
+        <>
+          <circle cx="8.8" cy="10" r="1.3" fill={ink} />
+          <circle cx="15.2" cy="10" r="1.3" fill={ink} />
+          <path
+            d="M8 13.8c1 1.6 2.3 2.4 4 2.4s3-.8 4-2.4"
+            fill="none"
+            stroke={ink}
+            strokeWidth={1.8}
+            strokeLinecap="round"
+          />
+        </>
+      )}
+    </svg>
+  );
 }
 
 /** Styled replacement for window.confirm. Resolves true when the action is confirmed. */
@@ -110,22 +146,58 @@ export function Feedback() {
               animate={{ opacity: 1, x: 0, scale: 1 }}
               exit={{ opacity: 0, ...(reduce ? {} : { x: 16, scale: 0.96 }), transition: spring.moderate.exit }}
               transition={reduce ? { duration: 0.12 } : spring.slow}
-              className="pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-xl border border-border bg-surface py-2 pl-3 pr-1.5 text-sm text-foreground shadow-(--shadow-pop) sm:w-auto sm:min-w-72"
+              className="pointer-events-auto flex max-w-full items-center gap-2.5 rounded-full border border-border bg-surface py-2 pl-2.5 pr-3.5 text-sm font-medium text-foreground shadow-(--shadow-pop)"
             >
-              <span
-                className={`flex size-6 shrink-0 items-center justify-center rounded-full bg-surface-hover ${t.tone ? "text-danger" : "text-success"}`}
-              >
-                <Icon d={t.tone ? icons.close : icons.check} size={14} />
-              </span>
-              <p className="flex-1 font-medium">{t.text}</p>
-              <button
-                type="button"
-                aria-label="Dismiss"
-                onClick={() => dismiss(t.id)}
-                className="flex size-7 shrink-0 items-center justify-center rounded-md max-sm:size-10 text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
-              >
-                <Icon d={icons.close} size={14} />
-              </button>
+              <ToastFace error={!!t.tone} />
+              <p className="min-w-0 truncate">{t.text}</p>
+              {t.action && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    dismiss(t.id);
+                    t.action?.run();
+                  }}
+                  className={cn("toast-action", t.tone ? "text-danger" : "text-success")}
+                >
+                  {t.tone ? (
+                    <>
+                      <svg
+                        className="toast-spin"
+                        width={14}
+                        height={14}
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth={2.2}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden
+                      >
+                        <path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5" />
+                      </svg>
+                      <span className="toast-shimmer">{t.action.label}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="toast-shimmer">{t.action.label}</span>
+                      <svg
+                        className="toast-nudge"
+                        width={14}
+                        height={14}
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth={2.2}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden
+                      >
+                        <path d="M7 17 17 7M8 7h9v9" />
+                      </svg>
+                    </>
+                  )}
+                </button>
+              )}
             </motion.div>
           ))}
         </AnimatePresence>

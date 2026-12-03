@@ -443,6 +443,66 @@ select option {
     0 0 12px var(--background);
 }
 
+/* Toast action ("See it", "Again"): a glint sweeps across the label while the icon nudges or spins in step.
+   The base colour comes from currentColor (text-success / text-danger), so it follows the theme. */
+.toast-action {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .toast-shimmer {
+    background-image: linear-gradient(
+      100deg,
+      currentColor 35%,
+      color-mix(in oklab, currentColor 45%, white) 50%,
+      currentColor 65%
+    );
+    background-size: 250% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: toast-sweep 2.4s linear infinite;
+  }
+  .toast-nudge {
+    animation: toast-nudge 2.4s ease-in-out infinite;
+  }
+  .toast-spin {
+    animation: toast-spin 2.4s cubic-bezier(0.5, 0, 0.3, 1) infinite;
+  }
+}
+@keyframes toast-sweep {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -150% 0;
+  }
+}
+@keyframes toast-nudge {
+  0%,
+  60%,
+  100% {
+    transform: translate(0);
+  }
+  70% {
+    transform: translate(2px, -2px);
+  }
+}
+@keyframes toast-spin {
+  0%,
+  55% {
+    transform: rotate(0);
+  }
+  85%,
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
 /* Landing text reveal (DiaReveal): a colour band sweeps left → right across each text element, then it settles on its
    own colour. No background-attachment: fixed (with background-clip: text it can render blank in Safari). Each element's own
    currentColor is the settled colour, and the fill stays transparent until the band has passed. Two background layers
