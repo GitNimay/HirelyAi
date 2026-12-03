@@ -279,15 +279,28 @@ export function QuickNotifications({ initial }: { initial: Notification[] }) {
     actions.markRead(n.id).catch(() => {});
   }
 
+  function readAll() {
+    setItems((l) => l.map((x) => ({ ...x, read: true })));
+    actions.markAllRead().catch(reload);
+  }
+
   return (
-    <section aria-labelledby="quick-notifs" className="border border-border bg-background">
-      <div className="flex h-11 items-center justify-between border-b border-border px-4">
-        <h2 id="quick-notifs" className="text-sm font-medium">
+    <section aria-labelledby="quick-notifs" className="border border-border bg-background light:bg-surface">
+      <div className="flex h-12 items-center justify-between border-b border-border pl-4 pr-2">
+        <h2 id="quick-notifs" className="text-[15px] font-semibold tracking-tight">
           Notifications
         </h2>
-        <Link href="/dashboard/notifications" className="text-xs text-link hover:underline">
-          See all
-        </Link>
+        {items.some((n) => !n.read) && (
+          <button
+            type="button"
+            title="Mark all as read"
+            aria-label="Mark all as read"
+            onClick={readAll}
+            className={btnGhost}
+          >
+            <Icon d={icons.check} size={16} />
+          </button>
+        )}
       </div>
       {items.length === 0 ? (
         <p className="flex flex-col items-center gap-2 px-4 py-6 text-center text-sm text-muted">
@@ -297,33 +310,41 @@ export function QuickNotifications({ initial }: { initial: Notification[] }) {
       ) : (
         <ul>
           {items.map((n) => (
-            <li key={n.id} className="border-b border-border last:border-b-0">
+            <li key={n.id} className="border-b border-dashed border-border last:border-b-0">
               <Link
                 href={n.link}
                 onClick={() => open(n)}
-                className="flex gap-2.5 px-4 py-3 outline-none transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover"
+                className="flex gap-3 px-4 py-3.5 outline-none transition-colors hover:bg-surface focus-visible:bg-surface light:hover:bg-surface-hover light:focus-visible:bg-surface-hover"
               >
-                <span className="relative shrink-0 self-start">
-                  <Avatar name={n.actors[0]?.name ?? "?"} src={n.actors[0]?.imageUrl ?? undefined} size={32} />
-                  <span className="absolute -bottom-1 -right-1 flex size-4 items-center justify-center rounded-full border-2 border-background bg-surface-hover text-foreground">
-                    <Icon d={ICON[n.type]} size={8} />
-                  </span>
-                </span>
+                <Avatar name={n.actors[0]?.name ?? "?"} src={n.actors[0]?.imageUrl ?? undefined} size={32} />
                 <span className="min-w-0 flex-1">
-                  <span className="line-clamp-2 text-xs leading-snug">
+                  <span className="block truncate text-[13px] leading-[18px]">
                     <span className="font-medium">{who(n.actors, n.count)}</span>{" "}
                     <span className="text-muted">{verb(n.type, n.body)}</span>
                   </span>
-                  <span className="mt-1 flex items-center gap-1.5 text-xs tabular-nums text-muted">
+                  <span
+                    className={`block text-xs leading-4 tabular-nums ${n.read ? "text-muted" : "font-medium text-foreground"}`}
+                  >
                     {ago(n.at)}
-                    {!n.read && <span aria-label="Unread" className="size-1.5 rounded-full bg-link" />}
+                    {!n.read && <span className="sr-only"> · Unread</span>}
                   </span>
+                  {hasPreview(n.type) && n.body && (
+                    <span className="mt-2 block truncate border border-border bg-surface px-2.5 py-2 text-[13px] leading-[18px] light:bg-background">
+                      {n.body}
+                    </span>
+                  )}
                 </span>
               </Link>
             </li>
           ))}
         </ul>
       )}
+      <Link
+        href="/dashboard/notifications"
+        className="flex h-10 items-center justify-center border-t border-border text-sm font-medium outline-none transition-colors hover:bg-surface focus-visible:bg-surface light:hover:bg-surface-hover light:focus-visible:bg-surface-hover"
+      >
+        See all
+      </Link>
     </section>
   );
 }
