@@ -572,9 +572,9 @@ function SuggestionCard({
         title="Not interested"
         aria-label={`Dismiss ${p.name}`}
         onClick={onDismiss}
-        className={`${btnGhost} absolute right-1.5 top-1.5 size-7 px-0 max-sm:size-9 hover:bg-background`}
+        className={`${btnGhost} group absolute right-1.5 top-1.5 size-8 px-0 max-sm:size-10 hover:bg-background`}
       >
-        <Icon d={icons.close} size={14} />
+        <Icon d={icons.close} size={18} className="text-foreground/70 group-hover:text-foreground" />
       </button>
       <Link
         href={profileHref(p)}
