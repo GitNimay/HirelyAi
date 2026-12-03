@@ -2,24 +2,17 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { memo, useEffect, useEffectEvent, useRef, useState } from "react";
 import * as actions from "@/app/dashboard/actions";
 import { loadUserPosts } from "@/app/in/actions";
 import type { Comment, MediaInput } from "@/app/dashboard/actions";
 import type { FeedPost, FeedTab, ProfileTab } from "@/lib/feed";
-import {
-  isVideo,
-  MAX_ALT_CHARS,
-  MAX_COMMENT_CHARS,
-  MAX_IMAGES,
-  MAX_POST_CHARS,
-  maxBytes,
-  MEDIA_TYPES,
-} from "@/lib/media";
+import { isVideo, MAX_COMMENT_CHARS, MAX_POST_CHARS } from "@/lib/media";
 import { profileHref } from "@/lib/profile-fields";
 import { moveReaction, type Reaction } from "@/lib/reactions";
-import { playLike, playPost, unlockSfx } from "@/lib/sfx";
+import { playLike } from "@/lib/sfx";
 import { cn } from "@/lib/utils";
+import { Composer, MediaButtons, MediaPreviews, useMediaDraft, type AsCompany } from "./composer";
 import { ask, Clamp, Menu, Modal, scrollToTop, setParam, Tabs, toast } from "./kit";
 import { FeedVideo } from "./feed-video";
 import { ReactionButton } from "./reaction-button";
@@ -29,18 +22,35 @@ import { useRealtime } from "./use-realtime";
 
 type Viewer = { id: string; name: string; imageUrl?: string };
 type Page = { posts: FeedPost[]; next: string | null };
+type Handlers = {
+  react: (p: FeedPost, kind: Reaction | null) => void;
+  repost: (p: FeedPost) => void;
+  follow: (authorId: string) => void;
+  edit: (p: FeedPost, body: string, media: MediaInput[]) => Promise<string | null>;
+  remove: (p: FeedPost) => void;
+};
 
-const iconBtn =
-  "flex h-8 min-h-10 sm:min-h-0 items-center gap-1.5 rounded-md px-2 text-sm text-muted transition-[background-color,color,transform,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-surface hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 motion-safe:active:scale-[0.94]";
 const errMsg = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong");
+// One formatter per shape, built once. Same options as the old per-render toLocale* calls.
+// Date.toLocaleString() defaults: numeric date and time (a bare DateTimeFormat would drop the time)
+const editedStamp = new Intl.DateTimeFormat(undefined, {
+  year: "numeric",
+  month: "numeric",
+  day: "numeric",
+  hour: "numeric",
+  minute: "numeric",
+  second: "numeric",
+});
+const hoverStamp = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+const timeShort = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
+const dateMedium = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+/** "10:42 AM · Dec 3, 2026" */
+const fullTime = (ms: number) => `${timeShort.format(ms)} · ${dateMedium.format(ms)}`;
 
 /**
  * Home timeline, a single post when `single` (share links), or one member's posts / likes when `list` (profile tabs:
  * no header or composer, same cards and live updates). Live via /api/realtime.
  */
-/** `list.compose`: a company page's Posts tab for its admins: a composer that posts as the company. */
-type AsCompany = { id: string; name: string; logoUrl: string | null };
-
 // `followingIds` only matters for the main feed's "new posts" pill; single posts and profile/company lists don't read it
 export function Feed({
   viewer,
@@ -64,6 +74,7 @@ export function Feed({
   const [following, setFollowing] = useState(() => new Set(followingIds));
   const sentinel = useRef<HTMLDivElement>(null);
 
+  // Untouched posts keep their object identity so a memoized card can skip the render
   const patch = (id: string, fn: (p: FeedPost) => Partial<FeedPost>) =>
     setPage((pg) => ({ ...pg, posts: pg.posts.map((p) => (p.id === id ? { ...p, ...fn(p) } : p)) }));
 
@@ -133,7 +144,16 @@ export function Feed({
     return () => io.disconnect();
   }, []);
 
-  const handlers = {
+  const handlersRef = useRef<Handlers>(null!);
+  // Stable for the life of the feed. Calls go through handlersRef, so one like re-renders only that card.
+  const [cardHandlers] = useState<Handlers>(() => ({
+    react: (p, kind) => handlersRef.current.react(p, kind),
+    repost: (p) => handlersRef.current.repost(p),
+    follow: (authorId) => handlersRef.current.follow(authorId),
+    edit: (p, body, media) => handlersRef.current.edit(p, body, media),
+    remove: (p) => handlersRef.current.remove(p),
+  }));
+  const handlers: Handlers = {
     async react(p: FeedPost, kind: Reaction | null) {
       if (kind === p.reaction) return;
       if (kind) playLike();
@@ -204,6 +224,9 @@ export function Feed({
       toast("Post deleted");
     },
   };
+  // Stable card callbacks read this when they run. It has to be current for this commit, before child effects.
+  // eslint-disable-next-line react-hooks/refs -- ref-forwarding: writing it here is the update, not a render dependency
+  handlersRef.current = handlers;
 
   return (
     <>
@@ -255,7 +278,7 @@ export function Feed({
       )}
 
       {page.posts.map((p) => (
-        <PostCard key={p.entryId} post={p} viewer={viewer} detail={single} {...handlers} />
+        <PostCard key={p.entryId} post={p} viewer={viewer} detail={single} {...cardHandlers} />
       ))}
 
       {!single && (
@@ -282,311 +305,6 @@ export function Feed({
 }
 
 const mediaUrl = (key: string) => `/api/media/${key}`;
-
-/** A post's media while composing or editing: already-stored files (key) plus new local files (file), each with alt text. */
-type DraftItem = { key?: string; file?: File; type: string; url: string; alt: string };
-
-function useMediaDraft(initial: FeedPost["media"] = []) {
-  const [items, setItems] = useState<DraftItem[]>(() =>
-    initial.map((m) => ({ ...m, alt: m.alt ?? "", url: mediaUrl(m.key) })),
-  );
-  const [error, setError] = useState("");
-
-  function add(list: FileList | null) {
-    const picked = Array.from(list ?? []);
-    const types = [...items.map((i) => i.type), ...picked.map((f) => f.type)];
-    const videos = types.filter(isVideo).length;
-    const bad = picked.find((f) => !MEDIA_TYPES[f.type]);
-    const big = picked.find((f) => f.size > maxBytes(f.type));
-    if (bad) setError("Only JPEG, PNG, WebP, GIF, MP4 and WebM are supported");
-    else if (big) setError(`${big.name} is too large (max ${maxBytes(big.type) / 1024 / 1024} MB)`);
-    else if (videos > 1 || (videos && types.length > 1) || types.length > MAX_IMAGES)
-      setError(`Add up to ${MAX_IMAGES} images or 1 video`);
-    else {
-      setError("");
-      setItems((xs) => [
-        ...xs,
-        ...picked.map((file) => ({ file, type: file.type, url: URL.createObjectURL(file), alt: "" })),
-      ]);
-    }
-  }
-
-  function remove(i: number) {
-    if (items[i].file) URL.revokeObjectURL(items[i].url);
-    setItems((xs) => xs.filter((_, j) => j !== i));
-  }
-
-  const setAlt = (i: number, alt: string) => setItems((xs) => xs.map((x, j) => (j === i ? { ...x, alt } : x)));
-
-  /** Upload new files (in order) and return the post's media: keys plus descriptions. */
-  async function upload(): Promise<MediaInput[]> {
-    const out: MediaInput[] = [];
-    for (const it of items) {
-      if (it.key) {
-        out.push({ key: it.key, alt: it.alt });
-        continue;
-      }
-      const res = await fetch("/api/uploads", { method: "PUT", headers: { "Content-Type": it.type }, body: it.file });
-      const json = (await res.json()) as { key?: string; error?: string };
-      if (!res.ok || !json.key) throw new Error(json.error || "Upload failed");
-      out.push({ key: json.key, alt: it.alt });
-    }
-    return out;
-  }
-
-  function clear() {
-    items.forEach((i) => i.file && URL.revokeObjectURL(i.url));
-    setItems([]);
-  }
-
-  return { items, error, setError, add, remove, setAlt, upload, clear, hasNew: items.some((i) => i.file) };
-}
-
-type MediaDraft = ReturnType<typeof useMediaDraft>;
-
-function MediaPreviews({ draft, disabled }: { draft: MediaDraft; disabled: boolean }) {
-  const { items } = draft;
-  const [describing, setDescribing] = useState<number | null>(null);
-  if (items.length === 0) return null;
-  return (
-    <div className={`mt-2 grid gap-2 ${items.length > 1 ? "grid-cols-2" : ""}`}>
-      {items.map((it, i) => (
-        <div key={it.url} className="relative overflow-hidden rounded-xl border border-border bg-surface">
-          {isVideo(it.type) ? (
-            <video src={it.url} controls preload="metadata" className="max-h-[360px] w-full bg-black" />
-          ) : (
-            // eslint-disable-next-line @next/next/no-img-element -- blob preview or auth-gated R2 media
-            <img
-              src={it.url}
-              alt={it.alt}
-              className={`w-full object-cover ${items.length > 1 ? "aspect-square" : "max-h-[360px]"}`}
-            />
-          )}
-          <button
-            type="button"
-            aria-label="Remove"
-            onClick={() => draft.remove(i)}
-            disabled={disabled}
-            className="absolute right-2 top-2 min-h-10 min-w-10 rounded-full bg-black/70 p-1.5 text-white hover:bg-black sm:min-h-0 sm:min-w-0"
-          >
-            <Icon d={icons.close} size={14} />
-          </button>
-          {!isVideo(it.type) && (
-            // X-style "ALT" chip: describes the image for people using screen readers
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => setDescribing(i)}
-              aria-label={it.alt ? `Edit image description: ${it.alt}` : "Add image description"}
-              className="absolute bottom-2 left-2 inline-flex h-6 min-h-10 items-center gap-1 rounded-md bg-black/70 px-2 text-xs font-medium text-white hover:bg-black sm:min-h-0"
-            >
-              {it.alt && <Icon d={icons.check} size={12} />}
-              ALT
-            </button>
-          )}
-        </div>
-      ))}
-      {describing !== null && items[describing] && (
-        <AltDialog
-          url={items[describing].url}
-          initial={items[describing].alt}
-          onSave={(alt) => draft.setAlt(describing, alt)}
-          onClose={() => setDescribing(null)}
-        />
-      )}
-    </div>
-  );
-}
-
-function AltDialog({
-  url,
-  initial,
-  onSave,
-  onClose,
-}: {
-  url: string;
-  initial: string;
-  onSave: (alt: string) => void;
-  onClose: () => void;
-}) {
-  const [alt, setAlt] = useState(initial);
-  return (
-    <Modal title="Image description" onClose={onClose}>
-      <form
-        className="space-y-4 p-5"
-        onSubmit={(e) => {
-          e.preventDefault();
-          onSave(alt.trim());
-          onClose();
-        }}
-      >
-        {/* eslint-disable-next-line @next/next/no-img-element -- blob preview or auth-gated R2 media */}
-        <img src={url} alt="" className="max-h-56 w-full rounded-lg border border-border bg-surface object-contain" />
-        <label className="block space-y-1.5">
-          <span className="flex items-baseline justify-between text-sm font-medium">
-            Description
-            <span className="text-xs font-normal tabular-nums text-muted">
-              {alt.length}/{MAX_ALT_CHARS}
-            </span>
-          </span>
-          <textarea
-            data-autofocus
-            value={alt}
-            onChange={(e) => setAlt(e.target.value)}
-            maxLength={MAX_ALT_CHARS}
-            rows={3}
-            placeholder="What's in this image? For people using screen readers."
-            className="w-full resize-none rounded-md border border-border bg-surface px-3 py-2 text-sm leading-relaxed outline-none placeholder:text-muted focus:border-ring"
-          />
-        </label>
-        <div className="flex justify-end gap-2">
-          <button type="button" className={`${btnGhost} min-h-10 sm:min-h-0`} onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" className={`${btnPrimary} min-h-10 sm:min-h-0`}>
-            Save
-          </button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
-function MediaButtons({ draft, disabled }: { draft: MediaDraft; disabled: boolean }) {
-  const imageInput = useRef<HTMLInputElement>(null);
-  const videoInput = useRef<HTMLInputElement>(null);
-  const { items } = draft;
-  const hasVideo = items.some((i) => isVideo(i.type));
-  return (
-    <div className="flex gap-1">
-      <input
-        ref={imageInput}
-        type="file"
-        hidden
-        multiple
-        accept="image/jpeg,image/png,image/webp,image/gif"
-        onChange={(e) => (draft.add(e.target.files), (e.target.value = ""))}
-      />
-      <input
-        ref={videoInput}
-        type="file"
-        hidden
-        accept="video/mp4,video/webm"
-        onChange={(e) => (draft.add(e.target.files), (e.target.value = ""))}
-      />
-      <button
-        type="button"
-        className={iconBtn}
-        disabled={disabled || hasVideo || items.length >= MAX_IMAGES}
-        onClick={() => imageInput.current?.click()}
-      >
-        <Icon d={icons.photo} size={16} />
-        <span className="hidden sm:inline">Photo</span>
-      </button>
-      <button
-        type="button"
-        className={iconBtn}
-        disabled={disabled || items.length > 0}
-        onClick={() => videoInput.current?.click()}
-      >
-        <Icon d={icons.video} size={16} />
-        <span className="hidden sm:inline">Video</span>
-      </button>
-    </div>
-  );
-}
-
-export function Composer({
-  viewer,
-  company,
-  onPosted,
-}: {
-  viewer: Viewer;
-  company?: AsCompany;
-  onPosted: (p: FeedPost) => void;
-}) {
-  const [body, setBody] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [focused, setFocused] = useState(false);
-  const media = useMediaDraft();
-  const router = useRouter();
-
-  async function submit() {
-    unlockSfx(); // upload can outlast the click's audio permission
-    setBusy(true);
-    media.setError("");
-    try {
-      const res = await actions.createPost({ body, media: await media.upload(), companyId: company?.id });
-      if ("error" in res) throw new Error(res.error);
-      media.clear();
-      setBody("");
-      onPosted(res.post);
-      playPost();
-      const href = `/dashboard/post/${res.post.id}`;
-      toast("Post published", undefined, { label: "See it", run: () => router.push(href) });
-    } catch (e) {
-      media.setError(errMsg(e));
-      toast("Couldn't publish your post", "error", { label: "Again", run: submit });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const canPost = !busy && (body.trim().length > 0 || media.items.length > 0);
-
-  return (
-    <section data-tour="composer" className="flex gap-3 border-b border-border p-4 max-sm:px-4 max-sm:py-3">
-      {company ? (
-        <CompanyLogo name={company.name} src={company.logoUrl} size={40} />
-      ) : (
-        <Avatar name={viewer.name} src={viewer.imageUrl} />
-      )}
-      <div className="min-w-0 flex-1">
-        <textarea
-          rows={Math.min(8, Math.max(2, body.split("\n").length))}
-          value={body}
-          maxLength={MAX_POST_CHARS}
-          onChange={(e) => setBody(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && canPost && submit()}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          placeholder={company ? `Post as ${company.name}` : "Share an update or opportunity"}
-          aria-label="Write a post"
-          className="w-full resize-none bg-transparent pt-2 text-sm leading-relaxed placeholder:text-muted outline-none max-sm:pt-2.5 max-sm:[field-sizing:content]"
-        />
-        <MediaPreviews draft={media} disabled={busy} />
-        {media.error && (
-          <p role="alert" className="mt-2 text-sm text-danger">
-            {media.error}
-          </p>
-        )}
-        <div className="mt-2 flex items-center justify-between max-sm:-ml-2">
-          <MediaButtons draft={media} disabled={busy} />
-          <div className="flex items-center gap-3">
-            {focused && canPost && (
-              <span className="hidden text-xs text-muted sm:inline">Ctrl / ⌘ + Enter to post</span>
-            )}
-            {body.length > MAX_POST_CHARS - 200 && (
-              <span className="text-xs tabular-nums text-muted">{MAX_POST_CHARS - body.length}</span>
-            )}
-            <button
-              aria-busy={busy}
-              type="button"
-              disabled={!canPost}
-              onClick={submit}
-              className={cn(
-                btnPrimary,
-                "min-h-10 px-4 sm:min-h-0 max-sm:h-8 max-sm:min-h-8 max-sm:rounded-full max-sm:px-4",
-              )}
-            >
-              Post
-            </button>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
 
 /** Inline editor for an own post: text plus keep/remove/add photos or a video. */
 function PostEditor({ post, save, onDone }: { post: FeedPost; save: Handlers["edit"]; onDone: () => void }) {
@@ -657,14 +375,6 @@ function PostEditor({ post, save, onDone }: { post: FeedPost; save: Handlers["ed
   );
 }
 
-type Handlers = {
-  react: (p: FeedPost, kind: Reaction | null) => void;
-  repost: (p: FeedPost) => void;
-  follow: (authorId: string) => void;
-  edit: (p: FeedPost, body: string, media: MediaInput[]) => Promise<string | null>;
-  remove: (p: FeedPost) => void;
-};
-
 // X-style actions: icon + count, a soft tinted pill on hover. px-2 so the glyph lines up with text when the row sits at -ml-2.
 const act =
   "flex h-9 items-center gap-1.5 rounded-full px-2 text-[13px] text-muted outline-none transition-[background-color,color,scale] duration-150 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 motion-safe:active:scale-[0.94]";
@@ -672,12 +382,9 @@ const moreBtn =
   "flex size-9 items-center justify-center rounded-full text-muted outline-none transition-colors hover:bg-link/10 hover:text-link focus-visible:ring-2 focus-visible:ring-ring";
 const num = (n: number) => (n > 0 ? <span className="tabular-nums">{n}</span> : null);
 const named = (label: string, n: number) => (n > 0 ? `${label}, ${n}` : label);
-/** "10:42 AM · Dec 3, 2026" */
-const fullTime = (ms: number) =>
-  `${new Date(ms).toLocaleTimeString(undefined, { timeStyle: "short" })} · ${new Date(ms).toLocaleDateString(undefined, { dateStyle: "medium" })}`;
 
 /** A timeline card, or the post page's focused post (`detail`): author on top, full-width text, stats, comments. */
-function PostCard({
+const PostCard = memo(function PostCard({
   post: p,
   viewer,
   detail,
@@ -869,7 +576,7 @@ function PostCard({
     <article
       onClick={open}
       className={cn(
-        "cursor-pointer border-b border-border px-4 pb-1 transition-colors hover:bg-surface",
+        "feed-card cursor-pointer border-b border-border px-4 pb-1 transition-colors hover:bg-surface",
         p.repostedBy ? "pt-2" : "pt-3",
       )}
     >
@@ -905,11 +612,7 @@ function PostCard({
                   · <Time ms={p.createdAt} />
                 </Link>
                 {p.editedAt && (
-                  <span
-                    className="shrink-0 text-muted"
-                    title={new Date(p.editedAt).toLocaleString()}
-                    suppressHydrationWarning
-                  >
+                  <span className="shrink-0 text-muted" title={editedStamp.format(p.editedAt)} suppressHydrationWarning>
                     · Edited
                   </span>
                 )}
@@ -924,16 +627,12 @@ function PostCard({
       </div>
     </article>
   );
-}
+});
 
 /** Relative time ("3h"), with the full date on hover and for assistive tech. */
 function Time({ ms }: { ms: number }) {
   return (
-    <time
-      dateTime={new Date(ms).toISOString()}
-      title={new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
-      suppressHydrationWarning
-    >
+    <time dateTime={new Date(ms).toISOString()} title={hoverStamp.format(ms)} suppressHydrationWarning>
       {ago(ms)}
     </time>
   );

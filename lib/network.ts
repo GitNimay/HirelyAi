@@ -53,9 +53,12 @@ const PERSON_BASE = `u.id, u.name, u.image_url, u.headline, u.handle, substr(u.b
 const PERSON = `${PERSON_BASE},
   (SELECT COUNT(*) FROM connections a JOIN connections b ON b.user_id = u.id AND b.peer_id = a.peer_id WHERE a.user_id = ?1) AS mutual`;
 
-/** The viewer's connections. Mutuals for all of them in one grouped pass, not a correlated count per row (quadratic). */
+/** Mutuals for everyone the viewer could be looking at, one grouped pass. Same count as the correlated PERSON subquery. */
+const MUTUALS = `WITH m AS (SELECT b.peer_id AS id, COUNT(*) AS n FROM connections a JOIN connections b ON b.user_id = a.peer_id WHERE a.user_id = ?1 GROUP BY b.peer_id)`;
+
+/** The viewer's connections. */
 const CONNECTIONS = `
-  WITH m AS (SELECT b.peer_id AS id, COUNT(*) AS n FROM connections a JOIN connections b ON b.user_id = a.peer_id WHERE a.user_id = ?1 GROUP BY b.peer_id)
+  ${MUTUALS}
   SELECT ${PERSON_BASE}, COALESCE(m.n, 0) AS mutual, c.created_at AS at
   FROM connections c JOIN users u ON u.id = c.peer_id LEFT JOIN m ON m.id = c.peer_id
   WHERE c.user_id = ?1 ORDER BY c.created_at DESC LIMIT 500`;
@@ -64,47 +67,68 @@ const CONNECTIONS = `
 const COUNTS = `SELECT COALESCE(u.connection_count, 0) AS connections, COALESCE(u.following_count, 0) AS following, COALESCE(u.follower_count, 0) AS followers
   FROM (SELECT 1) LEFT JOIN users u ON u.id = ?1`;
 
+const suggestExclude = (id: string) => `${id} <> ?1
+    AND ${id} NOT IN (SELECT peer_id FROM connections WHERE user_id = ?1)
+    AND ${id} NOT IN (SELECT to_id FROM invitations WHERE from_id = ?1)
+    AND ${id} NOT IN (SELECT from_id FROM invitations WHERE to_id = ?1)
+    AND ${id} NOT IN (SELECT peer_id FROM suggestion_dismissals WHERE user_id = ?1)`;
+
 /**
- * People you may know, LinkedIn style: friends-of-friends (triangle closing) dominate, then follow edges
- * and people whose posts you engaged with; everyone else fills in for new members.
- * ponytail: scored in one SQL pass incl. a full users scan for cold start; move to a precomputed
- * per-user list (Queues/cron) once the users table is large.
+ * People you may know: friends-of-friends, then follow edges, then people whose posts you engaged with.
+ * Weight 0 used to be `UNION ALL SELECT id, 0 FROM users` (a full scan on every load). Those rows only
+ * make the list when fewer than 24 scored people qualify, so the fill runs only then.
+ * Ties: GROUP BY u.id plus ORDER BY weight, updated_at is id order (SQLite's sort is stable). The fill says so.
+ * ponytail: precompute per user (Queues/cron) once the scored edges themselves get large.
  */
-const SUGGESTIONS = `
+const SUGGEST_SCORED = `
   SELECT ${PERSON}, 0 AS at FROM (
     SELECT c2.peer_id AS id, 10.0 AS w FROM connections c1 JOIN connections c2 ON c2.user_id = c1.peer_id WHERE c1.user_id = ?1
     -- one term for both follow directions: D1 allows at most 5 terms in a compound SELECT
     UNION ALL SELECT IIF(followee_id = ?1, follower_id, followee_id), IIF(followee_id = ?1, 5.0, 3.0) FROM follows WHERE followee_id = ?1 OR follower_id = ?1
     UNION ALL SELECT p.author_id, 2.0 FROM comments c JOIN posts p ON p.id = c.post_id WHERE c.author_id = ?1
     UNION ALL SELECT p.author_id, 1.0 FROM likes l JOIN posts p ON p.id = l.post_id WHERE l.user_id = ?1
-    UNION ALL SELECT id, 0.0 FROM users
   ) s JOIN users u ON u.id = s.id
-  WHERE s.id <> ?1
-    AND s.id NOT IN (SELECT peer_id FROM connections WHERE user_id = ?1)
-    AND s.id NOT IN (SELECT to_id FROM invitations WHERE from_id = ?1)
-    AND s.id NOT IN (SELECT from_id FROM invitations WHERE to_id = ?1)
-    AND s.id NOT IN (SELECT peer_id FROM suggestion_dismissals WHERE user_id = ?1)
-  GROUP BY u.id ORDER BY SUM(s.w) DESC, u.updated_at DESC LIMIT 24`;
+  WHERE ${suggestExclude("s.id")}
+  GROUP BY u.id ORDER BY SUM(s.w) DESC, u.updated_at DESC, u.id ASC LIMIT 24`;
+
+const SUGGEST_FILL = `
+  SELECT ${PERSON}, 0 AS at FROM users u
+  WHERE ${suggestExclude("u.id")}
+    AND u.id NOT IN (SELECT value FROM json_each(?2))
+  ORDER BY u.updated_at DESC, u.id ASC LIMIT ?3`;
 
 export async function getNetwork(viewerId: string): Promise<Network> {
   const [received, sent, connections, suggestions, counts] = await env.DB.batch<Row | Counts>([
     env.DB.prepare(
-      `SELECT ${PERSON}, i.created_at AS at FROM invitations i JOIN users u ON u.id = i.from_id WHERE i.to_id = ?1 ORDER BY i.created_at DESC LIMIT 100`,
+      `${MUTUALS}
+       SELECT ${PERSON_BASE}, COALESCE(m.n, 0) AS mutual, i.created_at AS at
+       FROM invitations i JOIN users u ON u.id = i.from_id LEFT JOIN m ON m.id = u.id
+       WHERE i.to_id = ?1 ORDER BY i.created_at DESC LIMIT 100`,
     ).bind(viewerId),
     env.DB.prepare(
-      `SELECT ${PERSON}, i.created_at AS at FROM invitations i JOIN users u ON u.id = i.to_id WHERE i.from_id = ?1 ORDER BY i.created_at DESC LIMIT 100`,
+      `${MUTUALS}
+       SELECT ${PERSON_BASE}, COALESCE(m.n, 0) AS mutual, i.created_at AS at
+       FROM invitations i JOIN users u ON u.id = i.to_id LEFT JOIN m ON m.id = u.id
+       WHERE i.from_id = ?1 ORDER BY i.created_at DESC LIMIT 100`,
     ).bind(viewerId),
     // ponytail: first 500 connections only; page this when someone gets there
     env.DB.prepare(CONNECTIONS).bind(viewerId),
-    env.DB.prepare(SUGGESTIONS).bind(viewerId),
+    env.DB.prepare(SUGGEST_SCORED).bind(viewerId),
     env.DB.prepare(COUNTS).bind(viewerId),
   ]);
   const people = (r: { results: unknown[] }) => (r.results as Row[]).map(toPerson);
+  let suggested = suggestions.results as Row[];
+  if (suggested.length < 24) {
+    const { results } = await env.DB.prepare(SUGGEST_FILL)
+      .bind(viewerId, JSON.stringify(suggested.map((r) => r.id)), 24 - suggested.length)
+      .all<Row>();
+    suggested = suggested.concat(results);
+  }
   return {
     received: people(received),
     sent: people(sent),
     connections: people(connections),
-    suggestions: people(suggestions),
+    suggestions: suggested.map(toPerson),
     counts: counts.results[0] as Counts,
   };
 }
@@ -129,7 +153,9 @@ export async function searchPeople(viewerId: string, query: string) {
   const q = query.trim().slice(0, 64).replace(/[!%_]/g, "!$&"); // escape LIKE wildcards
   if (!q) return [];
   const { results } = await env.DB.prepare(
-    `SELECT ${PERSON}, 0 AS at FROM users u
+    `${MUTUALS}
+     SELECT ${PERSON_BASE}, COALESCE(m.n, 0) AS mutual, 0 AS at FROM users u
+     LEFT JOIN m ON m.id = u.id
      WHERE u.id <> ?1 AND (u.name LIKE ?2 ESCAPE '!' OR u.headline LIKE ?2 ESCAPE '!')
      ORDER BY u.name LIKE ?3 ESCAPE '!' DESC, mutual DESC, u.name LIMIT 20`,
   )

@@ -7,7 +7,7 @@ import { maskEmail } from "@/lib/profile-fields";
 import { Menu } from "./kit";
 import { Avatar, Icon, icons, menuItem, type IconDef } from "./ui";
 
-export const gear = icons.gear;
+const gear = icons.gear;
 
 export type Theme = "light" | "dark" | "system";
 /** Shared by every theme UI (account menu, landing picker), labels included, so the pickers can't drift.

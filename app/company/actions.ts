@@ -33,8 +33,15 @@ export async function createCompany(input: PageInput) {
   try {
     const me = await writer();
     const c = fields(input);
-    const logo = input?.logoKey ? await ownImage(me, input.logoKey, "companies") : null;
-    const cover = input?.coverKey ? await ownImage(me, input.coverKey, "companies") : null;
+    // Both checks at once. If both fail, the logo error still wins, same as awaiting it first.
+    const [logoRes, coverRes] = await Promise.allSettled([
+      input?.logoKey ? ownImage(me, input.logoKey, "companies") : null,
+      input?.coverKey ? ownImage(me, input.coverKey, "companies") : null,
+    ]);
+    if (logoRes.status === "rejected") throw logoRes.reason;
+    if (coverRes.status === "rejected") throw coverRes.reason;
+    const logo = logoRes.value;
+    const cover = coverRes.value;
     const id = crypto.randomUUID();
     const now = Date.now();
     await env.DB.batch([
@@ -87,12 +94,15 @@ export async function updateCompany(companyId: string, input: PageInput) {
       .bind(id)
       .first<{ domain: string | null; logo_key: string | null; cover_key: string | null }>();
     if (!old) throw new Fail("Page not found");
-    const logo = input?.logoKey ? await ownImage(me, input.logoKey, "companies") : old.logo_key;
-    const cover = input?.removeCover
-      ? null
-      : input?.coverKey
-        ? await ownImage(me, input.coverKey, "companies")
-        : old.cover_key;
+    // Both checks at once. If both fail, the logo error still wins, same as awaiting it first.
+    const [logoRes, coverRes] = await Promise.allSettled([
+      input?.logoKey ? ownImage(me, input.logoKey, "companies") : old.logo_key,
+      input?.removeCover ? null : input?.coverKey ? ownImage(me, input.coverKey, "companies") : old.cover_key,
+    ]);
+    if (logoRes.status === "rejected") throw logoRes.reason;
+    if (coverRes.status === "rejected") throw coverRes.reason;
+    const logo = logoRes.value;
+    const cover = coverRes.value;
     await env.DB.batch([
       env.DB.prepare(
         `UPDATE companies SET slug = ?2, name = ?3, tagline = ?4, about = ?5, website = ?6, domain = ?7, industry = ?8, size = ?9, type = ?10, hq = ?11,

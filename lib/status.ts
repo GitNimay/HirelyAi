@@ -1,4 +1,4 @@
-import { env } from "cloudflare:workers";
+import { env, waitUntil } from "cloudflare:workers";
 import { livekitToken } from "./screening/interview";
 import { COMPONENTS, lastDays, type ComponentId, type Day } from "./status-fields";
 
@@ -66,17 +66,41 @@ export async function checkAll(): Promise<Live> {
   return { at: Date.now(), up, ms };
 }
 
-// Page views re-check at most once a minute per data center, so traffic can't turn into probe traffic
+// Fresh for a minute. The cache keeps the last snapshot much longer so a stale read can return immediately.
+// match() drops entries once Cache-Control max-age passes, so freshness is `at`, not that header.
 const LIVE_TTL = 60;
+const LIVE_KEEP = 24 * 3600;
 const liveKey = () => `${env.APP_URL}/__status`;
+
+let refreshing: Promise<Live> | null = null;
+
+function refresh(cache: Cache): Promise<Live> {
+  if (!refreshing) {
+    refreshing = checkAll()
+      .then(async (live) => {
+        await cache
+          .put(liveKey(), Response.json(live, { headers: { "Cache-Control": `max-age=${LIVE_KEEP}` } }))
+          .catch((e) => console.error("status cache", e));
+        return live;
+      })
+      .finally(() => {
+        refreshing = null;
+      });
+  }
+  return refreshing;
+}
 
 export async function liveStatus(): Promise<Live> {
   const cache = await caches.open("status");
   const hit = await cache.match(liveKey());
-  if (hit) return hit.json();
-  const live = await checkAll();
-  await cache.put(liveKey(), Response.json(live, { headers: { "Cache-Control": `max-age=${LIVE_TTL}` } }));
-  return live;
+  const prev = hit ? ((await hit.json().catch(() => null)) as Partial<Live> | null) : null;
+  // Only block when this colo has never stored a snapshot. A stale one is returned and refreshed in the background.
+  if (prev && typeof prev.at === "number" && prev.up && prev.ms) {
+    if (Date.now() - prev.at >= LIVE_TTL * 1000)
+      waitUntil(refresh(cache).catch((e) => console.error("status refresh", e)));
+    return prev as Live;
+  }
+  return refresh(cache);
 }
 
 export async function history() {

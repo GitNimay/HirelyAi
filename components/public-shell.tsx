@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactElement, ReactNode } from "react";
 import { ThemeToggle } from "./account-menu";
-import { Logo } from "./auth";
+import { Logo } from "./hero-logo";
 import { btnGhost, btnLg, btnPrimary } from "./ui";
 
 /** Frame for pages people open from a shared link without an account: brand bar, the centred column, a join prompt. */

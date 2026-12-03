@@ -192,8 +192,12 @@ export class InterviewRoom extends DurableObject<Env> {
   async onConnect() {
     const room = this.room!;
     const now = Date.now();
-    await this.ctx.storage.deleteAlarm();
-    this.s ??= (await this.ctx.storage.get<Saved>("saved")) ?? {
+    // Nothing later in this method reads the alarm or the saved row's return value, so they overlap
+    const [saved] = await Promise.all([
+      this.s ? Promise.resolve(this.s) : this.ctx.storage.get<Saved>("saved"),
+      this.ctx.storage.deleteAlarm(),
+    ]);
+    this.s ??= saved ?? {
       sessionId: room.id,
       state: room.state ?? initState(room.config, now),
       transcript: [],
@@ -205,7 +209,9 @@ export class InterviewRoom extends DurableObject<Env> {
       fallback: false,
     };
     const fresh = this.s.state.log.length === 0;
-    await markLive(room.id, now);
+    // The connect path doesn't use the D1 result. persist() waits on it so a checkpoint still sees status 'live'.
+    this.marked = markLive(room.id, now);
+    this.ctx.waitUntil(this.marked.catch((e) => console.error("markLive", e)));
     this.log({ at: now, type: "session", what: fresh ? "connected" : "resumed" });
     if (fresh) this.log({ at: now, type: "phase", from: null, to: phaseOf(this.s.state), reason: "start" });
     // PostHog (ids only): funnel, drop-offs, reconnects, voice fallbacks, why interviews end
@@ -239,6 +245,8 @@ export class InterviewRoom extends DurableObject<Env> {
     await this.connectPhonic(fresh ? "start" : "reconnect");
   }
   dropTimer: ReturnType<typeof setTimeout> | undefined;
+  /** In-flight markLive. Checkpoints wait for it; the socket doesn't. */
+  marked: Promise<unknown> = Promise.resolve();
 
   async onDisconnect() {
     this.client = null;
@@ -254,6 +262,7 @@ export class InterviewRoom extends DurableObject<Env> {
     this.stopTimer();
     // Keep the voice conversation open briefly: most drops are a tab flip or a network blip and rejoin in seconds
     this.dropTimer = setTimeout(() => !this.client && this.closePhonic(), KEEP_VOICE_MS);
+    this.checkpointDirty = true; // the disconnect itself is worth a D1 checkpoint, even if only code or the board changed
     await this.persist();
     await this.flush();
     // Hold the session for the grace period; the alarm ends it if they don't come back
@@ -304,11 +313,16 @@ export class InterviewRoom extends DurableObject<Env> {
         }
         ws?.close(1000, "unused");
       }
-      // A socket pre-opened while the candidate read the overview (warm()) skips the slow handshake
+      // A socket pre-opened while the candidate read the overview (warm()) skips the slow handshake.
+      // If that handshake is still in flight, share it instead of opening a second one.
       const warm = this.warmed;
       this.warmed = null;
-      const ws = warm && Date.now() - warm.at < WARM_MS ? warm.ws : await this.openPhonic();
-      if (ws !== warm?.ws) warm?.ws.close(1000, "stale");
+      let ws = warm && Date.now() - warm.at < WARM_MS ? warm.ws : null;
+      if (!ws) {
+        if (warm) warm.ws.close(1000, "stale");
+        ws = await this.freshSocket();
+        if (ws) this.claimWarm(ws); // warm()'s expiry timer must not close a socket we're about to attach
+      }
       if (!ws) return void this.onPhonicFailure("upgrade failed");
       if (!this.client || this.ending) return void ws.close(1000, "unused");
       this.attach(ws);
@@ -324,6 +338,7 @@ export class InterviewRoom extends DurableObject<Env> {
   convId: string | null = null;
 
   attach(ws: WebSocket) {
+    this.claimWarm(ws); // a warmed socket is attached once
     this.phonic = ws;
     ws.addEventListener("message", (e) => void this.onPhonic(ws, e.data).catch((err) => this.fail("phonic", err)));
     ws.addEventListener("close", (e) => this.phonic === ws && this.onPhonicClosed(e.code, e.reason));
@@ -404,6 +419,24 @@ export class InterviewRoom extends DurableObject<Env> {
   turnEnded = 0; // when the candidate last finished speaking, until the reply's first audio (latency log)
   connectStarted = 0;
   warmed: { ws: WebSocket; at: number } | null = null;
+  /** One in-flight Phonic handshake shared by warm() and connectPhonic. Resume uses its own URL. */
+  opening: Promise<WebSocket | null> | null = null;
+
+  /** Drops a warmed socket once connectPhonic owns it, so it is never attached twice. */
+  claimWarm(ws: WebSocket) {
+    if (this.warmed?.ws === ws) this.warmed = null;
+  }
+
+  freshSocket() {
+    if (!this.opening) {
+      const pending = this.openPhonic();
+      this.opening = pending;
+      void pending.finally(() => {
+        if (this.opening === pending) this.opening = null;
+      });
+    }
+    return this.opening;
+  }
 
   /**
    * The WebSocket handshake with Phonic (no config yet: nothing is billed or said until config is sent), or a resume
@@ -435,8 +468,9 @@ export class InterviewRoom extends DurableObject<Env> {
    */
   async warm() {
     if (this.ending || this.phonic || (this.warmed && Date.now() - this.warmed.at < WARM_MS)) return;
-    const ws = await this.openPhonic();
-    if (!ws) return;
+    const ws = await this.freshSocket();
+    // connectPhonic may have attached or closed this socket while we waited. Don't store it a second time.
+    if (!ws || ws.readyState !== WebSocket.OPEN || this.ending || this.phonic || this.warmed?.ws === ws) return;
     const entry = { ws, at: Date.now() };
     this.warmed = entry;
     ws.addEventListener("close", () => void (this.warmed === entry && (this.warmed = null)));
@@ -484,6 +518,14 @@ export class InterviewRoom extends DurableObject<Env> {
     return id ? this.room!.plan.problems?.find((p) => p.id === id) : undefined;
   }
 
+  /** Starter files don't change for a problem. showProblem and the code path both read them. */
+  starterCache = new Map<string, Partial<Record<Language, string>>>();
+  starters(p: Problem) {
+    let files = this.starterCache.get(p.id);
+    if (!files) this.starterCache.set(p.id, (files = startersFor(p)));
+    return files;
+  }
+
   /** Puts a problem in the candidate's editor with fresh starter code. */
   showProblem(p: Problem) {
     const s = this.s!;
@@ -492,7 +534,7 @@ export class InterviewRoom extends DurableObject<Env> {
       assigned: { ...s.state.assigned, problem: p.id, tried: [...(s.state.assigned.tried ?? []), p.id] },
     };
     // Their language carries over between code problems; an environment problem fixes its own
-    const files = startersFor(p);
+    const files = this.starters(p);
     const language = (s.code && s.code.language in files ? s.code.language : Object.keys(files)[0]) as Language;
     s.code = { language, code: files[language] ?? "" };
     this.lastCodeRead = s.code.code; // the agent knows the starter: only the candidate's changes are news
@@ -728,6 +770,8 @@ export class InterviewRoom extends DurableObject<Env> {
   }
 
   pushBoard() {
+    // Unchanged sketch: skip stringify on every utterance. A new conversation (nothing pushed yet) still sends the board.
+    if (!this.boardPending && this.lastBoardPush) return;
     const scene = JSON.stringify(this.scene);
     if (scene === this.lastBoardPush) return;
     this.lastBoardPush = scene;
@@ -797,22 +841,33 @@ export class InterviewRoom extends DurableObject<Env> {
   steerNotes: string[] = [];
 
   /** State checkpoints (D1 for the report, DO storage for a restart), batched so tool calls and lines never wait on them. */
-  persistSoon() {
+  /** `checkpoint: false` only for code/board edits: they live in DO storage, and the D1 checkpoint doesn't store them. */
+  persistSoon(checkpoint = true) {
+    if (checkpoint) this.checkpointDirty = true;
     this.persistTimer ??= setTimeout(() => void this.persist().catch((e) => this.fail("persist", e)), PERSIST_MS);
   }
   persistTimer: ReturnType<typeof setTimeout> | null = null;
+
+  checkpointDirty = false; // state or transcript changed. Code and board live in DO storage only (checkpoint() doesn't store them).
 
   async persist() {
     if (this.persistTimer) clearTimeout(this.persistTimer);
     this.persistTimer = null;
     const s = this.s;
     if (!s || this.ending) return;
+    const writeCheckpoint = this.checkpointDirty;
+    this.checkpointDirty = false;
     // allowUnconfirmed: a storage write would otherwise hold back every outgoing message (the interviewer's audio)
     // until it is durable; a checkpoint every few seconds isn't worth an audible hiccup
-    await Promise.all([
-      checkpoint(this.room!.id, s.state, s.transcript),
-      this.ctx.storage.put("saved", s, { allowUnconfirmed: true }),
-    ]);
+    try {
+      await Promise.all([
+        writeCheckpoint ? this.marked.then(() => checkpoint(this.room!.id, s.state, s.transcript)) : undefined,
+        this.ctx.storage.put("saved", s, { allowUnconfirmed: true }),
+      ]);
+    } catch (e) {
+      if (writeCheckpoint) this.checkpointDirty = true;
+      throw e;
+    }
   }
 
   // ── Tools ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1308,12 +1363,12 @@ export class InterviewRoom extends DurableObject<Env> {
         if (typeof m.code !== "string" || !Object.hasOwn(LANGUAGES, String(m.language))) return;
         // Only the languages this problem offers (an environment problem has exactly one)
         const offered = this.problem(s.state.assigned.problem);
-        if (offered && !(String(m.language) in startersFor(offered))) return;
+        if (offered && !(String(m.language) in this.starters(offered))) return;
         const code = m.code.slice(0, 100_000);
         if (s.code?.code === code && s.code.language === m.language) return;
         s.code = { language: m.language as Language, code };
         this.lastActivity = now;
-        this.persistSoon(); // a restart mustn't lose the last edits
+        this.persistSoon(false); // a restart mustn't lose the last edits
         return this.log({ at: now, type: "code", language: s.code.language, code });
       }
       case "run": {
@@ -1346,7 +1401,7 @@ export class InterviewRoom extends DurableObject<Env> {
         this.scene = next;
         s.board = { elements, raw: (m.raw as unknown[]).slice(0, 500) };
         this.lastActivity = now;
-        this.persistSoon();
+        this.persistSoon(false);
         this.log({ at: now, type: "board", elements: s.board.raw, change });
         this.boardChangedAt = now;
         // Not a wake yet: interrupting someone mid-sketch is the worst moment. onTick asks once they've paused
@@ -1453,6 +1508,7 @@ export class InterviewRoom extends DurableObject<Env> {
   /** Ends the interview once. If anything throws, the flags reset so the alarm or the End button can try again. */
   async finish(reason: string) {
     if (this.ending || this.finishing || !this.s || !this.room) return;
+    this.checkpointDirty = true;
     this.finishing = true; // ending is set once the last bookkeeping pass is in
     try {
       await this.close(reason);
@@ -1542,7 +1598,7 @@ export class InterviewRoom extends DurableObject<Env> {
     if (s.state.runs.some((r) => r.suite === "hidden" && r.at > (this.lastCodeAt ?? 0))) return null;
     const p = this.problem(s.state.assigned.problem);
     // Untouched starter code has nothing to test
-    if (!p || s.code.code.trim() === (startersFor(p)[s.code.language] ?? "").trim()) return null;
+    if (!p || s.code.code.trim() === (this.starters(p)[s.code.language] ?? "").trim()) return null;
     const r = await runSuite(s.code.language, s.code.code, p.hidden, "hidden");
     if (r.status === "unavailable") return null;
     return { at: Date.now(), type: "run", by: "agent", language: s.code.language, result: { ...r, final: true } };
@@ -1587,7 +1643,7 @@ export class InterviewRoom extends DurableObject<Env> {
   restoreWorkspace() {
     const s = this.s!;
     const p = this.problem(s.state.assigned.problem);
-    if (p) this.send({ t: "problem", problem: publicProblem(p), starter: startersFor(p), code: s.code });
+    if (p) this.send({ t: "problem", problem: publicProblem(p), starter: this.starters(p), code: s.code });
     const w = s.whiteboard;
     if (w?.open)
       this.send({

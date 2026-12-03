@@ -26,6 +26,16 @@ const subNav: Record<string, { label: string; href: string }[]> = {
   ],
 };
 
+// The dashboard mounts Nav twice (rail + phone bar). One resync must not call loadUnseen twice.
+let unseenInflight: Promise<number> | null = null;
+const loadUnseenOnce = () => {
+  if (!unseenInflight)
+    unseenInflight = actions.loadUnseen().finally(() => {
+      unseenInflight = null;
+    });
+  return unseenInflight;
+};
+
 /** Vertical rail on sm+, icon-only bottom tab bar on phones. Labels show from xl. `me` is your profile handle. `unseen` is the server-rendered notification badge, kept live after that. */
 export function Nav({ unseen, me }: { unseen: number; me: string }) {
   const pathname = usePathname();
@@ -43,7 +53,7 @@ export function Nav({ unseen, me }: { unseen: number; me: string }) {
     if (e.t === "notif" || e.t === "notif-del") setCount(e.unseen);
     else if (e.t === "notif-seen") setCount(0);
     // Pushes sent while the socket was down are gone: recount
-    else if (e.t === "resync") actions.loadUnseen().then(setCount, () => {});
+    else if (e.t === "resync") loadUnseenOnce().then(setCount, () => {});
   });
 
   return (

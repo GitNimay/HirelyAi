@@ -2,12 +2,12 @@ import { auth } from "@clerk/nextjs/server";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AccountMenu } from "@/components/account-menu";
-import { Logo } from "@/components/auth";
+import { Logo } from "@/components/hero-logo";
 import { Nav } from "@/components/nav";
 import { PostButton } from "@/components/post-button";
 import { QuickNotifications } from "@/components/notifications";
 import { ProfileCard } from "@/components/profile-card";
-import { Tour } from "@/components/tour";
+import { TourLoader } from "@/components/tour-loader";
 import { getSummary, seenTour, signedIn } from "@/lib/profile";
 import { latestNotifications, unseenCount } from "@/lib/notifications";
 
@@ -78,8 +78,8 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
           </aside>
         )}
       </div>
-      {/* First visit after onboarding: a short hand-drawn tour of the dashboard, shown once */}
-      <Tour auto={!toured} />
+      {/* First visit after onboarding: the tour chunk loads only until this member finishes or skips it */}
+      {!toured && <TourLoader />}
     </>
   );
 }

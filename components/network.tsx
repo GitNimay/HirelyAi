@@ -1,15 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as actions from "@/app/dashboard/actions";
 import type { Network as Net, Person } from "@/lib/network";
 import { FluidHoverHighlight, useFluidHover } from "@/lib/fluid-hover";
 import { profileHref } from "@/lib/profile-fields";
 import type { NetEvent } from "@/lib/realtime";
-import { ask, Menu, setParam, Tabs, toast, useClientValue, useTick } from "./kit";
+import { ask, Menu, setParam, Tabs, toast } from "./kit";
 import { Loading, PersonRowSkeleton, times } from "./skeleton";
-import { ago, Avatar, btn, btnGhost, btnOutline, btnPrimary, Icon, icons, menuItem } from "./ui";
+import { Ago, useHourStart } from "./clock";
+import { Avatar, btn, btnGhost, btnOutline, btnPrimary, Icon, icons, menuItem } from "./ui";
 import { useRealtime } from "./use-realtime";
 
 export type NetworkTab = "grow" | "connections" | "invitations";
@@ -59,6 +60,11 @@ function why(p: Person) {
   return p.followsYou ? "Follows you" : null;
 }
 
+// Array, not a fragment: a newline between {lead} and <Ago> would render as a second space.
+function stamped(before: string | null, at: number) {
+  return [before, <Ago key="t" at={at} />];
+}
+
 /** My Network: Grow (invitations to answer, people you may know), Connections, Invitations (received and sent). Live via /api/realtime. */
 export function Network({ initial, initialTab = "grow" }: { initial: Net; initialTab?: Tab }) {
   const [net, setNet] = useState(initial);
@@ -66,16 +72,14 @@ export function Network({ initial, initialTab = "grow" }: { initial: Net; initia
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const [shown, setShown] = useState(6); // suggestion cards on screen; the server sends up to 24
   const [sort, setSort] = useState<"recent" | "name">("recent");
-  const weekAgo = useClientValue<number | null>(
-    () => Math.floor(Date.now() / 3_600_000) * 3_600_000 - 7 * 86_400_000,
-    null,
-  );
+  // "This week" moves on the hour. The shared clock notifies every 30s; this snapshot does not, so the list stays put.
+  const hourStart = useHourStart();
+  const weekAgo = hourStart === null ? null : hourStart - 7 * 86_400_000;
   const [query, setQuery] = useState("");
   const [find, setFind] = useState("");
   const [found, setFound] = useState<Person[] | null>(null);
 
   const reload = () => actions.loadNetwork().then(setNet, () => {});
-  useTick(); // "2h", "Connected 3d ago" and "this week" stay true while the page sits open
 
   useRealtime((e) => {
     // Pushes sent while the socket was down are gone: reload
@@ -327,7 +331,7 @@ export function Network({ initial, initialTab = "grow" }: { initial: Net; initia
                 >
                   <People>
                     {net.received.slice(0, 3).map((p) => (
-                      <Row key={p.id} person={p} meta={[why(p), ago(p.at)].filter(Boolean).join(" · ")}>
+                      <Row key={p.id} person={p} meta={stamped(why(p) ? `${why(p)} · ` : null, p.at)}>
                         {inviteActions(p)}
                       </Row>
                     ))}
@@ -414,7 +418,7 @@ export function Network({ initial, initialTab = "grow" }: { initial: Net; initia
                   {label && <h2 className="px-4 pb-1 pt-5 text-xs font-medium text-muted">{label}</h2>}
                   <People>
                     {list.map((p) => (
-                      <Row key={p.id} person={p} meta={`Connected ${ago(p.at)}`}>
+                      <Row key={p.id} person={p} meta={stamped(`Connected `, p.at)}>
                         {connectionMenu(p)}
                       </Row>
                     ))}
@@ -433,7 +437,7 @@ export function Network({ initial, initialTab = "grow" }: { initial: Net; initia
             ) : (
               <People>
                 {net.received.map((p) => (
-                  <Row key={p.id} person={p} meta={[why(p), ago(p.at)].filter(Boolean).join(" · ")}>
+                  <Row key={p.id} person={p} meta={stamped(why(p) ? `${why(p)} · ` : null, p.at)}>
                     {inviteActions(p)}
                   </Row>
                 ))}
@@ -446,7 +450,7 @@ export function Network({ initial, initialTab = "grow" }: { initial: Net; initia
             ) : (
               <People>
                 {net.sent.map((p) => (
-                  <Row key={p.id} person={p} meta={`Sent ${ago(p.at)}`}>
+                  <Row key={p.id} person={p} meta={stamped(`Sent `, p.at)}>
                     <button type="button" className={btnOutline} disabled={busy.has(p.id)} onClick={() => withdraw(p)}>
                       Withdraw
                     </button>
@@ -527,7 +531,7 @@ function People({ children }: { children: React.ReactNode }) {
   );
 }
 
-function Row({ person: p, meta, children }: { person: Person; meta: string; children: React.ReactNode }) {
+function Row({ person: p, meta, children }: { person: Person; meta: ReactNode; children: React.ReactNode }) {
   const blurb = p.headline || p.bio?.replace(/\s+/g, " ");
   return (
     // Dashed separators run edge to edge between rows; none after the last, and none touching a hovered row

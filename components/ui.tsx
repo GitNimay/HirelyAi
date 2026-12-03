@@ -109,8 +109,18 @@ export const navItems = [
   { slug: "me", label: "Me", icon: icons.settings }, // links to /in/<your handle>, see Nav
 ];
 
-/** Image when we have one (Clerk avatar), initials otherwise. */
-export function Avatar({ name, src, size = 40 }: { name: string; src?: string; size?: number }) {
+/** Image when we have one (Clerk avatar), initials otherwise. `loading` defaults to lazy; above-the-fold heroes pass "eager". */
+export function Avatar({
+  name,
+  src,
+  size = 40,
+  loading = "lazy",
+}: {
+  name: string;
+  src?: string;
+  size?: number;
+  loading?: "eager" | "lazy";
+}) {
   const initials = name
     .split(" ")
     .map((w) => w[0])
@@ -124,6 +134,8 @@ export function Avatar({ name, src, size = 40 }: { name: string; src?: string; s
       alt=""
       width={size}
       height={size}
+      loading={loading}
+      decoding="async"
       className="shrink-0 rounded-full object-cover"
       style={{ width: size, height: size }}
     />
@@ -143,11 +155,14 @@ export function CompanyLogo({
   src,
   size = 48,
   round,
+  loading = "lazy",
 }: {
   name: string;
   src?: string | null;
   size?: number;
   round?: boolean;
+  /** Above-the-fold heroes (a company page logo) pass "eager". */
+  loading?: "eager" | "lazy";
 }) {
   const shape = round ? "rounded-full" : "rounded-md";
   return src ? (
@@ -157,6 +172,8 @@ export function CompanyLogo({
       alt=""
       width={size}
       height={size}
+      loading={loading}
+      decoding="async"
       className={`shrink-0 ${shape} border border-border bg-background object-cover`}
       style={{ width: size, height: size }}
     />

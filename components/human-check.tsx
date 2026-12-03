@@ -2,7 +2,7 @@
 
 import Script from "next/script";
 import { useEffect, useRef, useState } from "react";
-import { Logo } from "./auth";
+import { Logo } from "./hero-logo";
 import { btnLg, btnOutline } from "./ui";
 
 type Turnstile = {

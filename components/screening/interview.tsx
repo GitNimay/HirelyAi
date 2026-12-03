@@ -2,17 +2,15 @@
 
 import type { RemoteParticipant, Room } from "livekit-client";
 import { useRouter } from "next/navigation";
-import posthog from "posthog-js";
 import { useEffect, useRef, useState } from "react";
-import { beginTest, onboard, start, verify, warm } from "@/app/interview/actions";
+import { beginTest, start, warm } from "@/app/interview/actions";
 import type { CandidateView } from "@/lib/screening/interview";
-import { cleanProfile, INTERVIEW, KINDS, NOTICE, screeningFacts, type Profile } from "@/lib/screening/fields";
+import { INTERVIEW, KINDS, screeningFacts } from "@/lib/screening/fields";
 import { JOB_TYPES, LEVELS, WORKPLACES } from "@/lib/job-fields";
-import { TurnstileField } from "../human-check";
-import { Alert, Head, primary, StepFrame, ThemeToggle } from "../onboarding";
-import { F, input } from "../resume-editor";
-import { ask, Select } from "../kit";
+import { Alert, Head, primary, StepFrame, ThemeToggle } from "../step-frame";
+import { ask } from "../kit";
 import { btnGhost, Icon, icons } from "../ui";
+import { Details, Gate } from "./gate";
 import { McqTest } from "./mcq";
 import { CAPTURE, Live, MicCheck, type AgentState } from "./voice";
 
@@ -33,7 +31,6 @@ const INDEX: Record<Step, number> = {
   closed: 0,
 };
 const chevron = "m9 18 6-6-6-6";
-const field = (bad: boolean) => `${input} h-10 ${bad ? "border-danger" : "border-border"}`;
 const date = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 // iOS Safari (17+) otherwise drops a call with the mic open to the earpiece; "play-and-record" defaults to the loudspeaker
 const audioSession = (type: "play-and-record" | "auto") => {
@@ -73,11 +70,21 @@ export function Interview({
   const [muted, setMuted] = useState(false); // the browser blocked autoplay (Safari, mostly)
   const [agreed, setAgreed] = useState(false); // read the overview
   const room = useRef<Room | null>(null);
+  const dropAudio = useRef<() => void>(() => {});
   const go = (s: Step | null) => (setError(""), setLocal(s), window.scrollTo({ top: 0 }));
   // Just finished (not a revisit of the done screen): the browser event a PostHog survey can be triggered by
-  const finished = () => (posthog.capture("interview finished", { kind: view.kind }), go("done"));
+  const finished = () => {
+    void import("posthog-js").then((m) => m.default.capture("interview finished", { kind: view.kind })).catch(() => {});
+    go("done");
+  };
 
-  useEffect(() => () => void room.current?.disconnect(), []);
+  useEffect(
+    () => () => {
+      dropAudio.current();
+      void room.current?.disconnect();
+    },
+    [],
+  );
   // Get the interviewer into the room while the candidate checks their mic (hides the agent's cold start)
   // and fetch the call library now rather than on the Start click
   useEffect(() => {
@@ -103,8 +110,19 @@ export function Interview({
       if ("error" in r) throw new Error(r.error);
       const { DisconnectReason, RemoteParticipant, Room, RoomEvent, Track } = await import("livekit-client");
       const rm = new Room({ audioCaptureDefaults: { deviceId: deviceId || undefined, ...CAPTURE } });
+      const drop = () => {
+        rm.remoteParticipants.forEach((p) => {
+          p.trackPublications.forEach((pub) => {
+            if (pub.kind === Track.Kind.Audio) pub.track?.detach().forEach((el) => el.remove());
+          });
+        });
+      };
+      dropAudio.current = drop;
       rm.on(RoomEvent.TrackSubscribed, (track) => {
         if (track.kind === Track.Kind.Audio) document.body.appendChild(track.attach());
+      });
+      rm.on(RoomEvent.TrackUnsubscribed, (track) => {
+        if (track.kind === Track.Kind.Audio) track.detach().forEach((el) => el.remove());
       });
       // The clock starts once the interviewer is ready, not on the click: dispatch can take a while
       const sync = (p: RemoteParticipant) => {
@@ -118,6 +136,7 @@ export function Interview({
       rm.on(RoomEvent.ParticipantAttributesChanged, (_, p) => p instanceof RemoteParticipant && sync(p));
       rm.on(RoomEvent.AudioPlaybackStatusChanged, () => setMuted(!rm.canPlaybackAudio));
       rm.on(RoomEvent.Disconnected, (reason) => {
+        drop();
         room.current = null;
         audioSession("auto");
         // We hung up, or the agent ended the call (it deletes the room). Anything else is a dropped connection.
@@ -351,190 +370,5 @@ export function Interview({
     >
       {card[step]}
     </StepFrame>
-  );
-}
-
-export function Details({ slug, initial, onDone }: { slug: string; initial: Partial<Profile>; onDone: () => void }) {
-  const [p, setP] = useState<Record<string, string>>({
-    years: "0",
-    notice: "30d",
-    ...Object.fromEntries(Object.entries(initial).map(([k, v]) => [k, String(v ?? "")])),
-  });
-  const [show, setShow] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const { missing } = cleanProfile(p);
-  const bad = (k: string) => show && missing.includes(k);
-  const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-    setP({ ...p, [k]: e.target.value });
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setShow(true);
-    if (missing.length) return;
-    setBusy(true);
-    const r = await onboard(slug, p).catch(() => ({ error: "Couldn't save. Try again." }));
-    setBusy(false);
-    if ("error" in r) return setError(r.error);
-    onDone();
-  }
-
-  return (
-    <form onSubmit={submit} noValidate className="space-y-5">
-      <Head title="Your details" sub="Shared with the hiring team." />
-      <F label="Full name" bad={bad("name")}>
-        <input
-          value={p.name ?? ""}
-          onChange={set("name")}
-          maxLength={60}
-          autoComplete="name"
-          className={field(bad("name"))}
-        />
-      </F>
-      <div className="grid gap-5 sm:grid-cols-2">
-        <F label="Phone number" bad={bad("phone")}>
-          <input
-            value={p.phone ?? ""}
-            onChange={set("phone")}
-            type="tel"
-            maxLength={30}
-            autoComplete="tel"
-            placeholder="+91 98765 43210"
-            className={field(bad("phone"))}
-          />
-        </F>
-        <F label="Current city" bad={bad("city")}>
-          <input
-            value={p.city ?? ""}
-            onChange={set("city")}
-            maxLength={60}
-            autoComplete="address-level2"
-            placeholder="Pune"
-            className={field(bad("city"))}
-          />
-        </F>
-      </div>
-      <F label="Current or most recent role" bad={bad("role")}>
-        <input
-          value={p.role ?? ""}
-          onChange={set("role")}
-          maxLength={80}
-          placeholder="Frontend Engineer at Acme, or Final-year B.Tech student"
-          className={field(bad("role"))}
-        />
-      </F>
-      <div className="grid gap-5 sm:grid-cols-2">
-        <F label="Years of experience">
-          <input
-            value={p.years}
-            onChange={set("years")}
-            type="number"
-            min={0}
-            max={50}
-            inputMode="numeric"
-            className={field(false)}
-          />
-        </F>
-        <F label="Notice period">
-          <Select
-            value={p.notice}
-            onChange={(notice) => setP({ ...p, notice })}
-            className={`${field(false)} bg-surface`}
-            options={Object.entries(NOTICE).map(([value, label]) => ({ value, label }))}
-          />
-        </F>
-      </div>
-      <F label="LinkedIn or portfolio" hint="optional">
-        <input
-          value={p.link ?? ""}
-          onChange={set("link")}
-          type="url"
-          maxLength={200}
-          placeholder="https://"
-          className={field(false)}
-        />
-      </F>
-      {error && <Alert>{error}</Alert>}
-      <div className="flex justify-end border-t border-border pt-5">
-        <button aria-busy={busy} type="submit" className={primary} disabled={busy}>
-          Continue
-          <Icon d={chevron} size={16} />
-        </button>
-      </div>
-    </form>
-  );
-}
-
-/** Live input level from the chosen mic, plus a device picker. `children` gets whether they may start: we heard them, or a quiet mic had 10 s. */
-
-/** Sign-in for every screening kind: the candidate ID and password from the applicant's own invite email. */
-export function Gate({
-  view,
-  turnstile,
-  onDone,
-}: {
-  view: CandidateView;
-  turnstile: { sitekey: string; action: string };
-  onDone: () => void;
-}) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [human, setHuman] = useState(""); // Turnstile token
-  const [resetHuman, setResetHuman] = useState(0);
-  async function signIn(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const fd = Object.fromEntries(new FormData(e.currentTarget));
-    setBusy(true);
-    setError("");
-    const r = await verify(view.slug, { ...fd, token: human }).catch(() => ({
-      error: "Couldn't reach the server. Check your connection.",
-    }));
-    setBusy(false);
-    if ("error" in r) return (setError(r.error), setHuman(""), setResetHuman((n) => n + 1)); // the token is spent either way
-    onDone(); // the refreshed view knows the session
-  }
-  return (
-    <form onSubmit={signIn} className="space-y-5">
-      <Head title={`${KINDS[view.kind]} for ${view.title}`} sub="Use the details from your invitation email." />
-      {/* Voice/MCQ invites from before candidate IDs used the application email (see legacySignIn); AI ones had a link */}
-      <F
-        label="Candidate ID"
-        hint={view.kind === "ai" ? undefined : "invited before 4 Nov? the email you applied with"}
-      >
-        <input
-          name="login"
-          required
-          maxLength={254}
-          autoComplete="username"
-          autoCapitalize="characters"
-          spellCheck={false}
-          autoFocus
-          placeholder="XXXXXXXX"
-          className={`${field(false)} font-mono uppercase`}
-        />
-      </F>
-      <F label="Password">
-        <input
-          name="password"
-          required
-          maxLength={40}
-          autoComplete="off"
-          spellCheck={false}
-          placeholder="xxxx-xxxx"
-          className={`${field(false)} font-mono`}
-        />
-      </F>
-      <TurnstileField {...turnstile} onToken={setHuman} reset={resetHuman} />
-      {error && <Alert>{error}</Alert>}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
-        <p className="text-xs text-muted" suppressHydrationWarning>
-          Open until {date(view.deadline)}
-        </p>
-        <button aria-busy={busy} type="submit" className={primary} disabled={busy || !human}>
-          Continue
-          <Icon d={chevron} size={16} />
-        </button>
-      </div>
-    </form>
   );
 }

@@ -35,14 +35,30 @@ export async function GET(
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
   (async () => {
     let at = 0;
-    for (const c of chunks) {
+    // The next chunk's R2 read starts while this chunk's body is still piping. Bytes stay in chunk order.
+    let prefetch: Promise<R2ObjectBody | null> | null = null;
+    const slice = (c: (typeof chunks)[number], offset: number) => {
+      const from = Math.max(start, offset);
+      const to = Math.min(end, offset + c.size - 1);
+      if (from > to) return null;
+      const pending = env.MEDIA.get(c.key, { range: { offset: from - offset, length: to - from + 1 } });
+      // The previous chunk's body may fail before this read is awaited
+      void pending.catch(() => {});
+      return pending;
+    };
+    for (let i = 0; i < chunks.length; i++) {
+      const c = chunks[i];
       const from = Math.max(start, at);
-      const to = Math.min(end, at + c.size - 1);
-      if (from <= to) {
-        const obj = await env.MEDIA.get(c.key, { range: { offset: from - at, length: to - from + 1 } });
+      const current = from <= Math.min(end, at + c.size - 1) ? (prefetch ?? slice(c, at)) : null;
+      prefetch = null;
+      const nextAt = at + c.size;
+      const next = chunks[i + 1];
+      if (next && nextAt <= end) prefetch = slice(next, nextAt);
+      if (current) {
+        const obj = await current;
         if (obj) await obj.body.pipeTo(writable, { preventClose: true });
       }
-      at += c.size;
+      at = nextAt;
       if (at > end) break;
     }
     await writable.close();

@@ -14,6 +14,7 @@ import {
 } from "react";
 import { FluidHoverHighlight, spring, useFluidHover } from "@/lib/fluid-hover";
 import { cn } from "@/lib/utils";
+import { useAgoTick } from "./clock";
 import { backBtn, btnDanger, btnGhost, btnLg, btnPrimary, Icon, icons } from "./ui";
 
 /** Shared client pieces: dialog, confirm, toasts, menu, tabs, back button, clamped text. */
@@ -782,13 +783,9 @@ export function useClientValue<T>(get: () => T, server: T) {
   return useSyncExternalStore(noSubscribe, get, () => server);
 }
 
-/** Re-render every half minute so "now", "4m" and time-based groups stay true while a page sits open. */
+/** Re-render every half minute so "now", "4m" and time-based groups stay true while a page sits open. One clock for the tab. */
 export function useTick() {
-  const [, set] = useState(0);
-  useEffect(() => {
-    const id = window.setInterval(() => set((n) => n + 1), 30_000);
-    return () => clearInterval(id);
-  }, []);
+  useAgoTick();
 }
 
 /** Scroll to top, instantly when the visitor prefers reduced motion. */

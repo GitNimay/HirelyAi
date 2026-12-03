@@ -2,11 +2,11 @@
 
 /** The voice screening (LiveKit): mic check before the call and the live call view. The call itself runs in Interview. */
 
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ThinkingOrb } from "thinking-orbs";
 import { INTERVIEW } from "@/lib/screening/fields";
-import { primary } from "../onboarding";
-import { input } from "../resume-editor";
+import { input } from "../resume-fields-ui";
+import { primary } from "../step-frame";
 import { Select } from "../kit";
 import { btnGhost, Icon, icons } from "../ui";
 
@@ -31,6 +31,7 @@ export const CAPTURE = { echoCancellation: true, noiseSuppression: true, autoGai
 const mic = icons.mic;
 const field = (bad: boolean) => `${input} h-10 ${bad ? "border-danger" : "border-border"}`;
 
+/** Live input level from the chosen mic, plus a device picker. `children` gets whether they may start: we heard them, or a quiet mic had 10 s. */
 export function MicCheck({
   deviceId,
   onDevice,
@@ -43,11 +44,13 @@ export function MicCheck({
   children: (heard: boolean) => React.ReactNode;
 }) {
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
-  const [level, setLevel] = useState(0);
   const [heard, setHeard] = useState(false);
   const [waited, setWaited] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const meter = useRef<HTMLDivElement>(null);
+  const bars = useRef<(HTMLSpanElement | null)[]>([]);
+  const lit = useRef(-1);
 
   useEffect(() => {
     let stream: MediaStream | undefined;
@@ -74,13 +77,33 @@ export function MicCheck({
         an.fftSize = 512;
         ctx.createMediaStreamSource(s).connect(an);
         const buf = new Uint8Array(an.fftSize);
+        lit.current = -1;
+        let heardOnce = false;
         const tick = () => {
           an.getByteTimeDomainData(buf);
           let peak = 0;
-          for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
+          for (let i = 0; i < buf.length; i++) {
+            const d = buf[i] - 128;
+            const a = d < 0 ? -d : d;
+            if (a > peak) peak = a;
+          }
           const l = Math.min(1, peak / 48);
-          setLevel(l);
-          if (l > 0.2) setHeard(true);
+          // Same rule as `i < level * 20`: how many of the 20 bars are lit
+          let count = 0;
+          const mark = l * 20;
+          while (count < 20 && count < mark) count++;
+          if (count !== lit.current) {
+            lit.current = count;
+            meter.current?.setAttribute("aria-valuenow", String(Math.round(l * 100)));
+            for (let i = 0; i < 20; i++) {
+              const el = bars.current[i];
+              if (el) el.className = `flex-1 rounded-sm transition-colors ${i < mark ? "bg-success" : "bg-border"}`;
+            }
+          }
+          if (l > 0.2 && !heardOnce) {
+            heardOnce = true;
+            setHeard(true);
+          }
           raf = requestAnimationFrame(tick);
         };
         tick();
@@ -112,17 +135,19 @@ export function MicCheck({
             <Icon d={mic} size={18} />
           </span>
           <div
+            ref={meter}
             className="flex h-6 flex-1 items-end gap-1"
             role="meter"
             aria-label="Microphone level"
             aria-valuemin={0}
             aria-valuemax={100}
-            aria-valuenow={Math.round(level * 100)}
+            aria-valuenow={0}
           >
             {Array.from({ length: 20 }, (_, i) => (
               <span
                 key={i}
-                className={`flex-1 rounded-sm transition-colors ${i < level * 20 ? "bg-success" : "bg-border"}`}
+                ref={(el) => void (bars.current[i] = el)}
+                className="flex-1 rounded-sm transition-colors bg-border"
                 style={{ height: `${30 + (i % 4) * 15}%` }}
               />
             ))}
@@ -158,6 +183,33 @@ export function MicCheck({
   );
 }
 
+/** Screen readers hear the countdown once at each threshold, not every tick. Only this clock re-renders as the second changes. */
+function LeftClock({ endsAt, onTimeUp }: { endsAt: number; onTimeUp: () => void }) {
+  const [secs, setSecs] = useState(INTERVIEW.seconds);
+  const up = useEffectEvent(onTimeUp);
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (!endsAt) return; // not started yet
+      const l = Math.max(0, endsAt - Date.now());
+      const s = Math.ceil(l / 1000);
+      setSecs((n) => (n === s ? n : s));
+      // The agent ends the call at the limit, finishing its sentence; this is the backstop if it doesn't
+      if (Date.now() > endsAt + 12_000) up();
+    }, 500);
+    return () => clearInterval(t);
+  }, [endsAt]);
+  return (
+    <>
+      <span className={`tabular-nums ${endsAt && secs <= 30 ? "font-medium text-danger" : ""}`}>
+        {endsAt ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")} left` : "Starting…"}
+      </span>
+      <span className="sr-only" aria-live="assertive">
+        {secs <= 30 && secs > 0 ? "30 seconds left" : secs <= 60 && secs > 0 ? "One minute left" : ""}
+      </span>
+    </>
+  );
+}
+
 export function Live({
   agent,
   caption,
@@ -175,21 +227,12 @@ export function Live({
   onEnd: () => void;
   onTimeUp: () => void;
 }) {
-  const [left, setLeft] = useState(INTERVIEW.seconds * 1000);
   useEffect(() => {
-    const t = setInterval(() => {
-      if (!endsAt) return; // not started yet
-      const l = Math.max(0, endsAt - Date.now());
-      setLeft(l);
-      // The agent ends the call at the limit, finishing its sentence; this is the backstop if it doesn't
-      if (Date.now() > endsAt + 12_000) onTimeUp();
-    }, 500);
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     addEventListener("beforeunload", warn);
-    return () => (clearInterval(t), removeEventListener("beforeunload", warn));
-  }, [endsAt, onTimeUp]);
+    return () => removeEventListener("beforeunload", warn);
+  }, []);
 
-  const secs = Math.ceil(left / 1000);
   return (
     <div className="flex flex-col items-center gap-6 pb-[env(safe-area-inset-bottom)] text-center sm:gap-8">
       <div className="flex w-full items-center justify-between border-b border-border pb-4 text-xs text-muted">
@@ -197,13 +240,7 @@ export function Live({
           <span className="size-2 animate-pulse rounded-full bg-danger motion-reduce:animate-none" />
           Live
         </span>
-        <span className={`tabular-nums ${endsAt && secs <= 30 ? "font-medium text-danger" : ""}`}>
-          {endsAt ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")} left` : "Starting…"}
-        </span>
-        {/* Screen readers hear the countdown once at each threshold, not every tick */}
-        <span className="sr-only" aria-live="assertive">
-          {secs <= 30 && secs > 0 ? "30 seconds left" : secs <= 60 && secs > 0 ? "One minute left" : ""}
-        </span>
+        <LeftClock endsAt={endsAt} onTimeUp={onTimeUp} />
       </div>
 
       {/* Tuned at 64px and drawn at up to 2x density, so 1.5x stays sharp. It follows data-theme on its own. */}

@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
-import { AboutCompany, JobFacts, Prose } from "@/components/jobs";
+import { AboutCompany, JobFacts, Prose } from "@/components/job-present";
 import { PublicShell, publicDate } from "@/components/public-shell";
 import { btnLg, btnPrimary } from "@/components/ui";
 import { JOB_TYPES, WORKPLACES } from "@/lib/job-fields";

@@ -133,9 +133,14 @@ async function forYou(viewerId: string, cursor?: string) {
   const ranked: FeedPost[] = hit ? await hit.json() : await rankForYou(viewerId);
   if (!hit)
     waitUntil(
-      cache
-        .put(rankedKey(viewerId), Response.json(ranked, { headers: { "Cache-Control": `max-age=${RANKED_TTL}` } }))
-        .catch(() => {}),
+      (async () => {
+        // Response.json stringifies synchronously. Yield so that work isn't on the response path.
+        await new Promise((r) => setTimeout(r, 0));
+        await cache.put(
+          rankedKey(viewerId),
+          Response.json(ranked, { headers: { "Cache-Control": `max-age=${RANKED_TTL}` } }),
+        );
+      })().catch(() => {}),
     );
   const page = ranked.slice(offset, offset + PAGE);
   return { posts: page, next: offset + PAGE < ranked.length ? String(offset + PAGE) : null };

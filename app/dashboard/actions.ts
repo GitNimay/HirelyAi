@@ -324,24 +324,36 @@ async function comment(postId: string, input: string) {
     .bind(commentId, userId, body, Date.now(), String(postId))
     .run();
   if (!ins.meta.changes) throw new Fail("This post was deleted");
-  await track(userId, "comment added", { post_id: String(postId) });
-  const post = await postOf(String(postId));
-  if (post) {
-    const link = `/dashboard/post/${String(postId)}`;
-    await notifyUsers([post.author_id], { type: "comment", actor: userId, ref: commentId, link, body: snippet(body) });
-    // People already in the conversation hear about it too (the author already got the message above)
-    const { results } = await env.DB.prepare(
-      "SELECT DISTINCT author_id FROM comments WHERE post_id = ? AND author_id NOT IN (?, ?) LIMIT 50",
-    )
-      .bind(String(postId), userId, post.author_id)
-      .all<{ author_id: string }>();
-    await notifyUsers(
-      results.map((r) => r.author_id),
-      { type: "thread", actor: userId, ref: commentId, link, body: snippet(body) },
-    );
-  }
-  await pushStats(String(postId));
-  return loadComments(postId);
+  const id = String(postId);
+  // The comment row is in. Analytics, the two notices, the live counters and the returned thread don't read each other.
+  const [comments] = await Promise.all([
+    loadComments(postId),
+    track(userId, "comment added", { post_id: id }),
+    (async () => {
+      const post = await postOf(id);
+      if (!post) return;
+      const link = `/dashboard/post/${id}`;
+      await notifyUsers([post.author_id], {
+        type: "comment",
+        actor: userId,
+        ref: commentId,
+        link,
+        body: snippet(body),
+      });
+      // People already in the conversation hear about it too (the author already got the message above)
+      const { results } = await env.DB.prepare(
+        "SELECT DISTINCT author_id FROM comments WHERE post_id = ? AND author_id NOT IN (?, ?) LIMIT 50",
+      )
+        .bind(id, userId, post.author_id)
+        .all<{ author_id: string }>();
+      await notifyUsers(
+        results.map((r) => r.author_id),
+        { type: "thread", actor: userId, ref: commentId, link, body: snippet(body) },
+      );
+    })(),
+    pushStats(id),
+  ]);
+  return comments;
 }
 
 /** Reword your own comment. */
@@ -596,22 +608,27 @@ async function createJob(input: Record<string, unknown>) {
     ...(interview ? [insertInterview(id, interview)] : []),
   ]);
   broadcast({ t: "job", id, posterId: me });
-  await track(me, "job posted", {
-    job_id: id,
-    company_id: companyId,
-    interview: interview?.kind ?? null,
-    workplace: job.workplace,
-    level: job.level,
-    salary_shown: !!job.salary,
-  });
-  await notifyUsers(await followersOf(me), {
+  // The new row, its followers and the analytics event don't depend on each other. Notices go out after the audience is known.
+  const [posted, followers] = await Promise.all([
+    getJob(me, id),
+    followersOf(me),
+    track(me, "job posted", {
+      job_id: id,
+      company_id: companyId,
+      interview: interview?.kind ?? null,
+      workplace: job.workplace,
+      level: job.level,
+      salary_shown: !!job.salary,
+    }),
+  ]);
+  await notifyUsers(followers, {
     type: "job",
     actor: me,
     ref: id,
     link: `/dashboard/jobs?id=${id}`,
     body: job.title,
   });
-  return getJob(me, id);
+  return posted;
 }
 
 /**
@@ -777,13 +794,17 @@ async function apply(jobId: string, input: Record<string, unknown>) {
     );
   }
   const job = await getJob(me, jobId);
-  await track(me, "job applied", {
-    job_id: jobId,
-    resume_attached: !!resumeKey,
-    interview: job?.interview?.kind ?? null,
-  });
-  // AI interview: the session exists from now on, so the plan is built in the background before they sign in
-  if (job?.interview?.kind === "ai") await createAiSession(jobId, me);
+  // Analytics, the AI session row and the live applicant count don't depend on each other.
+  // The invite is queued only after that session row exists (the mail refers to it).
+  await Promise.all([
+    track(me, "job applied", {
+      job_id: jobId,
+      resume_attached: !!resumeKey,
+      interview: job?.interview?.kind ?? null,
+    }),
+    job?.interview?.kind === "ai" ? createAiSession(jobId, me) : undefined,
+    pushJobStats(jobId),
+  ]);
   // Queued: Resend is slow-ish and can fail, so the application never waits on it. The invite carries their own candidate
   // ID and password (never shown on the job page), and goes only to the account's Clerk-verified address, so the form
   // can't make us mail strangers.
@@ -800,7 +821,6 @@ async function apply(jobId: string, input: Record<string, unknown>) {
       body: job.title,
     });
   }
-  await pushJobStats(jobId);
   return job;
 }
 
@@ -818,6 +838,11 @@ export async function loadApplicants(jobId: string) {
   results.forEach((r) =>
     sendTo(r.applicant_id, { t: "app", jobId: id, applicantId: r.applicant_id, status: "viewed" }),
   );
+  // The title (for the notice) and the list don't depend on each other.
+  const [title, applicants] = await Promise.all([
+    results.length ? jobTitle(id) : Promise.resolve(null),
+    getApplicants(me, id),
+  ]);
   if (results.length) {
     await notifyUsers(
       results.map((r) => r.applicant_id),
@@ -826,11 +851,11 @@ export async function loadApplicants(jobId: string) {
         actor: me,
         ref: id,
         link: `/dashboard/jobs?tab=applied&id=${id}`,
-        body: await jobTitle(id),
+        body: title,
       },
     );
   }
-  return getApplicants(me, id);
+  return applicants;
 }
 
 export async function setApplicationStatus(jobId: string, applicantId: string, status: AppStatus) {

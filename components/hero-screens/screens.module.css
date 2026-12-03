@@ -706,6 +706,12 @@
     transform: scale(1.35);
   }
 }
+/* Inactive slides stay mounted; pause their infinite loops until they're shown */
+[aria-hidden="true"] .caret > span:last-child::after,
+[aria-hidden="true"] .spinner,
+[aria-hidden="true"] .haloOn {
+  animation-play-state: paused;
+}
 .voiceText {
   display: flex;
   flex-direction: column;

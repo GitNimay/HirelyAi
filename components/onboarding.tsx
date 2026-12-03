@@ -1,9 +1,10 @@
 "use client";
 
 import { SignOutButton, useSession } from "@clerk/nextjs";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createMyProfile, extractFromText } from "@/app/onboarding/actions";
 import {
   emptyResume,
@@ -14,11 +15,19 @@ import {
   type Resume,
 } from "@/lib/resume-fields";
 import { maskEmail } from "@/lib/profile-fields";
-import { applyTheme } from "./account-menu";
-import { errorText, Logo } from "./auth";
+import { errorText } from "./auth-shared";
 import { CodeField } from "./input-otp";
-import { F, input, ResumeEditor, StatusPicker } from "./resume-editor";
+import { F, input, StatusPicker } from "./resume-fields-ui";
+import { ResumeEditorSkeleton } from "./skeleton";
+import { Alert, Head, primary, StepFrame, ThemeToggle } from "./step-frame";
 import { btnGhost, Icon, icons } from "./ui";
+
+// The editor pulls company search and the rest of the resume form. Start it with this page so review doesn't wait,
+// and keep it out of the first chunk. The skeleton is the editor half of app/settings/resume/loading.tsx (no "Edit resume" header).
+const loadResumeEditor = () => import("./resume-editor");
+const ResumeEditor = dynamic(() => loadResumeEditor().then((m) => m.ResumeEditor), {
+  loading: () => <ResumeEditorSkeleton />,
+});
 
 type Step = "details" | "method" | "reading" | "review" | "verify" | "done";
 const STEPS: { id: Step; label: string }[] = [
@@ -30,8 +39,6 @@ const STEPS: { id: Step; label: string }[] = [
 ];
 const order = (s: Step) => (s === "reading" ? 1 : STEPS.findIndex((x) => x.id === s));
 
-export const primary =
-  "inline-flex h-10 items-center justify-center gap-2 rounded-md bg-foreground px-4 text-sm font-medium text-background transition-colors outline-none hover:bg-primary-hover focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
 const upload = icons.upload;
 const chevron = "m9 18 6-6-6-6";
 
@@ -63,6 +70,10 @@ export function Onboarding({ initial }: { initial: { name: string; email: string
   const file = useRef<HTMLInputElement>(null);
   const missing = missingFields(r);
   const go = (s: Step) => (setError(""), setStep(s), window.scrollTo({ top: 0 }));
+
+  useEffect(() => {
+    void loadResumeEditor();
+  }, []);
 
   useEffect(() => {
     if (step !== "done") return;
@@ -377,136 +388,8 @@ export function Onboarding({ initial }: { initial: { name: string; email: string
   );
 }
 
-/** Title left, card centre, steps right; the faint rules frame the card column, like the reference. Also used by the interview flow. */
-export function StepFrame({
-  title,
-  steps,
-  current,
-  stepKey,
-  action,
-  children,
-}: {
-  title: string;
-  steps: string[];
-  current: number;
-  stepKey: string;
-  action?: ReactNode;
-  children: ReactNode;
-}) {
-  const reduce = useReducedMotion();
-  return (
-    <div className="flex min-h-dvh flex-1 flex-col sm:min-h-screen">
-      <header className="flex h-16 items-center justify-between px-4 sm:px-8">
-        <span className="flex items-center gap-2.5">
-          <Logo size={20} />
-          <span className="text-sm font-medium tracking-tight">Hirely AI</span>
-        </span>
-        {action}
-      </header>
-
-      <div className="grid flex-1 border-t border-dashed border-border lg:grid-cols-[1fr_minmax(0,680px)_1fr]">
-        <aside className="hidden justify-end px-8 pt-18 lg:flex">
-          <p className="text-sm font-medium">{title}</p>
-        </aside>
-
-        <main className="border-dashed border-border px-4 py-8 sm:py-10 lg:border-x lg:px-6">
-          <p className="mb-2 text-xs text-muted lg:hidden">
-            {current < steps.length ? `Step ${current + 1} of ${steps.length} · ${steps[current]}` : "All steps done"}
-          </p>
-          <ol className="mb-6 flex items-center gap-2 lg:hidden" aria-hidden>
-            {steps.map((label, i) => (
-              <li
-                key={label}
-                className={`h-1 flex-1 rounded-full transition-colors ${i <= current ? "bg-foreground" : "bg-border"}`}
-              >
-                <span className="sr-only">{label}</span>
-              </li>
-            ))}
-          </ol>
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={stepKey}
-              initial={reduce ? false : { opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={reduce ? undefined : { opacity: 0, y: -8 }}
-              transition={{ duration: 0.18, ease: "easeOut" }}
-              className="border border-border bg-background p-6 sm:p-8"
-            >
-              {children}
-            </motion.div>
-          </AnimatePresence>
-        </main>
-
-        <aside className="hidden px-8 pt-18 lg:block">
-          <ol className="space-y-3 text-sm" aria-label="Progress">
-            {steps.map((label, i) => (
-              <li
-                key={label}
-                aria-current={i === current ? "step" : undefined}
-                className={`flex items-center gap-2.5 ${i === current ? "font-medium text-foreground" : "text-muted"}`}
-              >
-                {i < current ? (
-                  <Icon d={icons.check} size={14} className="text-success" />
-                ) : (
-                  <span className={`mx-[4px] size-1.5 rounded-full ${i === current ? "bg-foreground" : "bg-border"}`} />
-                )}
-                {label}
-              </li>
-            ))}
-          </ol>
-        </aside>
-      </div>
-    </div>
-  );
-}
-
-// The theme showing now: a saved choice on <html data-theme>, else the OS. Re-read when either changes.
-const isDark = () => {
-  const t = document.documentElement.dataset.theme;
-  return t ? t === "dark" : !matchMedia("(prefers-color-scheme: light)").matches;
-};
-function onThemeChange(cb: () => void) {
-  const mo = new MutationObserver(cb);
-  mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  const mq = matchMedia("(prefers-color-scheme: light)");
-  mq.addEventListener("change", cb);
-  return () => (mo.disconnect(), mq.removeEventListener("change", cb));
-}
-
-/** Flips light/dark, starting from whatever is showing now (a saved choice, or the OS). */
-export function ThemeToggle() {
-  const dark = useSyncExternalStore(onThemeChange, isDark, () => null); // null on the server
-  return (
-    <button
-      type="button"
-      aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
-      onClick={() => applyTheme(dark ? "light" : "dark")}
-      className="flex size-10 shrink-0 items-center justify-center rounded-md border border-border text-muted sm:size-8 transition-[background-color,color,transform,scale] duration-150 outline-none hover:bg-surface hover:text-foreground motion-safe:active:scale-[0.94] focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <Icon d={dark === false ? icons.moon : icons.sun} size={16} />
-    </button>
-  );
-}
-
-export function Alert({ children }: { children: ReactNode }) {
-  return (
-    <p role="alert" className="rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
-      {children}
-    </p>
-  );
-}
-
 const option =
   "flex w-full items-center gap-4 rounded-lg border border-border bg-background p-4 text-left transition-colors duration-150 outline-none hover:border-muted/50 hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-ring";
-
-export function Head({ title, sub }: { title: string; sub: string }) {
-  return (
-    <div>
-      <h1 className="font-display text-xl font-normal">{title}</h1>
-      <p className="mt-1 text-sm text-muted">{sub}</p>
-    </div>
-  );
-}
 
 function Badge({ tone, children }: { tone: string; children: ReactNode }) {
   return (

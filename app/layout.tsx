@@ -12,9 +12,11 @@ const geistSans = Geist({
   subsets: ["latin"],
 });
 
+// Only a few pages use font-mono, so it isn't preloaded on every route
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+  preload: false,
 });
 
 // Handwritten notes in the product tour (`font-hand`). Only the tour uses it, so it isn't preloaded

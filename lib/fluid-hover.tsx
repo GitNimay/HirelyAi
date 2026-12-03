@@ -2,7 +2,8 @@
 
 // Fluid hover: one highlight that springs to the item nearest the cursor, so it never blinks between rows.
 // Trimmed port of https://www.fluidfunctionalism.com/r/use-fluid-hover.json (and /r/springs.json), on `motion` instead of framer-motion.
-// Items are found by selector and measured on each (rAF-coalesced) move, so callers register nothing and rects are never stale.
+// Items are found by selector. Rects are cached on pointer enter and dropped on scroll, resize, or DOM edits,
+// so a move only hit-tests the cache. Callers still register nothing.
 
 import { AnimatePresence, motion, useReducedMotion, type Transition } from "motion/react";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
@@ -16,9 +17,11 @@ export const spring = {
 };
 
 export type Rect = { top: number; left: number; width: number; height: number };
+type Span = { start: number; size: number };
+type ItemCache = { items: HTMLElement[]; spans: Span[] };
 
 /** The item the pointer is inside wins; otherwise the one whose center is nearest along the axis. */
-export function pickNearest(point: number, spans: readonly { start: number; size: number }[]) {
+function pickNearest(point: number, spans: readonly Span[]) {
   let nearest: number | null = null;
   let best = Infinity;
   for (let i = 0; i < spans.length; i++) {
@@ -28,6 +31,58 @@ export function pickNearest(point: number, spans: readonly { start: number; size
     if (d < best) [best, nearest] = [d, i];
   }
   return nearest;
+}
+
+/** Viewport spans for hit-testing. Measured on pointer entry; dropped on scroll, resize, or a DOM edit while the pointer is inside. */
+function useHoverSpans<T extends HTMLElement>(container: RefObject<T | null>, selector: string, axis: "x" | "y") {
+  const cache = useRef<ItemCache | null>(null);
+  const stop = useRef<(() => void) | null>(null);
+  const read = () => {
+    const box = container.current;
+    if (!box) {
+      cache.current = null;
+      return null;
+    }
+    const items = Array.from(box.querySelectorAll<HTMLElement>(selector));
+    const next: ItemCache = {
+      items,
+      spans: items.map((el) => {
+        const r = el.getBoundingClientRect();
+        return axis === "x" ? { start: r.left, size: r.width } : { start: r.top, size: r.height };
+      }),
+    };
+    cache.current = next;
+    return next;
+  };
+  // Only while the pointer is inside. A page of menus would otherwise each hold a scroll listener and an observer.
+  const watch = () => {
+    const box = container.current;
+    if (!box || stop.current) return;
+    const invalidate = (records?: MutationRecord[]) => {
+      // The highlight writes its style every animation frame. That is not an item moving.
+      if (
+        records?.every((r) =>
+          (r.target instanceof Element ? r.target : r.target.parentElement)?.closest("[data-fluid-highlight]"),
+        )
+      )
+        return;
+      cache.current = null;
+    };
+    const mo = new MutationObserver(invalidate);
+    mo.observe(box, { childList: true, subtree: true, attributes: true });
+    const onScroll = () => invalidate();
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    stop.current = () => {
+      mo.disconnect();
+      window.removeEventListener("scroll", onScroll, { capture: true });
+      window.removeEventListener("resize", onScroll);
+      stop.current = null;
+    };
+  };
+  const unwatch = () => stop.current?.();
+  useEffect(() => () => stop.current?.(), []);
+  return { cache, read, watch, unwatch };
 }
 
 /**
@@ -41,6 +96,7 @@ export function useFluidHover<T extends HTMLElement>(
   const [active, setActive] = useState<{ el: HTMLElement; rect: Rect } | null>(null);
   const [session, setSession] = useState(0); // bumps per pointer entry so the highlight fades in fresh instead of sliding from the last spot
   const frame = useRef<number | null>(null);
+  const spans = useHoverSpans(container, selector, axis);
   useEffect(() => () => void (frame.current !== null && cancelAnimationFrame(frame.current)), []);
 
   // offset* (layout space, relative to the container) so a scale-in on the panel doesn't skew the highlight
@@ -79,20 +135,24 @@ export function useFluidHover<T extends HTMLElement>(
   }, []);
 
   const handlers = {
-    onMouseEnter: () => setSession((n) => n + 1),
-    onMouseLeave: clear,
+    onMouseEnter: () => {
+      setSession((n) => n + 1);
+      spans.watch();
+      spans.read();
+    },
+    onMouseLeave: () => {
+      spans.unwatch();
+      clear();
+    },
     onMouseMove: (e: React.MouseEvent) => {
       const point = axis === "x" ? e.clientX : e.clientY;
       if (frame.current !== null) cancelAnimationFrame(frame.current);
       frame.current = requestAnimationFrame(() => {
         frame.current = null;
-        const items = Array.from(container.current?.querySelectorAll<HTMLElement>(selector) ?? []);
-        const spans = items.map((el) => {
-          const r = el.getBoundingClientRect();
-          return axis === "x" ? { start: r.left, size: r.width } : { start: r.top, size: r.height };
-        });
-        const i = pickNearest(point, spans);
-        show(i === null ? null : items[i]);
+        const cached = spans.cache.current ?? spans.read();
+        if (!cached) return show(null);
+        const i = pickNearest(point, cached.spans);
+        show(i === null ? null : cached.items[i]);
       });
     },
     onClick: (e: React.MouseEvent) => {
@@ -128,6 +188,7 @@ export function FluidHoverHighlight({
       {target && (
         <motion.div
           key={hover.session}
+          data-fluid-highlight
           aria-hidden
           className={cn("pointer-events-none absolute left-0 top-0 bg-surface-hover", className)}
           initial={{ opacity: 0, ...target }}

@@ -47,6 +47,12 @@ export function LogoMark({
   );
 }
 
+// The brand mark in the page colour, morphing on load and hover (see LogoMark); the auth screens use a still mark.
+// `faint` is the quiet watermark look of the auth screens; the app shell shows the mark at full strength.
+export function Logo({ size = 36, faint = true }: { size?: number; faint?: boolean }) {
+  return <LogoMark size={size} className={faint ? "opacity-25" : ""} />;
+}
+
 /* Hero logo + heading row */
 export function HeroLogo({ children }: { children: ReactNode }) {
   return (
