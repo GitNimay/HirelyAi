@@ -54,7 +54,8 @@ export function Modal({
   );
 }
 
-type ToastAction = { label: string; run: () => void };
+/** `undo`: a counter-clockwise arrow before the label instead of the "go there" arrow after it. */
+type ToastAction = { label: string; run: () => void; undo?: boolean };
 type Toast = { id: number; text: string; tone?: "error"; action?: ToastAction };
 type Ask = { title: string; body?: string; confirm: string; danger?: boolean; resolve: (ok: boolean) => void };
 
@@ -174,6 +175,23 @@ export function Feedback() {
                         aria-hidden
                       >
                         <path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5" />
+                      </svg>
+                      <span className="toast-shimmer">{t.action.label}</span>
+                    </>
+                  ) : t.action.undo ? (
+                    <>
+                      <svg
+                        width={14}
+                        height={14}
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth={2.2}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden
+                      >
+                        <path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5" />
                       </svg>
                       <span className="toast-shimmer">{t.action.label}</span>
                     </>
