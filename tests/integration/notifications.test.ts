@@ -1,8 +1,10 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
+  clearNotifications,
   deliverNotifications,
   followersOf,
+  latestNotifications,
   listNotifications,
   notifyUsers,
   retractNotification,
@@ -204,5 +206,48 @@ describe("listing", () => {
     const fans = [await user(), await user()];
     for (const f of fans) await follow(f, me);
     expect((await followersOf(me)).sort()).toEqual(fans.sort());
+  });
+});
+
+/** `me` with `n` follow notifications, the first `read` of them opened. */
+async function followed(n: number, read: number) {
+  const me = await user();
+  for (let i = 0; i < n; i++) {
+    const fan = await user();
+    await follow(fan, me);
+    await deliverNotifications([me], { type: "follow", actor: fan, ref: fan, link: "/" });
+  }
+  const { items } = await listNotifications(me);
+  for (const { id } of items.slice(0, read))
+    await env.DB.prepare("UPDATE notifications SET read_at = 1 WHERE id = ?").bind(id).run();
+  return { me, items };
+}
+
+describe("clearing", () => {
+  it("clears only read notifications by default and pushes each removal", async () => {
+    const { me, items } = await followed(3, 2);
+
+    expect(await clearNotifications(me, "read")).toBe(2);
+
+    expect((await listNotifications(me)).items.map((n) => n.id)).toEqual([items[2].id]);
+    const pushed = vi.mocked(sendEach).mock.lastCall![0].map((p) => p.event);
+    expect(pushed).toEqual(
+      expect.arrayContaining(items.slice(0, 2).map((n) => expect.objectContaining({ t: "notif-del", id: n.id }))),
+    );
+    expect(pushed).toHaveLength(2);
+  });
+
+  it("clears everything with all, and never touches someone else's", async () => {
+    const { me } = await followed(2, 0);
+    const { me: other } = await followed(1, 1);
+
+    expect(await clearNotifications(me, "all")).toBe(2);
+    expect((await listNotifications(me)).items).toEqual([]);
+    expect((await listNotifications(other)).items).toHaveLength(1);
+  });
+
+  it("the rail lists only unread, newest first", async () => {
+    const { me, items } = await followed(4, 1);
+    expect((await latestNotifications(me)).map((n) => n.id)).toEqual(items.slice(1, 4).map((n) => n.id));
   });
 });

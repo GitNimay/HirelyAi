@@ -45,6 +45,7 @@ import {
 import { getNetwork, getPersonAndCounts, searchPeople } from "@/lib/network";
 import {
   announceRemoved,
+  clearNotifications as clearAll,
   followersOf,
   latestNotifications,
   listNotifications,
@@ -911,6 +912,11 @@ export async function deleteNotification(id: string) {
     .bind(String(id), me)
     .all<{ id: string; user_id: string }>();
   waitUntil(announceRemoved(results).catch(() => {}));
+}
+
+/** Clear read notifications, or all of them. Anything but "all" clears only the read ones. */
+export async function clearNotifications(scope: string) {
+  return clearAll(await viewer(), scope === "all" ? "all" : "read");
 }
 
 export const loadUnseen = async () => unseenCount(await viewer());
