@@ -1,17 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as actions from "@/app/dashboard/actions";
 import type { Network as Net, Person } from "@/lib/network";
+import { FluidHoverHighlight, useFluidHover } from "@/lib/fluid-hover";
 import { profileHref } from "@/lib/profile-fields";
 import type { NetEvent } from "@/lib/realtime";
-import { ask, Menu, setParam, Tabs, toast } from "./kit";
+import { ask, Menu, setParam, Tabs, toast, useClientValue, useTick } from "./kit";
 import { Loading, PersonRowSkeleton, times } from "./skeleton";
 import { ago, Avatar, btn, btnGhost, btnOutline, btnPrimary, Icon, icons, menuItem } from "./ui";
 import { useRealtime } from "./use-realtime";
 
-export type NetworkTab = "grow" | "connections" | "sent";
+export type NetworkTab = "grow" | "connections" | "invitations";
 type Tab = NetworkTab;
 
 const without = (list: Person[], id: string) => list.filter((p) => p.id !== id);
@@ -24,7 +25,8 @@ function apply(net: Net, { kind, dir, person }: Pick<NetEvent, "kind" | "dir" | 
     case "invite":
       return dir === "in"
         ? { ...net, received: upsert(net.received, p), suggestions: without(net.suggestions, p.id) }
-        : { ...net, sent: upsert(net.sent, p), suggestions: without(net.suggestions, p.id) };
+        : // Your own invite keeps the card in People you may know (now "Pending"), so the grid doesn't jump
+          { ...net, sent: upsert(net.sent, p) };
     case "uninvite":
       return { ...net, received: without(net.received, p.id), sent: without(net.sent, p.id) };
     case "connect":
@@ -42,27 +44,46 @@ function apply(net: Net, { kind, dir, person }: Pick<NetEvent, "kind" | "dir" | 
   }
 }
 
+/** Fresh facts about someone (mutuals, "follows you", profile) wherever they're listed, keeping each list's own time. */
+const refresh = (list: Person[], p: Person) => list.map((x) => (x.id === p.id ? { ...p, at: x.at } : x));
+const touch = (net: Net, p: Person): Net => ({
+  ...net,
+  received: refresh(net.received, p),
+  sent: refresh(net.sent, p),
+  connections: refresh(net.connections, p),
+  suggestions: refresh(net.suggestions, p),
+});
+
 function why(p: Person) {
   if (p.mutual) return `${p.mutual} mutual connection${p.mutual === 1 ? "" : "s"}`;
   return p.followsYou ? "Follows you" : null;
 }
 
-/** My Network: invitations, people you may know, connections, sent requests. Live via /api/realtime. */
+/** My Network: Grow (invitations to answer, people you may know), Connections, Invitations (received and sent). Live via /api/realtime. */
 export function Network({ initial, initialTab = "grow" }: { initial: Net; initialTab?: Tab }) {
   const [net, setNet] = useState(initial);
   const [tab, setTab] = useState<Tab>(initialTab);
   const [busy, setBusy] = useState<Set<string>>(new Set());
-  const [allInvites, setAllInvites] = useState(false);
+  const [shown, setShown] = useState(6); // suggestion cards on screen; the server sends up to 24
+  const [sort, setSort] = useState<"recent" | "name">("recent");
+  const weekAgo = useClientValue<number | null>(
+    () => Math.floor(Date.now() / 3_600_000) * 3_600_000 - 7 * 86_400_000,
+    null,
+  );
   const [query, setQuery] = useState("");
   const [find, setFind] = useState("");
   const [found, setFound] = useState<Person[] | null>(null);
 
-  const refresh = () => actions.loadNetwork().then(setNet, () => {});
+  const reload = () => actions.loadNetwork().then(setNet, () => {});
+  useTick(); // "2h", "Connected 3d ago" and "this week" stay true while the page sits open
 
   useRealtime((e) => {
     // Pushes sent while the socket was down are gone: reload
-    if (e.t === "resync") refresh();
-    else if (e.t === "net") setNet((n) => ({ ...apply(n, e), counts: e.counts }));
+    if (e.t === "resync") reload();
+    else if (e.t === "net") {
+      setNet((n) => ({ ...apply(touch(n, e.person), e), counts: e.counts }));
+      setFound((f) => f && refresh(f, e.person));
+    }
     // Someone edited their profile: same person, new name / photo / headline / bio, wherever they're listed
     else if (e.t === "profile") {
       const edit = (p: Person) =>
@@ -109,7 +130,7 @@ export function Network({ initial, initialTab = "grow" }: { initial: Net; initia
       await call(p.id);
     } catch {
       toast("Couldn't update. Try again.", "error");
-      await refresh();
+      await reload();
     } finally {
       setBusy((s) => {
         const next = new Set(s);
@@ -126,7 +147,7 @@ export function Network({ initial, initialTab = "grow" }: { initial: Net; initia
   /** "Not interested": gone from suggestions now and on every later visit. */
   const dismiss = (p: Person) => {
     setNet((n) => ({ ...n, suggestions: without(n.suggestions, p.id) }));
-    actions.dismissSuggestion(p.id).catch(() => (toast("Couldn't update. Try again.", "error"), refresh()));
+    actions.dismissSuggestion(p.id).catch(() => (toast("Couldn't update. Try again.", "error"), reload()));
   };
   const remove = async (p: Person) =>
     (await ask({
@@ -163,226 +184,330 @@ export function Network({ initial, initialTab = "grow" }: { initial: Net; initia
 
   const { counts } = net;
   const tabs: { id: Tab; label: string; count?: number }[] = [
-    { id: "grow", label: "Grow", count: net.received.length || undefined },
+    { id: "grow", label: "Grow" },
     { id: "connections", label: "Connections" },
-    { id: "sent", label: "Sent", count: net.sent.length || undefined },
+    { id: "invitations", label: "Invitations", count: net.received.length || undefined },
   ];
+  const go = (t: Tab) => {
+    setTab(t);
+    setParam("tab", t === "grow" ? null : t);
+  };
   const q = query.trim().toLowerCase();
-  const connections = q
+  const matches = q
     ? net.connections.filter((p) => `${p.name} ${p.headline ?? ""}`.toLowerCase().includes(q))
     : net.connections;
-  const invites = allInvites ? net.received : net.received.slice(0, 3);
+  const connections = sort === "name" ? [...matches].sort((a, b) => a.name.localeCompare(b.name)) : matches;
+  // "This week" / "Earlier" only for the newest-first order, and only once the browser knows the time
+  const recent = sort === "recent" && weekAgo !== null && !q;
+  const thisWeek = recent ? connections.filter((p) => p.at >= weekAgo) : [];
+  const earlier = recent ? connections.filter((p) => p.at < weekAgo) : connections;
+
+  // One live line under the title: who joined this week, else what's waiting on you
+  const joined = weekAgo === null ? [] : net.connections.filter((p) => p.at >= weekAgo);
+  const others = joined.length - 1;
+  const pulse = joined.length ? (
+    <>
+      <span className="text-foreground">{joined[0].name}</span>
+      {others > 0 && ` and ${others} other${others === 1 ? "" : "s"}`} joined your network this week
+    </>
+  ) : net.received.length ? (
+    `${net.received.length} invitation${net.received.length === 1 ? "" : "s"} waiting for your reply`
+  ) : null;
+
+  const inviteActions = (p: Person) => (
+    <>
+      <button type="button" className={btnGhost} disabled={busy.has(p.id)} onClick={() => ignore(p)}>
+        Ignore
+      </button>
+      <button type="button" className={btnPrimary} disabled={busy.has(p.id)} onClick={() => accept(p)}>
+        Accept
+      </button>
+    </>
+  );
+  const connectionMenu = (p: Person) => (
+    <Menu
+      label={`More options for ${p.name}`}
+      button={<Icon d={icons.more} size={16} />}
+      className={`${btnGhost} px-2`}
+      panelClassName="right-0 top-9 w-52"
+    >
+      <button
+        type="button"
+        role="menuitem"
+        disabled={busy.has(p.id)}
+        onClick={() => remove(p)}
+        className={`${menuItem} text-danger`}
+      >
+        <Icon d={icons.close} size={14} /> Remove connection
+      </button>
+    </Menu>
+  );
 
   return (
     <>
-      <header className="sticky top-14 sm:top-0 z-10 border-b border-border bg-background/80 backdrop-blur">
-        <div className="flex h-14 items-center justify-between gap-3 px-4">
-          <h1 className="shrink-0 text-sm font-medium">My Network</h1>
-          {/* Phone: the three counts scroll sideways rather than squeezing the title */}
-          <dl className="flex min-w-0 gap-3 overflow-x-auto whitespace-nowrap text-xs text-muted [scrollbar-width:none] sm:gap-4 sm:overflow-visible [&::-webkit-scrollbar]:hidden">
-            {(["connections", "following", "followers"] as const).map((k) => (
+      {/* The intro scrolls away; the tabs stay */}
+      <header className="flex items-start justify-between gap-4 px-4 pb-4 pt-5">
+        <div className="min-w-0">
+          <h1 className="text-xl font-medium tracking-tight">My Network</h1>
+          {pulse && <p className="mt-0.5 text-sm text-muted">{pulse}</p>}
+          <dl className="mt-3 flex gap-4 whitespace-nowrap text-xs text-muted">
+            {(["connections", "followers", "following"] as const).map((k) => (
               <div key={k} className="flex flex-row-reverse gap-1">
-                <dt className="capitalize">{k}</dt>
+                <dt>{k}</dt>
                 <dd className="font-medium tabular-nums text-foreground">{counts[k]}</dd>
               </div>
             ))}
           </dl>
         </div>
-        <Tabs
-          label="Network sections"
-          tabs={tabs}
-          value={tab}
-          onChange={(t) => {
-            setTab(t);
-            setParam("tab", t === "grow" ? null : t);
-          }}
-        />
+        {/* Newest connections' faces: who's in the network at a glance, and the way into the list */}
+        {net.connections.length > 0 && (
+          <button
+            type="button"
+            onClick={() => go("connections")}
+            aria-label="See your connections"
+            className="mt-0.5 flex shrink-0 items-center rounded-full outline-none transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {net.connections.slice(0, 3).map((p) => (
+              <span key={p.id} className="-ml-1.5 rounded-full ring-2 ring-background first:ml-0">
+                <Avatar name={p.name} src={p.imageUrl ?? undefined} size={32} />
+              </span>
+            ))}
+            {counts.connections > 3 && (
+              <span className="-ml-1.5 flex h-8 items-center rounded-full bg-surface-hover px-2.5 text-xs tabular-nums text-muted ring-2 ring-background">
+                +{counts.connections - 3}
+              </span>
+            )}
+          </button>
+        )}
       </header>
+      <div className="sticky top-14 z-10 border-b border-border bg-background/80 px-4 py-3 backdrop-blur sm:top-0">
+        <Tabs pill label="Network sections" tabs={tabs} value={tab} onChange={go} />
+      </div>
 
       {tab === "grow" && (
-        <div className="border-b border-border px-4 py-3">
-          <label className="flex h-10 items-center gap-2 rounded-md border border-border px-3 text-muted focus-within:border-ring">
-            <Icon d={icons.search} size={16} />
-            <input
-              type="search"
-              value={find}
-              onChange={(e) => setFind(e.target.value)}
-              placeholder="Search people by name or headline"
-              aria-label="Search people"
-              className="min-w-0 flex-1 bg-transparent text-sm text-foreground placeholder:text-muted outline-none max-sm:text-base"
-            />
-          </label>
-        </div>
-      )}
-
-      {tab === "grow" && find.trim() && (
-        <Section title="People" count={found?.length} last>
-          {found === null ? (
-            <Loading label="Searching…" className="divide-y divide-border">
-              {times(3, (i) => (
-                <PersonRowSkeleton key={i} i={i} />
-              ))}
-            </Loading>
-          ) : found.length === 0 ? (
-            <Empty>No one matches “{find.trim()}”.</Empty>
-          ) : (
-            <ul className="divide-y divide-border">
-              {found.map((p) => (
-                <Row key={p.id} person={p} meta={why(p) ?? ""}>
-                  {personAction(p)}
-                </Row>
-              ))}
-            </ul>
-          )}
-        </Section>
-      )}
-
-      {tab === "grow" && !find.trim() && (
         <>
-          <Section title="Invitations" count={net.received.length}>
-            {net.received.length === 0 ? (
-              <Empty>No pending invitations.</Empty>
-            ) : (
-              <>
-                <ul className="divide-y divide-border">
-                  {invites.map((p) => (
-                    <Row key={p.id} person={p} meta={[why(p), ago(p.at)].filter(Boolean).join(" · ")}>
-                      <button type="button" className={btnGhost} disabled={busy.has(p.id)} onClick={() => ignore(p)}>
-                        Ignore
-                      </button>
-                      <button type="button" className={btnPrimary} disabled={busy.has(p.id)} onClick={() => accept(p)}>
-                        Accept
-                      </button>
+          <div className="px-4 pt-4">
+            <SearchField value={find} onChange={setFind} placeholder="Search people by name or headline" />
+          </div>
+
+          {find.trim() ? (
+            <Section title="People" count={found?.length}>
+              {found === null ? (
+                <Loading label="Searching…">
+                  {times(3, (i) => (
+                    <PersonRowSkeleton key={i} i={i} />
+                  ))}
+                </Loading>
+              ) : found.length === 0 ? (
+                <Empty>No one matches “{find.trim()}”.</Empty>
+              ) : (
+                <People>
+                  {found.map((p) => (
+                    <Row key={p.id} person={p} meta={why(p) ?? ""}>
+                      {personAction(p)}
                     </Row>
                   ))}
-                </ul>
-                {net.received.length > 3 && (
-                  <button
-                    type="button"
-                    onClick={() => setAllInvites((v) => !v)}
-                    className="h-10 w-full border-t border-border text-sm text-muted transition-colors hover:bg-surface hover:text-foreground"
-                  >
-                    {allInvites ? "Show less" : `Show all ${net.received.length}`}
-                  </button>
-                )}
-              </>
-            )}
-          </Section>
+                </People>
+              )}
+            </Section>
+          ) : (
+            <>
+              {/* Nothing to answer: no section at all, so People you may know leads */}
+              {net.received.length > 0 && (
+                <Section
+                  title="Invitations"
+                  count={net.received.length}
+                  action={
+                    net.received.length > 3 && (
+                      <button type="button" className={`${btnGhost} -mr-2`} onClick={() => go("invitations")}>
+                        See all
+                      </button>
+                    )
+                  }
+                >
+                  <People>
+                    {net.received.slice(0, 3).map((p) => (
+                      <Row key={p.id} person={p} meta={[why(p), ago(p.at)].filter(Boolean).join(" · ")}>
+                        {inviteActions(p)}
+                      </Row>
+                    ))}
+                  </People>
+                </Section>
+              )}
 
-          <Section title="People you may know" last>
-            {net.suggestions.length === 0 ? (
-              <Empty>No suggestions right now. Check back as more people join.</Empty>
-            ) : (
-              <ul className="divide-y divide-border">
-                {net.suggestions.map((p) => (
-                  <Row key={p.id} person={p} meta={why(p) ?? ""}>
-                    {personAction(p)}
-                    <button
-                      type="button"
-                      title="Not interested"
-                      aria-label={`Dismiss ${p.name}`}
-                      className={`${btnGhost} px-2`}
-                      onClick={() => dismiss(p)}
-                    >
-                      <Icon d={icons.close} size={16} />
-                    </button>
-                  </Row>
-                ))}
-              </ul>
-            )}
-          </Section>
+              <Section title="People you may know" hint="From your connections and the posts you engage with">
+                {net.suggestions.length === 0 ? (
+                  <Empty>No suggestions right now. Check back as more people join.</Empty>
+                ) : (
+                  <>
+                    <ul className="grid grid-cols-2 gap-2 px-4 sm:grid-cols-3">
+                      {net.suggestions.slice(0, shown).map((p) => (
+                        <SuggestionCard key={p.id} person={p} onDismiss={() => dismiss(p)}>
+                          {personAction(p)}
+                        </SuggestionCard>
+                      ))}
+                    </ul>
+                    {net.suggestions.length > shown && (
+                      <div className="px-4 pt-2">
+                        <button
+                          type="button"
+                          onClick={() => setShown((n) => n + 6)}
+                          className={`${btnGhost} h-10 w-full`}
+                        >
+                          Show more people
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )}
+              </Section>
+            </>
+          )}
         </>
       )}
 
       {tab === "connections" && (
-        <Section
-          title="Connections"
-          count={counts.connections}
-          last
-          action={
-            <label className="flex h-8 w-36 items-center gap-2 rounded-md border border-border px-2 text-muted focus-within:border-ring sm:w-48">
-              <Icon d={icons.search} size={14} />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search connections"
-                aria-label="Search connections"
-                className="min-w-0 flex-1 bg-transparent text-sm text-foreground placeholder:text-muted outline-none max-sm:text-base"
-              />
-            </label>
-          }
-        >
+        <>
+          <div className="flex gap-2 px-4 pt-4">
+            <SearchField
+              value={query}
+              onChange={setQuery}
+              placeholder={`Search ${counts.connections} connection${counts.connections === 1 ? "" : "s"}`}
+            />
+            <div
+              role="group"
+              aria-label="Sort connections"
+              className="flex shrink-0 gap-0.5 rounded-lg bg-surface p-0.5 light:ring-1 light:ring-border"
+            >
+              {(
+                [
+                  ["recent", "Recent"],
+                  ["name", "A–Z"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={sort === id}
+                  onClick={() => setSort(id)}
+                  className={`rounded-md px-3 text-sm font-medium transition-colors ${sort === id ? "bg-surface-hover text-foreground" : "text-muted hover:text-foreground"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
           {connections.length === 0 ? (
             <Empty>
               {q ? `No connections match “${query}”.` : "No connections yet. Start with People you may know."}
             </Empty>
           ) : (
-            <ul className="divide-y divide-border">
-              {connections.map((p) => (
-                <Row key={p.id} person={p} meta={`Connected ${ago(p.at)}`}>
-                  <Menu
-                    label={`More options for ${p.name}`}
-                    button={<Icon d={icons.more} size={16} />}
-                    className={`${btnGhost} px-2`}
-                    panelClassName="right-0 top-9 w-52"
-                  >
-                    <button
-                      type="button"
-                      role="menuitem"
-                      disabled={busy.has(p.id)}
-                      onClick={() => remove(p)}
-                      className={`${menuItem} text-danger`}
-                    >
-                      <Icon d={icons.close} size={14} /> Remove connection
-                    </button>
-                  </Menu>
-                </Row>
-              ))}
-            </ul>
+            (
+              [
+                ["This week", thisWeek],
+                [recent ? "Earlier" : null, earlier],
+              ] as [string | null, Person[]][]
+            )
+              .filter(([, list]) => list.length > 0)
+              .map(([label, list]) => (
+                <section key={label ?? "all"} aria-label={label ?? "Connections"} className={label ? "" : "pt-2"}>
+                  {label && <h2 className="px-4 pb-1 pt-5 text-xs font-medium text-muted">{label}</h2>}
+                  <People>
+                    {list.map((p) => (
+                      <Row key={p.id} person={p} meta={`Connected ${ago(p.at)}`}>
+                        {connectionMenu(p)}
+                      </Row>
+                    ))}
+                  </People>
+                </section>
+              ))
           )}
-        </Section>
+        </>
       )}
 
-      {tab === "sent" && (
-        <Section title="Sent invitations" count={net.sent.length} last>
-          {net.sent.length === 0 ? (
-            <Empty>No pending invitations sent.</Empty>
-          ) : (
-            <ul className="divide-y divide-border">
-              {net.sent.map((p) => (
-                <Row key={p.id} person={p} meta={`Sent ${ago(p.at)}`}>
-                  <button type="button" className={btnOutline} disabled={busy.has(p.id)} onClick={() => withdraw(p)}>
-                    Withdraw
-                  </button>
-                </Row>
-              ))}
-            </ul>
-          )}
-        </Section>
+      {tab === "invitations" && (
+        <>
+          <Section title="Received" count={net.received.length}>
+            {net.received.length === 0 ? (
+              <Empty>No pending invitations.</Empty>
+            ) : (
+              <People>
+                {net.received.map((p) => (
+                  <Row key={p.id} person={p} meta={[why(p), ago(p.at)].filter(Boolean).join(" · ")}>
+                    {inviteActions(p)}
+                  </Row>
+                ))}
+              </People>
+            )}
+          </Section>
+          <Section title="Sent" count={net.sent.length}>
+            {net.sent.length === 0 ? (
+              <Empty>No invitations waiting on a reply.</Empty>
+            ) : (
+              <People>
+                {net.sent.map((p) => (
+                  <Row key={p.id} person={p} meta={`Sent ${ago(p.at)}`}>
+                    <button type="button" className={btnOutline} disabled={busy.has(p.id)} onClick={() => withdraw(p)}>
+                      Withdraw
+                    </button>
+                  </Row>
+                ))}
+              </People>
+            )}
+          </Section>
+        </>
       )}
     </>
   );
 }
 
+function SearchField({
+  value,
+  onChange,
+  placeholder,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+}) {
+  return (
+    <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg border border-transparent bg-surface px-3 text-muted transition-colors focus-within:border-ring light:border-border">
+      <Icon d={icons.search} size={16} />
+      <input
+        type="search"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        aria-label={placeholder}
+        className="min-w-0 flex-1 bg-transparent text-sm text-foreground placeholder:text-muted outline-none max-sm:text-base"
+      />
+    </label>
+  );
+}
+
+/** Groups are spaced, not ruled: a title (and count, hint, action) over its list. */
 function Section({
   title,
   count,
+  hint,
   action,
-  last,
   children,
 }: {
   title: string;
   count?: number;
+  hint?: string;
   action?: React.ReactNode;
-  last?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <section className={last ? "" : "border-b border-border"}>
-      <div className="flex h-12 items-center justify-between gap-4 px-4">
-        <h2 className="text-sm font-medium">
-          {title} {count !== undefined && <span className="font-normal tabular-nums text-muted">{count}</span>}
-        </h2>
+    <section aria-label={title} className="pb-2">
+      <div className="flex min-h-14 items-end justify-between gap-4 px-4 pb-2 pt-6">
+        <div className="min-w-0">
+          <h2 className="text-sm font-medium">
+            {title} {count !== undefined && <span className="font-normal tabular-nums text-muted">{count}</span>}
+          </h2>
+          {hint && <p className="mt-0.5 text-xs text-muted">{hint}</p>}
+        </div>
         {action}
       </div>
       {children}
@@ -390,9 +515,26 @@ function Section({
   );
 }
 
-function Row({ person: p, meta, children }: { person: Person; meta: string; children: React.ReactNode }) {
+/** A list of rows with the fluid hover highlight, as in Notifications and the nav rail. */
+function People({ children }: { children: React.ReactNode }) {
+  const list = useRef<HTMLUListElement>(null);
+  const hover = useFluidHover(list, { selector: "[data-person]", gapClick: false });
   return (
-    <li className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-surface-hover">
+    <ul ref={list} {...hover.handlers} className="relative">
+      <FluidHoverHighlight hover={hover} className="bg-surface light:bg-surface-hover" />
+      {children}
+    </ul>
+  );
+}
+
+function Row({ person: p, meta, children }: { person: Person; meta: string; children: React.ReactNode }) {
+  const blurb = p.headline || p.bio?.replace(/\s+/g, " ");
+  return (
+    // Dashed separators run edge to edge between rows; none after the last, and none touching a hovered row
+    <li
+      data-person
+      className="relative flex items-center gap-3 px-4 py-3 after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-dashed after:border-border last:after:hidden hover:after:hidden has-[+li:hover]:after:hidden"
+    >
       <Link
         href={profileHref(p)}
         aria-label={p.name}
@@ -404,17 +546,62 @@ function Row({ person: p, meta, children }: { person: Person; meta: string; chil
         <Link href={profileHref(p)} className="block truncate text-sm font-medium hover:underline">
           {p.name}
         </Link>
-        {p.headline && <p className="truncate text-xs text-muted">{p.headline}</p>}
-        {p.bio && <p className="truncate text-xs text-muted">{p.bio.replace(/\s+/g, " ")}</p>}
-        {meta && <p className="truncate text-xs tabular-nums text-muted">{meta}</p>}
+        {blurb && <p className="truncate text-sm text-muted">{blurb}</p>}
+        {meta && <p className="mt-0.5 truncate text-xs tabular-nums text-muted">{meta}</p>}
       </div>
-      <div className="flex shrink-0 items-center gap-2 self-center">{children}</div>
+      <div className="flex shrink-0 items-center gap-2">{children}</div>
+    </li>
+  );
+}
+
+/** People you may know: a filled card with the face first, why we suggest them, and the one action. */
+function SuggestionCard({
+  person: p,
+  onDismiss,
+  children,
+}: {
+  person: Person;
+  onDismiss: () => void;
+  children: React.ReactNode;
+}) {
+  const reason = why(p);
+  return (
+    <li className="relative flex min-w-0 flex-col items-center rounded-lg bg-surface px-3 pb-3 pt-5 text-center transition-colors hover:bg-surface-hover light:ring-1 light:ring-border">
+      <button
+        type="button"
+        title="Not interested"
+        aria-label={`Dismiss ${p.name}`}
+        onClick={onDismiss}
+        className={`${btnGhost} absolute right-1.5 top-1.5 size-7 px-0 max-sm:size-9 hover:bg-background`}
+      >
+        <Icon d={icons.close} size={14} />
+      </button>
+      <Link
+        href={profileHref(p)}
+        aria-label={p.name}
+        className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <Avatar name={p.name} src={p.imageUrl ?? undefined} size={64} />
+      </Link>
+      <Link href={profileHref(p)} className="mt-3 block max-w-full truncate text-sm font-medium hover:underline">
+        {p.name}
+      </Link>
+      <p className="mt-0.5 line-clamp-2 min-h-10 text-sm text-muted">{p.headline || p.bio?.replace(/\s+/g, " ")}</p>
+      <p className="mt-2 flex h-4 items-center gap-1 text-xs text-muted">
+        {reason && (
+          <>
+            <Icon d={icons.network} size={12} />
+            {reason}
+          </>
+        )}
+      </p>
+      <div className="mt-3 flex w-full [&>*]:w-full">{children}</div>
     </li>
   );
 }
 
 const Empty = ({ children }: { children: React.ReactNode }) => (
-  <p className="px-4 py-12 text-center text-sm text-muted">{children}</p>
+  <p className="px-4 py-10 text-center text-sm text-muted">{children}</p>
 );
 
 /** An invitation you sent: reads "Pending", and says what a click does ("Withdraw") on hover or focus. */

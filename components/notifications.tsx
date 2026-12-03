@@ -7,7 +7,7 @@ import * as actions from "@/app/dashboard/actions";
 import { categoryOf, hasPreview, verb, who, type Category, type NotificationType } from "@/lib/notification-format";
 import { FluidHoverHighlight, spring, useFluidHover } from "@/lib/fluid-hover";
 import type { Notification } from "@/lib/notifications";
-import { ask, setParam, Tabs, toast, useClientValue } from "./kit";
+import { ask, setParam, Tabs, toast, useClientValue, useTick } from "./kit";
 import { NotificationRowsSkeleton } from "./skeleton";
 import { ago, Avatar, btnGhost, btnOutline, btnPrimary, Icon, icons, type IconDef } from "./ui";
 import { useRealtime, type ClientEvent } from "./use-realtime";
@@ -63,15 +63,6 @@ function useMarkSeen() {
     if (document.visibilityState !== "visible") return;
     clearTimeout(timer.current);
     timer.current = window.setTimeout(() => actions.markSeen().catch(() => {}), 1000);
-  }, []);
-}
-
-/** Re-render every half minute so "now", "4m" and the Today / Earlier split stay true while the page sits open. */
-function useTick() {
-  const [, set] = useState(0);
-  useEffect(() => {
-    const id = window.setInterval(() => set((n) => n + 1), 30_000);
-    return () => clearInterval(id);
   }, []);
 }
 
