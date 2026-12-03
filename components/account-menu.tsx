@@ -77,7 +77,7 @@ export function AccountMenu({
         className={
           compact
             ? "flex size-9 items-center justify-center rounded-full outline-none transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring"
-            : "flex w-full items-center justify-center gap-3 rounded-md p-2 text-left transition-colors outline-none hover:bg-surface light:hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-ring xl:justify-start xl:px-3"
+            : "flex w-full items-center justify-center gap-2.5 rounded-lg p-2 text-left transition-colors outline-none hover:bg-surface light:hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-ring xl:justify-start"
         }
         panelClassName={compact ? "right-0 top-full mt-2 w-60" : "bottom-full left-0 mb-2 w-60"}
         button={
@@ -85,12 +85,14 @@ export function AccountMenu({
             <Avatar name={name} src={imageUrl} size={32} />
           ) : (
             <>
-              <Avatar name={name} src={imageUrl} size={32} />
+              <Avatar name={name} src={imageUrl} size={36} />
               <span className="hidden min-w-0 flex-1 xl:block">
-                <span className="block truncate text-sm font-medium">{name}</span>
-                <span className="block truncate text-xs text-muted">{email && maskEmail(email)}</span>
+                <span className="block truncate text-sm font-medium leading-[18px]">{name}</span>
+                <span className="block truncate text-[13px] leading-[17px] text-muted">
+                  {email && maskEmail(email)}
+                </span>
               </span>
-              <Icon d="m18 15-6-6-6 6" size={16} className="menu-chevron hidden text-muted xl:block" />
+              <Icon d="m18 15-6-6-6 6" size={16} className="menu-chevron hidden shrink-0 text-muted xl:block" />
             </>
           )
         }

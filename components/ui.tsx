@@ -133,7 +133,18 @@ export function Avatar({ name, src, size = 40 }: { name: string; src?: string; s
 }
 
 /** A company's square logo, or its initial on a grey tile when it has no page or no logo (LinkedIn's placeholder). */
-export function CompanyLogo({ name, src, size = 48 }: { name: string; src?: string | null; size?: number }) {
+export function CompanyLogo({
+  name,
+  src,
+  size = 48,
+  round,
+}: {
+  name: string;
+  src?: string | null;
+  size?: number;
+  round?: boolean;
+}) {
+  const shape = round ? "rounded-full" : "rounded-md";
   return src ? (
     // eslint-disable-next-line @next/next/no-img-element -- auth-gated R2 media, served by /api/media
     <img
@@ -141,12 +152,12 @@ export function CompanyLogo({ name, src, size = 48 }: { name: string; src?: stri
       alt=""
       width={size}
       height={size}
-      className="shrink-0 rounded-md border border-border bg-background object-cover"
+      className={`shrink-0 ${shape} border border-border bg-background object-cover`}
       style={{ width: size, height: size }}
     />
   ) : (
     <span
-      className="flex shrink-0 items-center justify-center rounded-md border border-border bg-surface font-medium text-muted"
+      className={`flex shrink-0 items-center justify-center ${shape} border border-border bg-surface font-medium text-muted`}
       style={{ width: size, height: size, fontSize: size / 2.6 }}
     >
       {name.trim()[0]?.toUpperCase() ?? "?"}

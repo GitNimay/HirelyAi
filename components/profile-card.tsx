@@ -2,45 +2,46 @@ import Link from "next/link";
 import type { Summary, Viewer } from "@/lib/profile";
 import { Avatar, CompanyLogo } from "./ui";
 
-/** LinkedIn's feed identity card, on the right: cover, photo, name, headline, current company, then network counts. */
+/** The feed identity card, on the right: cover, photo, name, headline, current company, then network counts. */
 export function ProfileCard({ me, summary: s }: { me: Viewer; summary: Summary }) {
   const href = `/in/${me.handle}`;
   return (
-    <section aria-label="Your profile" className="overflow-hidden border border-border bg-background">
+    <section aria-label="Your profile" className="overflow-hidden border border-border bg-background light:bg-surface">
       <Link
         href={href}
         className="block outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
-        <div className={`aspect-[4/1] border-b border-border ${s.coverUrl ? "" : "cover-hatch"}`}>
+        <div className={`h-16 ${s.coverUrl ? "" : "cover-hatch"}`}>
           {/* eslint-disable-next-line @next/next/no-img-element -- auth-gated R2 media, served by /api/media */}
           {s.coverUrl && <img src={s.coverUrl} alt="" className="size-full object-cover" />}
         </div>
-        <div className="px-4 pb-4">
-          <div className="-mt-9 w-fit rounded-full border-4 border-background bg-background">
+        <div className="px-4">
+          <div className="-mt-8 w-fit rounded-full border-[3px] border-background bg-background light:border-surface light:bg-surface">
             <Avatar name={me.name} src={me.imageUrl} size={64} />
           </div>
-          <h2 className="mt-2 truncate text-sm font-medium leading-tight hover:underline">{me.name}</h2>
-          {s.headline && <p className="mt-1 line-clamp-2 text-sm text-foreground/90">{s.headline}</p>}
-          {s.location && <p className="mt-1 truncate text-xs text-muted">{s.location}</p>}
+          <h2 className="mt-3 truncate text-base font-semibold leading-snug tracking-tight hover:underline">
+            {me.name}
+          </h2>
+          {s.headline && <p className="mt-0.5 truncate text-sm text-muted">{s.headline}</p>}
         </div>
       </Link>
 
-      {s.company && <CompanyRow company={s.company} />}
+      <div className="px-4 pb-4">{s.company && <CompanyRow company={s.company} />}</div>
 
-      <ul className="border-t border-border py-2 text-sm">
+      <ul className="flex border-t border-border">
         {(
           [
             ["Connections", s.connections, "/dashboard/network?tab=connections"],
             ["Followers", s.followers, `${href}/followers`],
           ] as const
         ).map(([label, n, to]) => (
-          <li key={label}>
+          <li key={label} className="flex-1 border-border not-last:border-r">
             <Link
               href={to}
-              className="flex items-center justify-between px-4 py-1.5 outline-none transition-colors hover:bg-surface focus-visible:bg-surface"
+              className="block px-4 py-3 outline-none transition-colors hover:bg-surface focus-visible:bg-surface light:hover:bg-surface-hover light:focus-visible:bg-surface-hover"
             >
-              <span className="text-muted">{label}</span>
-              <span className="font-medium tabular-nums text-link">{n}</span>
+              <span className="block text-base font-semibold tabular-nums">{n}</span>
+              <span className="block text-xs text-muted">{label}</span>
             </Link>
           </li>
         ))}
@@ -52,15 +53,15 @@ export function ProfileCard({ me, summary: s }: { me: Viewer; summary: Summary }
 function CompanyRow({ company: c }: { company: NonNullable<Summary["company"]> }) {
   const body = (
     <>
-      <CompanyLogo name={c.name} src={c.logoUrl} size={24} />
+      <CompanyLogo name={c.name} src={c.logoUrl} size={20} round />
       <span className="min-w-0 truncate">{c.name}</span>
     </>
   );
-  const cls = "flex items-center gap-3 border-t border-border px-4 py-3 text-sm font-medium";
+  const cls = "mt-3 flex w-fit max-w-full items-center gap-2 text-sm font-medium";
   return c.slug ? (
     <Link
       href={`/company/${c.slug}`}
-      className={`${cls} outline-none transition-colors hover:bg-surface focus-visible:bg-surface`}
+      className={`${cls} rounded-md outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring`}
     >
       {body}
     </Link>
