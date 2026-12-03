@@ -508,6 +508,7 @@ export function Select({
 /**
  * Tab strip (WAI-ARIA tabs): ←/→/Home/End move between tabs, the selected one is underlined.
  * `fill` spreads tabs across the width (feed header); otherwise they sit left, compact.
+ * `segment` is the rounded track instead (notifications): the selected tab is a pill that slides, counts are pills.
  */
 export function Tabs<T extends string>({
   label,
@@ -515,13 +516,16 @@ export function Tabs<T extends string>({
   value,
   onChange,
   fill,
+  segment,
 }: {
   label: string;
   tabs: { id: T; label: string; count?: number }[];
   value: T;
   onChange: (id: T) => void;
   fill?: boolean;
+  segment?: boolean;
 }) {
+  const reduce = useReducedMotion();
   function onKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
     const i = tabs.findIndex((t) => t.id === value);
     const to = ({ ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 } as Record<string, number>)[
@@ -537,6 +541,53 @@ export function Tabs<T extends string>({
   const strip = useRef<HTMLDivElement>(null);
   const hover = useFluidHover(strip, { selector: '[role="tab"]', axis: "x", gapClick: false });
   const group = useId(); // scopes the sliding underline to this strip
+
+  if (segment)
+    return (
+      <LayoutGroup id={group}>
+        <div
+          ref={strip}
+          role="tablist"
+          aria-label={label}
+          onKeyDown={onKeyDown}
+          {...hover.handlers}
+          className="relative inline-flex gap-0.5 rounded-lg bg-surface p-0.5 light:bg-surface-hover"
+        >
+          <FluidHoverHighlight hover={hover} className="rounded-md bg-surface-hover/60 light:bg-background/60" />
+          {tabs.map((t) => {
+            const on = t.id === value;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                data-tab={t.id}
+                aria-selected={on}
+                tabIndex={on ? 0 : -1}
+                onClick={() => onChange(t.id)}
+                className={`relative flex h-7 max-sm:h-9 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring ${on ? "text-foreground" : "text-muted hover:text-foreground"}`}
+              >
+                {on && (
+                  <motion.span
+                    layoutId="tab-segment"
+                    transition={reduce ? { duration: 0 } : spring.moderate}
+                    className="absolute inset-0 rounded-md bg-surface-hover ring-1 ring-inset ring-border light:bg-surface"
+                  />
+                )}
+                <span className="relative">{t.label}</span>
+                {t.count !== undefined && (
+                  <span
+                    className={`relative flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-xs tabular-nums transition-colors ${on ? "bg-foreground text-background" : "bg-border text-muted"}`}
+                  >
+                    {t.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </LayoutGroup>
+    );
 
   return (
     <LayoutGroup id={group}>

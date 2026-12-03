@@ -185,12 +185,26 @@ export async function followersOf(userId: string) {
   return results.map((r) => r.follower_id);
 }
 
-/** Newest few, for the dashboard's quick panel. */
+/** Newest few unread, for the dashboard's quick panel: once opened or cleared there, a notification leaves the rail. */
 export async function latestNotifications(userId: string, n = 3) {
   const { results } = await env.DB.prepare(
-    `${SELECT} WHERE n.user_id = ?1 ORDER BY n.created_at DESC, n.id DESC LIMIT ?2`,
+    `${SELECT} WHERE n.user_id = ?1 AND n.read_at IS NULL ORDER BY n.created_at DESC, n.id DESC LIMIT ?2`,
   )
     .bind(userId, n)
     .all<Row>();
   return results.map(toNotification);
+}
+
+/**
+ * Clear the list: "read" drops what has already been opened, "all" everything. Removed live from every open tab and
+ * device. A cleared notification comes back only if someone acts again (a new like, a new applicant).
+ */
+export async function clearNotifications(userId: string, scope: "read" | "all") {
+  const { results } = await env.DB.prepare(
+    `DELETE FROM notifications WHERE user_id = ? ${scope === "all" ? "" : "AND read_at IS NOT NULL"} RETURNING id, user_id`,
+  )
+    .bind(userId)
+    .all<{ id: string; user_id: string }>();
+  await announceRemoved(results);
+  return results.length;
 }
