@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as actions from "@/app/dashboard/actions";
 import { categoryOf, hasPreview, verb, who, type Category, type NotificationType } from "@/lib/notification-format";
+import { FluidHoverHighlight, useFluidHover } from "@/lib/fluid-hover";
 import type { Notification } from "@/lib/notifications";
-import { setParam, Tabs, useClientValue } from "./kit";
+import { setParam, Tabs, toast, useClientValue } from "./kit";
 import { NotificationRowsSkeleton } from "./skeleton";
-import { ago, Avatar, btnGhost, Icon, icons, type IconDef } from "./ui";
+import { ago, Avatar, btnGhost, btnOutline, btnPrimary, Icon, icons, type IconDef } from "./ui";
 import { useRealtime, type ClientEvent } from "./use-realtime";
 
 type Page = { items: Notification[]; next: string | null };
@@ -86,6 +87,8 @@ export function Notifications({ initial, initialTab = "all" }: { initial: Page; 
   const [loading, setLoading] = useState(false);
 
   const refresh = () => actions.loadNotifications().then(setPage, () => {});
+  const list = useRef<HTMLDivElement>(null);
+  const hover = useFluidHover(list, { selector: "[data-notif]", gapClick: false });
   const markSeen = useMarkSeen();
 
   // Being here (and looking at it) means they're seen: clears the badge on every open tab and device
@@ -140,6 +143,8 @@ export function Notifications({ initial, initialTab = "all" }: { initial: Page; 
   }
 
   const items = tab === "all" ? page.items : page.items.filter((n) => categoryOf(n.type) === tab);
+  // Unread per tab, so the strip says where the new things are
+  const count = (t: Tab) => page.items.filter((n) => !n.read && (t === "all" || categoryOf(n.type) === t)).length;
 
   return (
     <>
@@ -156,7 +161,7 @@ export function Notifications({ initial, initialTab = "all" }: { initial: Page; 
         <div className="overflow-x-auto [scrollbar-width:none] sm:overflow-visible [&::-webkit-scrollbar]:hidden">
           <Tabs
             label="Notification types"
-            tabs={TABS}
+            tabs={TABS.map((t) => ({ ...t, count: count(t.id) || undefined }))}
             value={tab}
             onChange={(t) => {
               setTab(t);
@@ -177,88 +182,141 @@ export function Notifications({ initial, initialTab = "all" }: { initial: Page; 
           </p>
         </div>
       ) : (
-        groups(items, midnight).map(([label, list]) => (
-          <section key={label} aria-label={label}>
-            {midnight !== null && (
-              <h2 className="border-b border-border px-4 py-2 text-xs font-medium text-muted">{label}</h2>
-            )}
-            <ul>
-              {list.map((n) => (
-                <Row key={n.id} n={n} onOpen={open} onRemove={remove} />
-              ))}
-            </ul>
-          </section>
-        ))
+        <div ref={list} {...hover.handlers} className="relative">
+          <FluidHoverHighlight hover={hover} className={HIGHLIGHT} />
+          {groups(items, midnight).map(([label, group]) => (
+            <section key={label} aria-label={label}>
+              {midnight !== null && <h2 className="relative px-4 pb-1 pt-5 text-xs font-medium text-muted">{label}</h2>}
+              <ul>
+                {group.map((n) => (
+                  <Row key={n.id} n={n} onOpen={open} onRemove={remove} />
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
       )}
 
       {loading ? (
         <NotificationRowsSkeleton n={3} />
       ) : (
         page.next && (
-          <button
-            type="button"
-            onClick={more}
-            className="h-12 w-full text-sm text-muted transition-colors hover:bg-surface hover:text-foreground"
-          >
-            Show earlier notifications
-          </button>
+          <div className="px-4 pb-6 pt-2">
+            <button type="button" onClick={more} className={`${btnGhost} h-10 w-full`}>
+              Show earlier notifications
+            </button>
+          </div>
         )
       )}
     </>
   );
 }
 
+/** The fluid hover fill, as in the nav rail: one highlight that springs between rows instead of each row blinking. */
+const HIGHLIGHT = "bg-surface light:bg-surface-hover";
+
+/** Comments read as a quote people answer; reactions and reposts only need a reminder of which post. */
+const QUOTE: NotificationType[] = ["comment", "thread"];
+
 function Row({
   n,
   onOpen,
   onRemove,
+  compact,
 }: {
   n: Notification;
   onOpen: (n: Notification) => void;
-  onRemove: (n: Notification) => void;
+  /** Omitted in the right rail, which has no delete. */
+  onRemove?: (n: Notification) => void;
+  /** The right rail: smaller avatar, one-line quote. */
+  compact?: boolean;
 }) {
   const first = n.actors[0];
+  const [busy, setBusy] = useState(false);
+  const pad = compact ? "px-4 py-3.5" : "p-4";
+  const indent = compact ? "left-[60px]" : "left-[68px]";
+
+  // Answering an invite retracts the notification server-side, which removes this row via realtime
+  async function answer(accept: boolean) {
+    if (!first || busy) return;
+    setBusy(true);
+    onOpen(n);
+    try {
+      await (accept ? actions.acceptInvite(first.id) : actions.ignoreInvite(first.id));
+      if (accept) toast(`You're now connected with ${first.name}`);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Couldn't answer the invitation. Try again.", "error");
+      setBusy(false);
+    }
+  }
+
   return (
-    <li className="group relative border-b border-border">
+    // Dashed separators run edge to edge between rows; none after the last, and none touching a hovered row
+    <li
+      data-notif
+      className="group relative after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-dashed after:border-border last:after:hidden hover:after:hidden has-[+li:hover]:after:hidden"
+    >
       <Link
         href={n.link}
         onClick={() => onOpen(n)}
-        className="flex gap-3 px-4 py-3 pr-14 outline-none transition-colors hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:pr-12"
+        className={`flex gap-3 ${pad} outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`}
       >
         <span className="relative shrink-0 self-start">
-          <Avatar name={first?.name ?? "?"} src={first?.imageUrl ?? undefined} size={40} />
+          <Avatar name={first?.name ?? "?"} src={first?.imageUrl ?? undefined} size={compact ? 32 : 40} />
           <span className="absolute -bottom-1 -right-1 flex size-[18px] items-center justify-center rounded-full border-2 border-background bg-surface-hover text-foreground">
             <Icon d={ICON[n.type]} size={10} />
           </span>
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block break-words text-sm">
-            <span className="font-medium">{who(n.actors, n.count)}</span>{" "}
-            <span className="text-muted">{verb(n.type, n.body)}</span>
+          {/* Right padding keeps the sentence clear of the time in the corner; previews use the full width */}
+          <span className="block break-words pr-10 text-sm text-muted">
+            <span className={n.read ? "font-medium text-foreground/80" : "font-medium text-foreground"}>
+              {who(n.actors, n.count)}
+            </span>{" "}
+            {verb(n.type, n.body)}
           </span>
-          {hasPreview(n.type) && n.body && (
-            <span className="mt-0.5 line-clamp-2 block break-words text-xs text-muted">{n.body}</span>
-          )}
-          <span className="mt-1 flex items-center gap-2 text-xs tabular-nums text-muted">
-            <span className="shrink-0 whitespace-nowrap">{ago(n.at)}</span>
-            {!n.read && (
-              <>
-                <span aria-hidden className="size-1.5 rounded-full bg-link" />
-                <span className="sr-only">Unread</span>
-              </>
-            )}
-          </span>
+          {hasPreview(n.type) &&
+            n.body &&
+            (QUOTE.includes(n.type) ? (
+              <span
+                className={`mt-2.5 block break-words rounded-lg bg-surface px-3 py-2.5 text-sm text-foreground transition-colors group-hover:bg-surface-hover light:bg-surface-hover light:group-hover:bg-surface ${compact ? "truncate" : "line-clamp-3"}`}
+              >
+                {n.body}
+              </span>
+            ) : (
+              <span className="mt-1 block truncate text-xs text-muted">{n.body}</span>
+            ))}
+          {/* Room for the invite buttons, which sit outside the link (no buttons inside an <a>) */}
+          {n.type === "invite" && <span aria-hidden className="block h-11 max-sm:h-[52px]" />}
+        </span>
+        <span
+          className={`absolute right-4 flex flex-col items-end text-xs tabular-nums text-muted ${compact ? "top-3.5" : "top-4"}`}
+        >
+          <span className="whitespace-nowrap">{ago(n.at)}</span>
+          {!n.read && <span className="font-medium text-link">New</span>}
         </span>
       </Link>
-      <button
-        type="button"
-        title="Delete notification"
-        aria-label="Delete notification"
-        onClick={() => onRemove(n)}
-        className={`${btnGhost} absolute right-2 top-1.5 min-h-10 min-w-10 px-2 sm:right-3 sm:top-3 sm:min-h-0 sm:min-w-0 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100`}
-      >
-        <Icon d={icons.trash} size={14} />
-      </button>
+      {n.type === "invite" && first && (
+        <div className={`absolute ${compact ? "bottom-3.5" : "bottom-4"} ${indent} flex gap-2`}>
+          <button type="button" className={btnOutline} disabled={busy} onClick={() => answer(false)}>
+            Ignore
+          </button>
+          <button type="button" className={btnPrimary} disabled={busy} onClick={() => answer(true)}>
+            Accept
+          </button>
+        </div>
+      )}
+      {onRemove && (
+        <button
+          type="button"
+          title="Delete notification"
+          aria-label="Delete notification"
+          onClick={() => onRemove(n)}
+          className={`${btnGhost} absolute bottom-3 right-3 min-h-10 min-w-10 px-2 sm:min-h-0 sm:min-w-0 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100`}
+        >
+          <Icon d={icons.trash} size={14} />
+        </button>
+      )}
     </li>
   );
 }
@@ -267,6 +325,8 @@ function Row({
 export function QuickNotifications({ initial }: { initial: Notification[] }) {
   const [items, setItems] = useState(initial);
   const reload = () => actions.loadLatestNotifications().then(setItems, () => {});
+  const list = useRef<HTMLUListElement>(null);
+  const hover = useFluidHover(list, { selector: "[data-notif]", gapClick: false });
   useRealtime((e) => {
     // A deleted one leaves a gap the client can't fill (the 4th newest isn't here), so refetch the three
     if (e.t === "resync" || (e.t === "notif-del" && items.some((n) => n.id === e.id))) return void reload();
@@ -287,7 +347,7 @@ export function QuickNotifications({ initial }: { initial: Notification[] }) {
   return (
     <section aria-labelledby="quick-notifs" className="border border-border bg-background light:bg-surface">
       <div className="flex h-12 items-center justify-between border-b border-border pl-4 pr-2">
-        <h2 id="quick-notifs" className="text-[15px] font-semibold tracking-tight">
+        <h2 id="quick-notifs" className="text-sm font-medium">
           Notifications
         </h2>
         {items.some((n) => !n.read) && (
@@ -296,9 +356,9 @@ export function QuickNotifications({ initial }: { initial: Notification[] }) {
             title="Mark all as read"
             aria-label="Mark all as read"
             onClick={readAll}
-            className={btnGhost}
+            className={`${btnGhost} px-2`}
           >
-            <Icon d={icons.check} size={16} />
+            <Icon d={icons.check} size={14} />
           </button>
         )}
       </div>
@@ -308,43 +368,18 @@ export function QuickNotifications({ initial }: { initial: Notification[] }) {
           No notifications
         </p>
       ) : (
-        <ul>
+        <ul ref={list} {...hover.handlers} className="relative">
+          <FluidHoverHighlight hover={hover} className={HIGHLIGHT} />
           {items.map((n) => (
-            <li key={n.id} className="border-b border-dashed border-border last:border-b-0">
-              <Link
-                href={n.link}
-                onClick={() => open(n)}
-                className="flex gap-3 px-4 py-3.5 outline-none transition-colors hover:bg-surface focus-visible:bg-surface light:hover:bg-surface-hover light:focus-visible:bg-surface-hover"
-              >
-                <Avatar name={n.actors[0]?.name ?? "?"} src={n.actors[0]?.imageUrl ?? undefined} size={32} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px] leading-[18px]">
-                    <span className="font-medium">{who(n.actors, n.count)}</span>{" "}
-                    <span className="text-muted">{verb(n.type, n.body)}</span>
-                  </span>
-                  <span
-                    className={`block text-xs leading-4 tabular-nums ${n.read ? "text-muted" : "font-medium text-foreground"}`}
-                  >
-                    {ago(n.at)}
-                    {!n.read && <span className="sr-only"> · Unread</span>}
-                  </span>
-                  {hasPreview(n.type) && n.body && (
-                    <span className="mt-2 block truncate border border-border bg-surface px-2.5 py-2 text-[13px] leading-[18px] light:bg-background">
-                      {n.body}
-                    </span>
-                  )}
-                </span>
-              </Link>
-            </li>
+            <Row key={n.id} n={n} onOpen={open} compact />
           ))}
         </ul>
       )}
-      <Link
-        href="/dashboard/notifications"
-        className="flex h-10 items-center justify-center border-t border-border text-sm font-medium outline-none transition-colors hover:bg-surface focus-visible:bg-surface light:hover:bg-surface-hover light:focus-visible:bg-surface-hover"
-      >
-        See all
-      </Link>
+      <div className="px-2 pb-2 pt-1">
+        <Link href="/dashboard/notifications" className={`${btnGhost} h-9 w-full`}>
+          See all notifications
+        </Link>
+      </div>
     </section>
   );
 }
