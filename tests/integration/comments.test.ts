@@ -1,10 +1,12 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { deleteComment, editComment, loadComments } from "@/app/dashboard/actions";
+import { addComment, deleteComment, editComment, loadComments } from "@/app/dashboard/actions";
 import { comment, post, row, user } from "./factories";
 import { rateLimit, signIn } from "./helpers";
 
 vi.mock("@clerk/nextjs/server", () => ({ auth: vi.fn() }));
+// Analytics reads the opt-out cookie, which only exists inside a request
+vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
 /** No Durable Objects locally: live pushes go nowhere. */
 function fakeHub() {
@@ -105,5 +107,54 @@ describe("comments", () => {
     expect(await row("SELECT COUNT(*) AS n FROM notifications WHERE ref_id = ?", mine)).toEqual({ n: 0 });
     expect(await row("SELECT COUNT(*) AS n FROM notifications WHERE ref_id = ?", theirs)).toEqual({ n: 2 });
     expect(await row("SELECT comment_count FROM posts WHERE id = ?", p)).toEqual({ comment_count: 1 });
+  });
+});
+
+/** Captures queued tasks for one test. */
+function fakeQueue() {
+  const real = env.TASKS;
+  const send = vi.fn().mockResolvedValue(undefined);
+  env.TASKS = { send } as unknown as typeof env.TASKS;
+  onTestFinished(() => {
+    env.TASKS = real;
+  });
+  return () => send.mock.calls.map(([t]) => t).filter((t) => t.t === "notify");
+}
+
+describe("comment notifications", () => {
+  it("gives each person one notice: a mention beats 'commented' and 'also commented'", async () => {
+    fakeHub();
+    rateLimit("WRITE_LIMIT");
+    const tasks = fakeQueue();
+    const handle = (n: string) => `${n}-${crypto.randomUUID().slice(0, 6)}`;
+    const [authorHandle, earlierHandle] = [handle("author"), handle("earlier")];
+    const [me, author, earlier, quiet] = [
+      await user(),
+      await user({ handle: authorHandle }),
+      await user({ handle: earlierHandle }),
+      await user(),
+    ];
+    const p = await post(author);
+    await comment(p, earlier);
+    await comment(p, quiet);
+
+    signIn(me);
+    await addComment(p, `@${authorHandle} @${earlierHandle} what do you think?`);
+
+    const byType = Object.fromEntries(tasks().map((t) => [t.spec.type, t.to]));
+    expect(byType.mention?.sort()).toEqual([author, earlier].sort());
+    expect(byType.comment).toBeUndefined();
+    expect(byType.thread).toEqual([quiet]);
+  });
+
+  it("removes mention notices with the comment", async () => {
+    fakeHub();
+    rateLimit("WRITE_LIMIT");
+    const [me, ada] = [await user(), await user()];
+    const c = await comment(await post(me), me);
+    await notify(ada, c, "mention");
+    signIn(me);
+    await deleteComment(c);
+    expect(await row("SELECT COUNT(*) AS n FROM notifications WHERE ref_id = ?", c)).toEqual({ n: 0 });
   });
 });

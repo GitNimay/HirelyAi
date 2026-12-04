@@ -10,7 +10,8 @@ import { acceptTranscript, closeExpired, evaluate, same, sendInvite } from "../l
 import { cleanTranscript } from "../lib/screening/fields";
 import { syncDirectory } from "../lib/network";
 import { checkAll } from "../lib/status";
-import { deliverNotifications } from "../lib/notifications";
+import { deliverNotifications, queueDigests, sendDigest, sendNotificationEmail } from "../lib/notifications";
+import { remindScreenings } from "../lib/notification-events";
 import { hubFor } from "../lib/realtime";
 import { enqueue, type Task } from "../lib/tasks";
 import { anonymousLanding } from "./landing-cache";
@@ -62,6 +63,10 @@ async function runTask(task: Task, attempts: number) {
       return sendInvite(task.jobId, task.to, task.applicantId);
     case "notify":
       return deliverNotifications(task.to, task.spec);
+    case "email":
+      return sendNotificationEmail(task.id, task.at);
+    case "digest":
+      return sendDigest(task.userId, task.since);
   }
 }
 
@@ -304,7 +309,11 @@ export default {
             ? { sessionId: t.sessionId }
             : t.t === "invite"
               ? { jobId: t.jobId }
-              : { type: t.spec.type, ref: t.spec.ref, recipients: t.to.length };
+              : t.t === "email"
+                ? { notificationId: t.id }
+                : t.t === "digest"
+                  ? { userId: t.userId }
+                  : { type: t.spec.type, ref: t.spec.ref, recipients: t.to.length };
         console.error(JSON.stringify({ msg: "task dead-lettered", task: t.t, ...ref }));
         msg.ack();
       }
@@ -325,8 +334,11 @@ export default {
     );
   },
 
-  // Every 15 minutes: close expired interviews, fail stuck gradings, copy new Clerk members into D1, record /status checks
+  // Every 15 minutes: close expired interviews, fail stuck gradings, copy new Clerk members into D1, record /status checks,
+  // remind candidates whose screening closes within a day, queue unread-notification digests that are due
   async scheduled(_controller, _env, ctx) {
+    ctx.waitUntil(remindScreenings().catch((e) => console.error("remindScreenings failed", e)));
+    ctx.waitUntil(queueDigests().catch((e) => console.error("queueDigests failed", e)));
     ctx.waitUntil(syncDirectory());
     ctx.waitUntil(checkAll()); // the status page's history
     ctx.waitUntil(writePendingReleases()); // /changelog entries for new deploys

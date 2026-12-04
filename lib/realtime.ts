@@ -45,7 +45,7 @@ export type AppEvent = { t: "app"; jobId: string; applicantId: string; status: A
 export type NotifEvent =
   | { t: "notif"; n: Notification; unseen: number }
   | { t: "notif-del"; id: string; unseen: number }
-  | { t: "notif-read"; id?: string } // no id: all of them
+  | { t: "notif-read"; id?: string; unseen: number } // no id: all of them. `unseen`: the badge after the read
   | { t: "notif-seen" };
 
 export type RealtimeEvent = FeedEvent | NetEvent | JobEvent | AppEvent | NotifEvent;

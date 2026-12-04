@@ -101,6 +101,10 @@ export function AccountMenu({
           <Icon d={gear} size={16} className="text-muted" />
           Account settings
         </Link>
+        <Link href="/settings/notifications" role="menuitem" className={menuItem}>
+          <Icon d={icons.notifications} size={16} className="text-muted" />
+          Notification settings
+        </Link>
         <div className="my-1 h-px bg-border" />
         {themeOptions.map(({ value, label, icon }) => (
           <button

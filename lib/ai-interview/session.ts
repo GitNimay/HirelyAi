@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { applicationMoved, screeningDone } from "../notification-events";
 import { bedrockJson } from "../bedrock";
 import { Fail } from "../guard";
 import { cleanAiReport, evalInput, EVALUATOR, integrityOf, type AiReport } from "./evaluator";
@@ -443,7 +444,7 @@ export async function evaluateAi(sessionId: string, final: boolean) {
     if (!out.ok && out.reason === "busy" && !final) throw new Error(`evaluateAi ${sessionId}: bedrock busy`);
     report = out.ok ? cleanAiReport(out.value, ctx) : null;
   }
-  await env.DB.prepare(
+  const upd = await env.DB.prepare(
     "UPDATE interview_sessions SET status = ?, report = ?, score = ? WHERE id = ? AND status = 'processing'",
   )
     .bind(report ? "done" : "failed", report && JSON.stringify(report), report?.score ?? null, sessionId)
@@ -452,6 +453,7 @@ export async function evaluateAi(sessionId: string, final: boolean) {
     .bind(room.jobId, room.applicantId)
     .first<"submitted">("status");
   if (status) sendTo(room.posterId, { t: "app", jobId: room.jobId, applicantId: room.applicantId, status });
+  if (upd.meta.changes) await screeningDone(room.jobId, room.applicantId);
 }
 
 /** Chunks of one recording segment, in upload order, with sizes (for Range requests across them). */
@@ -642,6 +644,8 @@ export async function decide(
       applicantId,
     ),
   ]);
+  // Shortlisted or not selected: the candidate hears about it, like a status change from the applicant list
+  await applicationMoved(posterId, jobId, applicantId, status);
 }
 
 /** Clears (or restores) an integrity flag after the recruiter checked the evidence. */

@@ -4,7 +4,16 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import * as actions from "@/app/dashboard/actions";
-import { categoryOf, hasPreview, verb, who, type Category, type NotificationType } from "@/lib/notification-format";
+import {
+  categoryOf,
+  hasPreview,
+  isSystem,
+  QUICK_COUNT,
+  verb,
+  who,
+  type Category,
+  type NotificationType,
+} from "@/lib/notification-format";
 import { FluidList, spring } from "@/lib/fluid-hover";
 import type { Notification } from "@/lib/notifications";
 import { ask, setParam, Tabs, toast, useClientValue } from "./kit";
@@ -30,6 +39,7 @@ const ICON: Record<NotificationType, IconDef> = {
   repost: icons.repost,
   comment: icons.comment,
   thread: icons.comment,
+  mention: icons.at,
   post: icons.article,
   follow: icons.connect,
   invite: icons.connect,
@@ -38,8 +48,12 @@ const ICON: Record<NotificationType, IconDef> = {
   app_viewed: icons.jobs,
   app_shortlisted: icons.check,
   app_rejected: icons.close,
+  screening_done: icons.check,
+  interview_due: icons.clock,
   job: icons.jobs,
   job_closed: icons.jobs,
+  company_admin: icons.company,
+  suggestion: icons.bulb,
 };
 
 const newestFirst = (a: Notification, b: Notification) => b.at - a.at;
@@ -191,6 +205,14 @@ export function Notifications({ initial, initialTab = "all" }: { initial: Page; 
                 Clear read
               </button>
             )}
+            <Link
+              href="/settings/notifications"
+              title="Notification settings"
+              aria-label="Notification settings"
+              className={`${btnGhost} px-2`}
+            >
+              <Icon d={icons.gear} size={16} />
+            </Link>
           </div>
         </div>
         <div className="overflow-x-auto px-4 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -258,7 +280,7 @@ const NotifHover = ({ children }: { children: ReactNode }) => (
 const QuickHover = ({ children }: { children: ReactNode }) => <FluidList selector="[data-notif]">{children}</FluidList>;
 
 /** Comments read as a quote people answer; reactions and reposts only need a reminder of which post. */
-const QUOTE: NotificationType[] = ["comment", "thread"];
+const QUOTE: NotificationType[] = ["comment", "thread", "mention"];
 
 function Row({
   n,
@@ -320,10 +342,16 @@ function Row({
         <span className="min-w-0 flex-1">
           {/* Right padding keeps the sentence clear of the time in the corner; previews use the full width */}
           <span className="block break-words pr-10 text-sm text-muted">
-            <span className={n.read ? "font-medium text-foreground/80" : "font-medium text-foreground"}>
-              {who(n.actors, n.count)}
-            </span>{" "}
-            {verb(n.type, n.body)}
+            {isSystem(n.type) ? (
+              <span className={n.read ? "text-foreground/80" : "text-foreground"}>{verb(n.type, n.body)}</span>
+            ) : (
+              <>
+                <span className={n.read ? "font-medium text-foreground/80" : "font-medium text-foreground"}>
+                  {who(n.actors, n.count)}
+                </span>{" "}
+                {verb(n.type, n.body)}
+              </>
+            )}
           </span>
           {hasPreview(n.type) &&
             n.body &&
@@ -372,7 +400,7 @@ function Row({
 }
 
 /**
- * Dashboard right rail: the newest three unread, kept live. Opening or clearing one takes it off the rail (it stays on
+ * Dashboard right rail: the newest four unread (QUICK_COUNT), kept live. Opening or clearing one takes it off the rail (it stays on
  * the full page as history) and the next unread slides up. The full list lives at /dashboard/notifications.
  */
 export function QuickNotifications({ initial }: { initial: Notification[] }) {
@@ -384,11 +412,11 @@ export function QuickNotifications({ initial }: { initial: Notification[] }) {
     // New or resurfaced (unread again): to the top. Anything that became read leaves.
     if (e.t === "notif")
       return setItems((l) =>
-        e.n.read ? l.filter((x) => x.id !== e.n.id) : [e.n, ...l.filter((x) => x.id !== e.n.id)].slice(0, 3),
+        e.n.read ? l.filter((x) => x.id !== e.n.id) : [e.n, ...l.filter((x) => x.id !== e.n.id)].slice(0, QUICK_COUNT),
       );
     // Read everywhere (another tab cleared it): the rail empties
     if (e.t === "notif-read" && !e.id) return setItems([]);
-    // One read or deleted elsewhere: drop it and backfill from the server (the 4th unread isn't here)
+    // One read or deleted elsewhere: drop it and backfill from the server (the next unread isn't here)
     if ((e.t === "notif-read" || e.t === "notif-del") && items.some((n) => n.id === e.id)) {
       setItems((l) => l.filter((x) => x.id !== e.id));
       reload();

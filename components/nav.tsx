@@ -22,6 +22,7 @@ const subNav: Record<string, { label: string; href: string }[]> = {
   me: [
     { label: "Edit profile", href: "/settings/profile" },
     { label: "Resume", href: "/settings/resume" },
+    { label: "Notifications", href: "/settings/notifications" },
     { label: "Account", href: "/settings/account" },
   ],
 };
@@ -50,7 +51,7 @@ export function Nav({ unseen, me }: { unseen: number; me: string }) {
   }, [count, pathname]);
 
   useRealtime((e) => {
-    if (e.t === "notif" || e.t === "notif-del") setCount(e.unseen);
+    if (e.t === "notif" || e.t === "notif-del" || e.t === "notif-read") setCount(e.unseen);
     else if (e.t === "notif-seen") setCount(0);
     // Pushes sent while the socket was down are gone: recount
     else if (e.t === "resync") loadUnseenOnce().then(setCount, () => {});
