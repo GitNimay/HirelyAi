@@ -1,3 +1,4 @@
+import { FitBox } from "./fit";
 import { lede, panel, strong, wrap } from "./ui";
 
 /* What Hirely is, in one paragraph, over a tilted recruiter shortlist (the Rex "angled band"). The band is art:
@@ -92,45 +93,48 @@ export function Statement() {
         Illustration: a recruiter&apos;s shortlist, with candidates grouped as under review, shortlisted and not
         selected, each showing their interview status or fit score.
       </p>
-      <div
-        aria-hidden
-        className="relative -mt-[clamp(0px,4vw,60px)] h-[clamp(220px,40vw,560px)] mask-x-from-75% mask-t-from-80% mask-b-from-50% select-none"
+      {/* Phones get the desktop picture (the 1424x560 band at xl) scaled down whole, rather than a narrow slice of it */}
+      <FitBox
+        width={1424}
+        className="relative -mt-[clamp(0px,4vw,60px)] aspect-[1424/560] mask-x-from-75% mask-t-from-80% mask-b-from-50% select-none md:aspect-auto md:h-[clamp(220px,40vw,560px)]"
       >
-        <div className="absolute top-1/2 left-1/2 w-[1400px] -translate-x-[44%] -translate-y-[40%] scale-[0.5] perspective-[1800px] sm:scale-[0.6] md:scale-[0.72] lg:scale-[0.9] xl:scale-100 2xl:scale-[1.12]">
-          <div className="rounded-[48px] border border-border bg-background p-12 [transform:rotateX(50deg)_rotateZ(-25deg)]">
-            {GROUPS.map((g) => (
-              <div key={g.label} className="mt-10 first:mt-0">
-                <p className="flex items-center gap-4 px-8 pb-3 text-[30px] tracking-[-0.01em] text-muted">
-                  <span className={`size-4 rounded-full ${g.dot}`} />
-                  {g.label}
-                </p>
-                {g.rows.map((r, i) => (
-                  <div
-                    key={r.name}
-                    className={`flex items-center gap-8 rounded-[32px] px-8 py-6 ${g.label === "Under review" && i === 0 ? "bg-surface" : ""}`}
-                  >
-                    <span
-                      className={`grid size-[76px] shrink-0 place-items-center rounded-full text-[26px] font-medium text-foreground ${r.tint}`}
+        <div className="absolute top-0 left-0 h-[560px] w-[1424px] origin-top-left [transform:scale(var(--fit,calc(100cqw/1424px)))] md:inset-0 md:size-auto md:[transform:none]">
+          <div className="absolute top-1/2 left-1/2 w-[1400px] -translate-x-[44%] -translate-y-[40%] perspective-[1800px] md:scale-[0.72] lg:scale-[0.9] xl:scale-100 2xl:scale-[1.12]">
+            <div className="rounded-[48px] border border-border bg-background p-12 [transform:rotateX(50deg)_rotateZ(-25deg)]">
+              {GROUPS.map((g) => (
+                <div key={g.label} className="mt-10 first:mt-0">
+                  <p className="flex items-center gap-4 px-8 pb-3 text-[30px] tracking-[-0.01em] text-muted">
+                    <span className={`size-4 rounded-full ${g.dot}`} />
+                    {g.label}
+                  </p>
+                  {g.rows.map((r, i) => (
+                    <div
+                      key={r.name}
+                      className={`flex items-center gap-8 rounded-[32px] px-8 py-6 ${g.label === "Under review" && i === 0 ? "bg-surface" : ""}`}
                     >
-                      {r.initials}
-                    </span>
-                    <span className="w-[440px] shrink-0">
-                      <span className="block text-[40px] leading-tight font-medium tracking-[-0.02em] text-foreground">
-                        {r.name}
+                      <span
+                        className={`grid size-[76px] shrink-0 place-items-center rounded-full text-[26px] font-medium text-foreground ${r.tint}`}
+                      >
+                        {r.initials}
                       </span>
-                      <span className="block text-[26px] text-muted">{r.role}</span>
-                    </span>
-                    <span className={`flex-1 text-[32px] tracking-[-0.01em] ${r.tone ?? "text-foreground"}`}>
-                      {r.status}
-                    </span>
-                    <span className="text-[28px] text-muted">{r.time}</span>
-                  </div>
-                ))}
-              </div>
-            ))}
+                      <span className="w-[440px] shrink-0">
+                        <span className="block text-[40px] leading-tight font-medium tracking-[-0.02em] text-foreground">
+                          {r.name}
+                        </span>
+                        <span className="block text-[26px] text-muted">{r.role}</span>
+                      </span>
+                      <span className={`flex-1 text-[32px] tracking-[-0.01em] ${r.tone ?? "text-foreground"}`}>
+                        {r.status}
+                      </span>
+                      <span className="text-[28px] text-muted">{r.time}</span>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
           </div>
         </div>
-      </div>
+      </FitBox>
     </section>
   );
 }

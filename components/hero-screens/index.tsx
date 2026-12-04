@@ -178,34 +178,36 @@ export function HeroScreens({ className = "" }: { className?: string }) {
       ref={root}
       className={`flex size-full items-center justify-center bg-[url(/landing/bg-art.webp)] bg-cover bg-center [container-type:size] ${className}`}
     >
-      {/* Window ≈ 0.625 × width + 42px chrome; the pager and breathing room take ~120px of the height */}
-      <div className="flex w-[min(86%,calc((100cqh_-_120px)_*_1.6))] flex-col items-center gap-[clamp(16px,1.6vw,26px)]">
+      {/* Window ≈ 0.625 × width + 42px chrome; the pager and breathing room take ~120px of the height. Phones give
+          the window more of the width, so the desktop screen inside reads as large as it can */}
+      <div className="flex w-[min(92%,calc((100cqh_-_120px)_*_1.6))] flex-col sm:w-[min(86%,calc((100cqh_-_120px)_*_1.6))] items-center gap-[clamp(16px,1.6vw,26px)]">
         {/* Layered neutral elevation; the inner hairline border is the window edge */}
         <div className="w-full rounded-[10px] shadow-[0_0_0_1px_rgba(0,0,0,.4),0_2px_4px_rgba(0,0,0,.2),0_12px_24px_-4px_rgba(0,0,0,.3),0_40px_80px_-20px_rgba(0,0,0,.6)] light:shadow-[0_1px_2px_rgba(0,0,0,.06),0_4px_8px_rgba(0,0,0,.05),0_16px_32px_-8px_rgba(0,0,0,.1),0_40px_80px_-24px_rgba(0,0,0,.2)]">
           <div className="overflow-hidden rounded-[10px] border border-[#404040] bg-background shadow-[0_1px_2px_rgba(0,0,0,.08)] light:border-[#E5E5E5]">
-            {/* Safari-style toolbar (after Magic UI's Safari mockup, MIT): icons are its paths at half scale */}
+            {/* Safari-style toolbar (after Magic UI's Safari mockup, MIT): icons are its paths at half scale. The same
+                toolbar on every screen; phones only tighten its spacing so it fits */}
             <div className="flex h-[26px] items-center border-b border-[#404040] bg-[#262626] px-2.5 light:border-[#E5E5E5] light:bg-white">
               <div className="flex flex-1 items-center gap-[4px]">
                 {[0, 1, 2].map((i) => (
                   <span key={i} className="size-[6px] shrink-0 rounded-full bg-[#404040] light:bg-[#E5E5E5]" />
                 ))}
-                <span className="ml-3 flex items-center gap-2.5 max-sm:hidden">
+                <span className="ml-2 flex items-center gap-2 sm:ml-3 sm:gap-2.5">
                   {SIDEBAR}
                   {BACK}
                   {FORWARD}
                 </span>
               </div>
-              <div className="flex w-[55%] items-center gap-1.5">
-                <span className="max-sm:hidden">{SHIELD}</span>
+              <div className="flex w-1/2 items-center gap-1.5 sm:w-[55%]">
+                {SHIELD}
                 <span className="flex h-[15px] min-w-0 flex-1 items-center justify-center gap-1 rounded-[3px] bg-[#404040] px-2 light:bg-[#E5E5E5]">
                   {LOCK}
                   <span className="truncate text-[8px] leading-none text-[#A3A3A3]">
                     hire-excellence.n1m35h.in/{SCREENS[at].path}
                   </span>
                 </span>
-                <span className="max-sm:hidden">{REFRESH}</span>
+                {REFRESH}
               </div>
-              <div className="flex flex-1 items-center justify-end gap-3 max-sm:hidden">
+              <div className="flex flex-1 items-center justify-end gap-2 sm:gap-3">
                 {SHARE}
                 {PLUS}
                 {TABS}

@@ -3,6 +3,7 @@
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { Fit } from "./fit";
 import { svStyles, VIEWS } from "./steps-views";
 import { body, h2, iconProps, pad, panel, pillSecondary, wrap } from "./ui";
 
@@ -116,38 +117,44 @@ export function Steps() {
         </div>
 
         {/* The pane: a browser window like the hero's. Every view is stacked in one grid cell; the open one gets
-            data-on, which (re)starts its entrance animation each time the step opens */}
-        <div aria-hidden className="lg:row-span-2 lg:self-center">
+            data-on, which (re)starts its entrance animation each time the step opens. Drawn at desktop size and
+            scaled to the column, so phones see the same window (436 = 26 toolbar + 480 × .85 view + borders) */}
+        <div aria-hidden className="min-w-0 lg:row-span-2 lg:self-center">
           <style>{svStyles}</style>
-          <div className="overflow-hidden rounded-[10px] border border-[#404040] bg-background light:border-[#E5E5E5]">
-            <div className="flex h-[26px] items-center border-b border-[#404040] bg-[#262626] px-2.5 light:border-[#E5E5E5] light:bg-white">
-              <div className="flex flex-1 items-center gap-[4px]">
-                {[0, 1, 2].map((i) => (
-                  <span key={i} className="size-[6px] rounded-full bg-[#404040] light:bg-[#E5E5E5]" />
-                ))}
-              </div>
-              <div className="grid h-[15px] w-[70%] max-w-[300px] items-center rounded-[3px] bg-[#404040] px-2 text-center text-[8px] leading-none text-[#A3A3A3] *:[grid-area:1/1] light:bg-[#E5E5E5]">
-                {VIEWS.map((v, i) => (
-                  <span key={i} className={`truncate transition-opacity duration-200 ${i === open ? "" : "opacity-0"}`}>
-                    {v.pane}
-                  </span>
-                ))}
-              </div>
-              <div className="flex-1" />
-            </div>
-            {/* Views run past the window's fixed height; fade the cut so it reads as a scrolled page */}
-            <div className="grid text-sm [zoom:.85] [mask-image:linear-gradient(to_bottom,#000_82%,transparent)] *:[grid-area:1/1]">
-              {VIEWS.map(({ View }, i) => (
-                <div
-                  key={i}
-                  data-on={i === open && running ? "" : undefined}
-                  className={`h-[480px] transition-opacity duration-200 ${i === open ? "" : "opacity-0"}`}
-                >
-                  <View on={i === open && running} />
+          <Fit width={640} height={436} max={1.15} className="mx-auto">
+            <div className="overflow-hidden rounded-[10px] border border-[#404040] bg-background light:border-[#E5E5E5]">
+              <div className="flex h-[26px] items-center border-b border-[#404040] bg-[#262626] px-2.5 light:border-[#E5E5E5] light:bg-white">
+                <div className="flex flex-1 items-center gap-[4px]">
+                  {[0, 1, 2].map((i) => (
+                    <span key={i} className="size-[6px] rounded-full bg-[#404040] light:bg-[#E5E5E5]" />
+                  ))}
                 </div>
-              ))}
+                <div className="grid h-[15px] w-[70%] max-w-[300px] items-center rounded-[3px] bg-[#404040] px-2 text-center text-[8px] leading-none text-[#A3A3A3] *:[grid-area:1/1] light:bg-[#E5E5E5]">
+                  {VIEWS.map((v, i) => (
+                    <span
+                      key={i}
+                      className={`truncate transition-opacity duration-200 ${i === open ? "" : "opacity-0"}`}
+                    >
+                      {v.pane}
+                    </span>
+                  ))}
+                </div>
+                <div className="flex-1" />
+              </div>
+              {/* Views run past the window's fixed height; fade the cut so it reads as a scrolled page */}
+              <div className="grid text-sm [zoom:.85] [mask-image:linear-gradient(to_bottom,#000_82%,transparent)] *:[grid-area:1/1]">
+                {VIEWS.map(({ View }, i) => (
+                  <div
+                    key={i}
+                    data-on={i === open && running ? "" : undefined}
+                    className={`h-[480px] transition-opacity duration-200 ${i === open ? "" : "opacity-0"}`}
+                  >
+                    <View on={i === open && running} />
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
+          </Fit>
         </div>
 
         <div>
