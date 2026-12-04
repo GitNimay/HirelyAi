@@ -27,7 +27,20 @@ import { field, Field } from "./form-field";
 import { AboutCompany, JobFacts, Prose } from "./job-present";
 import { ask, Menu, Modal, Select, Tabs, toast } from "./kit";
 import { JobRowsSkeleton, Line, Loading, Skeleton, times } from "./skeleton";
-import { ago, Avatar, btn, btnGhost, btnLg, btnOutline, btnPrimary, CompanyLogo, Icon, icons, menuItem } from "./ui";
+import {
+  ago,
+  Avatar,
+  btn,
+  btnGhost,
+  btnLg,
+  btnOutline,
+  btnPrimary,
+  CompanyLogo,
+  Icon,
+  icons,
+  menuItem,
+  phoneIconAction,
+} from "./ui";
 import { useRealtime } from "./use-realtime";
 
 type Tab = "search" | MyJobsTab;
@@ -248,9 +261,9 @@ export function Jobs({
       <header className="sticky top-14 z-10 border-b border-border bg-background/80 backdrop-blur sm:top-0">
         <div className="flex h-14 items-center justify-between px-4">
           <h1 className="text-sm font-medium">Jobs</h1>
-          <Link href="/dashboard/jobs/post" className={`${btnOutline} h-10 sm:h-8`}>
+          <Link href="/dashboard/jobs/post" className={`${btnOutline} ${phoneIconAction} h-10 sm:h-8`}>
             <Icon d={icons.plus} size={14} />
-            Post a job
+            <span className="max-sm:sr-only">Post a job</span>
           </Link>
         </div>
         <Tabs

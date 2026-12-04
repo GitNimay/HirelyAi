@@ -690,7 +690,6 @@ html {
    One strong ease-out (enter fast, settle softly), all under 300ms so nothing waits on it. Reduced motion keeps the
    fades and drops the travel: --rise goes to 0 rather than switching the animation off. */
 :root {
-  --ease-out-quint: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
   --rise: 1;
 }
@@ -701,18 +700,18 @@ html {
 }
 /* A counter rolls up when it grows and down when it shrinks (X-style); its wrapper clips it */
 .count-up {
-  animation: count-up 240ms var(--ease-out-quint) both;
+  animation: count-up 240ms var(--ease-out) both;
 }
 .count-down {
-  animation: count-down 240ms var(--ease-out-quint) both;
+  animation: count-down 240ms var(--ease-out) both;
 }
 /* A post, reply or row that just arrived: a short rise and fade, noticed without a jump */
 .enter-up {
-  animation: enter-up 260ms var(--ease-out-quint) both;
+  animation: enter-up 260ms var(--ease-out) both;
 }
 /* Floating pills ("Show 3 new posts") drop in from where they'll sit */
 .enter-drop {
-  animation: enter-drop 280ms var(--ease-out-quint) both;
+  animation: enter-drop 280ms var(--ease-out) both;
 }
 /* An unread badge pops when its number changes */
 .badge-pop {
@@ -784,4 +783,133 @@ html {
 .focus\:border-ring:not(.focus\:ring-1):focus,
 .focus-within\:border-ring:focus-within {
   box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 18%, transparent);
+}
+
+/* ---------- Phones (< 40rem). Tablets and desktops never match these rules. ---------- */
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1); /* enters, presses */
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1); /* iOS sheet curve: bars and sheets */
+}
+
+/* Phone chrome (components/phone-chrome.tsx sets html[data-chrome="hidden"] while you scroll down). The app bar slides
+   off the top; page headers pinned under it (sticky top-14 / top-28) follow it up by the same 3.5rem, so one bar is on
+   screen while reading. The compose button steps out of the way too. translate + opacity only: no layout per frame. */
+@media (width < 40rem) {
+  .app-bar,
+  .sticky.top-14,
+  .sticky.top-28 {
+    transition: translate 300ms var(--ease-drawer);
+  }
+  html[data-chrome="hidden"] .app-bar:not(:focus-within) {
+    translate: 0 -100%;
+  }
+  html[data-chrome="hidden"] :is(.sticky.top-14, .sticky.top-28) {
+    translate: 0 -3.5rem;
+  }
+  .fab {
+    transition:
+      translate 300ms var(--ease-drawer),
+      opacity 200ms ease,
+      scale 160ms var(--ease-out);
+  }
+  .fab:active {
+    scale: 0.94;
+  }
+  html[data-chrome="hidden"] .fab:not(:focus-visible) {
+    translate: 0 1rem;
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+@media (width < 40rem) and (prefers-reduced-motion: reduce) {
+  .app-bar,
+  .sticky.top-14,
+  .sticky.top-28,
+  .fab {
+    transition-duration: 0s;
+  }
+}
+/* Frosted bars fall back to solid where the OS asks for less transparency */
+@media (width < 40rem) and (prefers-reduced-transparency: reduce) {
+  .app-bar,
+  nav[aria-label="Main"] {
+    background-color: var(--background);
+    backdrop-filter: none;
+  }
+}
+
+/* Dialogs (Modal in kit.tsx) become sheets on phones: full width, anchored to the bottom edge, rising on the iOS curve
+   over a backdrop that fades in. .sheet-full is nearly full height so the keyboard never covers its top (composer).
+   Unlayered, so it beats the dialog's centred-card utilities. */
+@media (width < 40rem) {
+  dialog.sheet {
+    margin: auto 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: 92dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-width: 1px 0 0;
+    border-radius: 1.25rem 1.25rem 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    transition:
+      translate 420ms var(--ease-drawer),
+      opacity 200ms ease;
+  }
+  dialog.sheet.sheet-full {
+    height: calc(100dvh - env(safe-area-inset-top) - 0.75rem);
+    max-height: none;
+  }
+  dialog.sheet::backdrop {
+    transition: opacity 300ms ease;
+  }
+  @starting-style {
+    dialog.sheet[open] {
+      translate: 0 100%;
+      opacity: 1;
+      scale: 1;
+    }
+    dialog.sheet[open]::backdrop {
+      opacity: 0;
+    }
+  }
+}
+@media (width < 40rem) and (prefers-reduced-motion: reduce) {
+  @starting-style {
+    dialog.sheet[open] {
+      translate: none;
+      opacity: 0;
+    }
+  }
+}
+
+/* Auth on phones: the form sheet rises over the sky art once, then its rows follow 40ms apart (--i per row).
+   Opacity + a short lift, never blocking input; reduced motion keeps only the fade. */
+@media (width < 40rem) {
+  .auth-sheet {
+    animation: auth-rise 560ms var(--ease-drawer) 120ms both;
+  }
+  .auth-row {
+    animation: auth-row 420ms var(--ease-out) calc(220ms + var(--i, 0) * 40ms) both;
+  }
+}
+@keyframes auth-rise {
+  from {
+    translate: 0 2.5rem;
+  }
+}
+@keyframes auth-row {
+  from {
+    opacity: 0;
+    translate: 0 0.5rem;
+  }
+}
+@media (width < 40rem) and (prefers-reduced-motion: reduce) {
+  .auth-sheet {
+    animation: none;
+  }
+  .auth-row {
+    animation-name: hero-fade;
+    animation-delay: 0s;
+  }
 }

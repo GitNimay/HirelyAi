@@ -143,7 +143,7 @@ function Section({
 /** A removable card for one list entry. */
 function Entry({ label, onRemove, children }: { label: string; onRemove: () => void; children: ReactNode }) {
   return (
-    <div className="relative grid gap-3 rounded-lg border border-border bg-surface/50 p-4 pr-10 sm:grid-cols-2">
+    <div className="relative grid gap-3 rounded-lg border border-border bg-surface/50 p-4 pr-10 max-sm:bg-transparent sm:grid-cols-2">
       <button
         type="button"
         aria-label={`Remove ${label}`}

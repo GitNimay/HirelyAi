@@ -1,10 +1,11 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { showsFab } from "@/lib/phone-chrome";
 import { Modal } from "./kit";
 import { btnLg, btnPrimary, Icon, icons } from "./ui";
-import { cn } from "@/lib/utils";
 
 const loadComposer = () => void import("./composer");
 
@@ -32,18 +33,20 @@ const Composer = dynamic(() => import("./composer").then((m) => m.Composer), {
   loading: () => <ComposerSlot />,
 });
 
-/** Sidebar "Post" button: opens the composer in a dialog from any dashboard page. Full width with a label on xl, a round + on the slim rail. `compact` is a 32px "+ Post" pill for the phone top bar. */
+/** Sidebar "Post" button: opens the composer in a dialog from any dashboard page. Full width with a label on xl, a round + on the slim rail. `fab` is the phones' floating compose button above the tab bar. */
 export function PostButton({
   viewer,
-  compact,
+  fab,
 }: {
   viewer: { id: string; name: string; imageUrl?: string };
-  compact?: boolean;
+  fab?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const pathname = usePathname();
+  if (fab && !showsFab(pathname)) return null;
   return (
     <>
-      {/* Like X / Threads: a label on the wide rail, icon only on the slim one; always labeled in the phone bar */}
+      {/* Like X / Threads: a label on the wide rail, a round + on the slim rail and floating above the phone tab bar */}
       <button
         type="button"
         onClick={() => setOpen(true)}
@@ -52,16 +55,16 @@ export function PostButton({
         aria-label="Create a post"
         title="Post"
         className={
-          compact
-            ? cn(btnPrimary, "h-8 max-sm:h-8 gap-1 rounded-full px-3")
+          fab
+            ? "fab tx-primary fixed right-4 bottom-[calc(3.25rem+env(safe-area-inset-bottom)+1rem)] z-20 flex size-[3.25rem] items-center justify-center rounded-full shadow-(--shadow-pop) outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             : `${btnPrimary} ${btnLg} w-full gap-2 px-0 text-sm font-medium xl:px-4`
         }
       >
-        <Icon d={icons.plus} size={compact ? 16 : 18} />
-        <span className={compact ? undefined : "hidden xl:inline"}>{compact ? "Post" : "Write a post"}</span>
+        <Icon d={icons.plus} size={fab ? 22 : 18} />
+        {!fab && <span className="hidden xl:inline">Write a post</span>}
       </button>
       {open && (
-        <Modal title="Create a post" onClose={() => setOpen(false)}>
+        <Modal title="Create a post" full onClose={() => setOpen(false)}>
           <Composer
             viewer={viewer}
             onPosted={(p) => {

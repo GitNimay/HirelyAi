@@ -10,7 +10,8 @@ import type { NetEvent } from "@/lib/realtime";
 import { Arrivals, ask, Menu, setParam, Tabs, toast, useArrival } from "./kit";
 import { Loading, PersonRowSkeleton, times } from "./skeleton";
 import { Ago, useHourStart } from "./clock";
-import { Avatar, btn, btnGhost, btnOutline, btnPrimary, fmt, Icon, icons, menuItem } from "./ui";
+import { cn } from "@/lib/utils";
+import { Avatar, btn, btnGhost, btnOutline, btnPrimary, fmt, Icon, icons, menuItem, phoneCompact } from "./ui";
 import { useRealtime } from "./use-realtime";
 
 export type NetworkTab = "grow" | "connections" | "invitations";
@@ -174,12 +175,12 @@ export function Network({ initial, initialTab = "grow" }: { initial: Net; initia
     if (net.sent.some((c) => c.id === p.id)) return <PendingButton disabled={off} onClick={() => withdraw(p)} />;
     if (net.received.some((c) => c.id === p.id))
       return (
-        <button type="button" className={btnPrimary} disabled={off} onClick={() => accept(p)}>
+        <button type="button" className={cn(btnPrimary, phoneCompact)} disabled={off} onClick={() => accept(p)}>
           Accept
         </button>
       );
     return (
-      <button type="button" className={btnOutline} disabled={off} onClick={() => invite(p)}>
+      <button type="button" className={cn(btnOutline, phoneCompact)} disabled={off} onClick={() => invite(p)}>
         <Icon d={icons.connect} size={14} />
         Connect
       </button>
@@ -220,10 +221,15 @@ export function Network({ initial, initialTab = "grow" }: { initial: Net; initia
 
   const inviteActions = (p: Person) => (
     <>
-      <button type="button" className={btnGhost} disabled={busy.has(p.id)} onClick={() => ignore(p)}>
+      <button type="button" className={cn(btnGhost, phoneCompact)} disabled={busy.has(p.id)} onClick={() => ignore(p)}>
         Ignore
       </button>
-      <button type="button" className={btnPrimary} disabled={busy.has(p.id)} onClick={() => accept(p)}>
+      <button
+        type="button"
+        className={cn(btnPrimary, phoneCompact)}
+        disabled={busy.has(p.id)}
+        onClick={() => accept(p)}
+      >
         Accept
       </button>
     </>
@@ -451,7 +457,12 @@ export function Network({ initial, initialTab = "grow" }: { initial: Net; initia
               <People>
                 {net.sent.map((p) => (
                   <Row key={p.id} person={p} meta={stamped(`Sent `, p.at)}>
-                    <button type="button" className={btnOutline} disabled={busy.has(p.id)} onClick={() => withdraw(p)}>
+                    <button
+                      type="button"
+                      className={cn(btnOutline, phoneCompact)}
+                      disabled={busy.has(p.id)}
+                      onClick={() => withdraw(p)}
+                    >
                       Withdraw
                     </button>
                   </Row>
@@ -626,7 +637,7 @@ export function PendingButton({ disabled, onClick }: { disabled?: boolean; onCli
     <button
       type="button"
       aria-label="Invitation pending. Withdraw"
-      className={`${btnOutline} group min-w-[104px]`}
+      className={cn(btnOutline, phoneCompact, "group min-w-[104px]")}
       disabled={disabled}
       onClick={onClick}
     >

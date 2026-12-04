@@ -53,7 +53,7 @@ export function ThemeToggle({
 
 /**
  * Account settings, theme and log out. In the sidebar it's a drop-up under your name; `compact` is your
- * avatar as a button that drops down, for phones (where the sidebar is hidden) in the top bar or a profile's header.
+ * avatar as a button that drops down from the left of the phone app bar (where the sidebar is hidden).
  */
 export function AccountMenu({
   name,
@@ -70,16 +70,16 @@ export function AccountMenu({
   const pickTheme = (t: Theme) => (applyTheme(t), setTheme(t));
 
   return (
-    <div className={compact ? "" : "mt-auto"}>
+    <div className={compact ? "justify-self-start" : "mt-auto"}>
       <Menu
         label="Account"
         onOpen={() => setTheme((document.documentElement.dataset.theme as Theme | undefined) ?? "system")}
         className={
           compact
-            ? "flex size-9 items-center justify-center rounded-full outline-none transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring"
+            ? "-ml-1.5 flex size-11 items-center justify-center rounded-full outline-none transition-[opacity,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-80 motion-safe:active:scale-[0.94] focus-visible:ring-2 focus-visible:ring-ring"
             : "flex w-full items-center justify-center gap-2.5 rounded-lg p-2 text-left transition-colors outline-none hover:bg-surface light:hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-ring xl:justify-start"
         }
-        panelClassName={compact ? "right-0 top-full mt-2 w-60" : "bottom-full left-0 mb-2 w-60"}
+        panelClassName={compact ? "left-0 top-full mt-1 w-64 origin-top-left" : "bottom-full left-0 mb-2 w-60"}
         button={
           compact ? (
             <Avatar name={name} src={imageUrl} size={32} />

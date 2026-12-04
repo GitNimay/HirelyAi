@@ -18,7 +18,7 @@ import { ask, Clamp, Count, Menu, Modal, scrollToTop, setParam, Tabs, toast } fr
 import { FeedVideo } from "./feed-video";
 import { ReactionButton } from "./reaction-button";
 import { CommentsSkeleton, PostsSkeleton } from "./skeleton";
-import { ago, Avatar, btnGhost, btnOutline, btnPrimary, CompanyLogo, Icon, icons, menuItem } from "./ui";
+import { ago, Avatar, btnGhost, btnOutline, btnPrimary, CompanyLogo, Icon, icons, menuItem, phoneCompact } from "./ui";
 import { useRealtime } from "./use-realtime";
 
 type Viewer = { id: string; name: string; imageUrl?: string };
@@ -288,7 +288,10 @@ export function Feed({
               }}
             />
           </header>
-          <Composer viewer={viewer} onPosted={prepend} />
+          {/* Phones post from the floating compose button instead (one entry point, more feed above the fold) */}
+          <div className="max-sm:hidden">
+            <Composer viewer={viewer} onPosted={prepend} />
+          </div>
         </>
       )}
 
@@ -419,9 +422,9 @@ function PostEditor({ post, save, onDone }: { post: FeedPost; save: Handlers["ed
 
 // X-style actions: icon + count, a soft tinted pill on hover. px-2 so the glyph lines up with text when the row sits at -ml-2.
 const act =
-  "flex h-9 items-center gap-1.5 rounded-full px-2 text-[13px] text-muted outline-none transition-[background-color,color,scale] duration-150 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 motion-safe:active:scale-[0.94]";
+  "flex h-9 items-center gap-1.5 rounded-full px-2 text-[13px] text-muted outline-none transition-[background-color,color,scale] duration-150 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 motion-safe:active:scale-[0.94] max-sm:relative max-sm:before:absolute max-sm:before:-inset-1 max-sm:before:content-['']";
 const moreBtn =
-  "flex size-9 items-center justify-center rounded-full text-muted outline-none transition-colors hover:bg-link/10 hover:text-link focus-visible:ring-2 focus-visible:ring-ring";
+  "flex size-9 items-center justify-center rounded-full text-muted outline-none transition-colors hover:bg-link/10 hover:text-link focus-visible:ring-2 focus-visible:ring-ring max-sm:relative max-sm:before:absolute max-sm:before:-inset-0.5 max-sm:before:content-['']";
 const named = (label: string, n: number) => (n > 0 ? `${label}, ${n}` : label);
 
 /** A timeline card, or the post page's focused post (`detail`): author on top, full-width text, stats, comments. */
@@ -584,7 +587,7 @@ const PostCard = memo(function PostCard({
             <button
               type="button"
               onClick={() => follow(p.author.id)}
-              className={cn(p.following ? btnOutline : btnPrimary, "rounded-full px-4")}
+              className={cn(p.following ? btnOutline : btnPrimary, phoneCompact, "rounded-full px-4")}
             >
               {p.following ? "Following" : "Follow"}
             </button>
@@ -868,7 +871,11 @@ function Comments({
           className="max-h-60 min-w-0 flex-1 resize-none bg-transparent py-2 text-[17px] leading-6 outline-none placeholder:text-muted [field-sizing:content]"
         />
         {/* No spinner: the reply itself shows below as "Sending…" */}
-        <button type="submit" disabled={busy || !body.trim()} className={cn(btnPrimary, "mt-1 rounded-full px-4")}>
+        <button
+          type="submit"
+          disabled={busy || !body.trim()}
+          className={cn(btnPrimary, "mt-1 max-sm:mt-0 rounded-full px-4")}
+        >
           Reply
         </button>
       </form>

@@ -29,7 +29,20 @@ import {
 import { field, Field } from "./form-field";
 import { ask, BackButton, leaveIfClean, Select, TabLabel, toast, useUnsavedGuard } from "./kit";
 import { uploadImage } from "./upload-image";
-import { Avatar, backBtn, btnGhost, btnLg, btnOutline, btnPrimary, CompanyLogo, fmt, Icon, icons } from "./ui";
+import { cn } from "@/lib/utils";
+import {
+  Avatar,
+  backBtn,
+  btnGhost,
+  btnLg,
+  btnOutline,
+  btnPrimary,
+  CompanyLogo,
+  fmt,
+  Icon,
+  icons,
+  phoneCompact,
+} from "./ui";
 
 const errMsg = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong");
 const camera =
@@ -199,7 +212,7 @@ export function CompanyHeader({ company: c }: { company: Company }) {
             </div>
             <div className="flex flex-wrap justify-end gap-2 pt-3">
               {c.me.role && (
-                <Link href={`${base}/edit`} className={btnOutline}>
+                <Link href={`${base}/edit`} className={cn(btnOutline, phoneCompact)}>
                   <Icon d={icons.edit} size={14} />
                   Edit page
                 </Link>
@@ -209,7 +222,7 @@ export function CompanyHeader({ company: c }: { company: Company }) {
                 aria-pressed={following}
                 disabled={busy}
                 onClick={follow}
-                className={following ? btnOutline : btnPrimary}
+                className={cn(following ? btnOutline : btnPrimary, phoneCompact)}
               >
                 {following ? (
                   "Following"
