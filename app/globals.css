@@ -413,10 +413,15 @@ select option {
   }
 }
 
-/* Placeholder for a missing cover photo: fine diagonal lines, one direction, in the border color */
+/* Placeholder for a missing cover photo: fine diagonal lines, one direction, a shade under the border color so the
+   texture reads as paper rather than pattern */
 @utility cover-hatch {
   background-color: var(--background);
-  background-image: repeating-linear-gradient(45deg, var(--border) 0 1px, transparent 1px 12px);
+  background-image: repeating-linear-gradient(
+    45deg,
+    color-mix(in oklab, var(--border) 70%, transparent) 0 1px,
+    transparent 1px 12px
+  );
 }
 
 /* Toast action ("See it", "Again"): a glint sweeps across the label while the icon nudges or spins in step.
