@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Logo, Orb, cx, useReducedMotion } from "../hero-screens/shared";
 import { Doodle, type DoodleName } from "./doodles";
+import { fitScale, useFitOn } from "./fit";
 import { caption, featBody, featTitle, lede, pad, panel, strong, wrap } from "./ui";
 
 /* The AI first interview. Left: the copy and two feature doodles (doodles.tsx). Right: the real voice round, replicated. */
@@ -42,6 +43,8 @@ const CHAR_MS = 32;
    at any width. Loops one question and answer while on screen. */
 function VoiceMock() {
   const root = useRef<HTMLDivElement>(null);
+  // The window is drawn at 1120px and scaled to the box; useFitOn covers browsers that can't divide lengths in CSS
+  useFitOn(root, 1120);
   const [visible, setVisible] = useState(false);
   const reduced = useReducedMotion();
   const run = visible && reduced === false;
@@ -98,7 +101,7 @@ function VoiceMock() {
       <div
         className="absolute top-0 left-0 flex h-[700px] w-[1120px] origin-top-left flex-col text-[14px] leading-5 text-foreground"
         style={{
-          transform: "scale(calc(100cqw / 1120px))",
+          transform: fitScale(1120),
           fontFamily: "var(--font-geist-sans), system-ui, sans-serif",
         }}
       >
@@ -192,7 +195,7 @@ export function Interview() {
           <p className={`${lede} mt-4 max-w-[38ch]`}>
             An AI voice agent talks to each applicant for about five minutes, any time before the closing date.
           </p>
-          <div className="mt-[clamp(40px,5vw,64px)] grid gap-10 sm:grid-cols-2 sm:gap-8">
+          <div className="mt-[clamp(36px,5vw,64px)] grid grid-cols-2 gap-x-6 gap-y-10 sm:gap-8">
             {FEATURES.map(({ doodle, title, body }) => (
               <div key={title} className="doodle-host">
                 <Doodle name={doodle} />
@@ -201,7 +204,7 @@ export function Interview() {
               </div>
             ))}
           </div>
-          <p className={`${caption} mt-[clamp(40px,5vw,64px)] text-muted`}>
+          <p className={`${caption} mt-[clamp(36px,5vw,64px)] text-muted`}>
             Need more depth? An AI interview adds coding and whiteboard rounds.
           </p>
         </div>

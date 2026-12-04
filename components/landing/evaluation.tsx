@@ -46,7 +46,7 @@ export function Evaluation() {
             </h2>{" "}
             Each answer is assessed against the job description, so the shortlist reflects the job, not the best resume.
           </div>
-          <ul className="mt-[clamp(28px,3vw,40px)] grid gap-8 sm:grid-cols-2">
+          <ul className="mt-[clamp(28px,3vw,40px)] grid grid-cols-2 gap-x-6 gap-y-8 sm:gap-8">
             {points.map(({ doodle, title, body }) => (
               <li key={title} className="doodle-host">
                 <Doodle name={doodle} />

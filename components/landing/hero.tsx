@@ -52,7 +52,7 @@ export function Hero({ cta }: { cta: { href: string; label: string } }) {
           </ul>
         </div>
 
-        <div className={`${panel} h-[clamp(300px,78vw,540px)] font-sans md:h-[clamp(440px,52vw,560px)] lg:h-auto`}>
+        <div className={`${panel} h-[clamp(300px,90vw,540px)] font-sans md:h-[clamp(440px,52vw,560px)] lg:h-auto`}>
           <HeroScreens />
         </div>
 

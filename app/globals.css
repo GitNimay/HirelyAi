@@ -539,6 +539,35 @@ select option {
   }
 }
 
+/* Landing mockups (components/landing/fit.tsx) are drawn at desktop size and scaled as one picture. On a phone the
+   app's phone-only sizes (40px tap targets, 16px inputs, single columns) would still apply inside them, so the
+   picture would differ from the desktop one: put the desktop values back. Unlayered, so these beat the utilities. */
+@media (width < 40rem) {
+  .mock .max-sm\:h-10:not(.h-10) {
+    height: calc(var(--spacing) * 8);
+  }
+  .mock .max-sm\:size-10 {
+    width: calc(var(--spacing) * 8);
+    height: calc(var(--spacing) * 8);
+  }
+  .mock .max-sm\:py-2\.5 {
+    padding-block: calc(var(--spacing) * 2);
+  }
+  .mock .max-sm\:-ml-2\.5 {
+    margin-left: calc(var(--spacing) * -1.5);
+  }
+  .mock .sm\:text-sm {
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+  }
+  .mock .sm\:grid-cols-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mock .sm\:w-64 {
+    width: calc(var(--spacing) * 64);
+  }
+}
+
 /* Logo morph (played by LogoMark on load and hover): the bars swing out into an "H", fold into a six-arm star that
    spins, then each bar completes its full turn and lands back in the logo with a slight overshoot. Every keyframe keeps
    the same translate/rotate/scale list so the browser interpolates each part smoothly; bars are staggered 60ms. */
