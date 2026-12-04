@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { AccountMenu } from "@/components/account-menu";
 import { Logo } from "@/components/hero-logo";
 import { Nav } from "@/components/nav";
+import { PhoneChrome } from "@/components/phone-chrome";
 import { PostButton } from "@/components/post-button";
 import { QuickNotifications } from "@/components/notifications";
 import { ProfileCard } from "@/components/profile-card";
@@ -29,21 +30,19 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
 
   return (
     <>
-      {/* Phone top bar: the sidebar (logo, Post, account) is hidden below sm, so these live here */}
-      <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-background/80 px-4 backdrop-blur sm:hidden">
+      {/* Phone app bar (X-style): your avatar opens the account menu, the mark sits centred. It slides away while
+          you read and returns on the first scroll up (PhoneChrome). No hairline: the page header below closes the block. */}
+      <header className="app-bar sticky top-0 z-20 grid h-14 shrink-0 grid-cols-[1fr_auto_1fr] items-center bg-background/85 px-4 backdrop-blur-xl backdrop-saturate-150 sm:hidden">
+        <AccountMenu compact name={name} email={email} imageUrl={me?.imageUrl} />
         <Link
           href="/dashboard"
           aria-label="Hirely AI home"
-          className="flex min-w-0 items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex size-10 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <Logo size={20} faint={false} />
-          <span className="text-sm font-medium tracking-tight">Hirely AI</span>
+          <Logo size={22} faint={false} />
         </Link>
-        <div className="flex shrink-0 items-center gap-2">
-          <PostButton compact viewer={{ id: userId, name, imageUrl: me?.imageUrl }} />
-          <AccountMenu compact name={name} email={email} imageUrl={me?.imageUrl} />
-        </div>
       </header>
+      <PhoneChrome />
       <div className="mx-auto flex w-full max-w-[1200px] flex-1 justify-center">
         <a
           href="#main"
@@ -66,6 +65,8 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
         {/* Phone: bottom tab bar (the aside is hidden) */}
         <div className="sm:hidden">
           <Nav unseen={unseen} me={me?.handle ?? ""} />
+          {/* Compose lives in the thumb zone, above the tab bar */}
+          <PostButton fab viewer={{ id: userId, name, imageUrl: me?.imageUrl }} />
         </div>
 
         {children}

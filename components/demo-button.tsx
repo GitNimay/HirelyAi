@@ -15,7 +15,7 @@ export function DemoButton({ className }: { className: string }) {
         <span>Demo</span>
       </button>
       {open && (
-        <Modal title="Hirely AI demo" onClose={() => setOpen(false)} wide>
+        <Modal title="Hirely AI demo" onClose={() => setOpen(false)} wide card>
           {/* 16:9 on every screen; the iframe only mounts while open, so closing it stops playback */}
           <div className="aspect-video w-full">
             <iframe
