@@ -26,7 +26,7 @@ export function Footer({ cta }: { cta: { href: string; label: string } }) {
   return (
     <footer className="px-2">
       <div
-        className={`${wrap} flex flex-col gap-7 py-[clamp(40px,5vw,72px)] md:flex-row md:items-center md:justify-between`}
+        className={`${wrap} flex flex-col gap-7 py-[clamp(56px,7vw,104px)] md:flex-row md:items-center md:justify-between`}
       >
         <div className="flex items-center gap-[clamp(16px,2vw,24px)]">
           <img
@@ -40,7 +40,7 @@ export function Footer({ cta }: { cta: { href: string; label: string } }) {
             Start hiring on signal
           </h2>
         </div>
-        <div className="grid grid-cols-2 gap-2.5 self-start md:self-auto">
+        <div className="flex gap-2.5 *:min-w-32">
           <DemoButton className={pillSecondary} />
           <Link href={cta.href} className={pillPrimary}>
             {cta.label}

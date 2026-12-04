@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { svStyles, VIEWS } from "./steps-views";
@@ -54,9 +54,14 @@ export function Steps() {
   }, []);
 
   return (
-    <section ref={ref} aria-labelledby="steps-title" className={`${panel} group/steps`}>
+    <section ref={ref} aria-labelledby="steps-title" className={`${panel} group/steps relative`}>
+      {/* Dot grid behind the product pane, fading in from the copy side (Rex's agents section) */}
       <div
-        className={`${wrap} ${pad} grid gap-x-[clamp(32px,6vw,96px)] gap-y-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]`}
+        aria-hidden
+        className="pointer-events-none absolute inset-y-0 right-0 hidden w-[55%] bg-[radial-gradient(color-mix(in_oklab,var(--muted)_35%,transparent)_1px,transparent_1px)] bg-size-[16px_16px] [mask-image:linear-gradient(to_right,transparent,#000_25%)] lg:block"
+      />
+      <div
+        className={`${wrap} ${pad} relative grid gap-x-[clamp(32px,6vw,96px)] gap-y-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]`}
       >
         <div>
           <h2 id="steps-title" className={`${h2} lg:max-w-[12ch]`}>
@@ -151,10 +156,10 @@ export function Steps() {
           </p>
           <div className="mt-5 flex flex-wrap gap-2">
             <Link href="/sign-up" className={pillSecondary}>
-              Post a job <ArrowRight size={16} {...iconProps} />
+              Post a job
             </Link>
             <a href="#evaluation" className={pillSecondary}>
-              How scoring works <ArrowRight size={16} {...iconProps} />
+              How scoring works
             </a>
           </div>
         </div>
