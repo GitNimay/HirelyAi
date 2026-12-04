@@ -1,11 +1,11 @@
 /* eslint-disable @next/next/no-img-element -- static themed art pair; next/image would add a runtime loader for no gain on Workers */
-import { GaugeIcon, ScaleIcon, iconCss } from "./interview";
+import { Doodle, type DoodleName } from "./doodles";
 import { featBody, featTitle, lede, pad, panel, strong, wrap } from "./ui";
 
-const points = [
-  { Icon: GaugeIcon, title: "Fit rating", body: "A score and fit rating per candidate, ranked best first." },
+const points: { doodle: DoodleName; title: string; body: string }[] = [
+  { doodle: "spark", title: "Fit rating", body: "A score and fit rating per candidate, ranked best first." },
   {
-    Icon: ScaleIcon,
+    doodle: "eye",
     title: "Strengths and concerns",
     body: "Written reasoning for every score.",
   },
@@ -18,7 +18,6 @@ export function Evaluation() {
   const img = "absolute inset-0 size-full object-cover object-right";
   return (
     <section id="evaluation" aria-labelledby="evaluation-title" className={`${panel} relative scroll-mt-20`}>
-      <style>{iconCss}</style>
       <div className="relative h-[clamp(220px,62vw,420px)] lg:absolute lg:inset-y-0 lg:right-0 lg:left-1/2 lg:h-auto">
         <img
           src="/landing/tiles-dark.webp"
@@ -48,9 +47,9 @@ export function Evaluation() {
             Each answer is assessed against the job description, so the shortlist reflects the job, not the best resume.
           </div>
           <ul className="mt-[clamp(28px,3vw,40px)] grid gap-8 sm:grid-cols-2">
-            {points.map(({ Icon, title, body }) => (
-              <li key={title} className="fi-host">
-                <Icon />
+            {points.map(({ doodle, title, body }) => (
+              <li key={title} className="doodle-host">
+                <Doodle name={doodle} />
                 <h3 className={`${featTitle} mt-4`}>{title}</h3>
                 <p className={`${featBody} mt-1`}>{body}</p>
               </li>

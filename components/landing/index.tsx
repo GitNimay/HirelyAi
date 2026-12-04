@@ -1,5 +1,6 @@
 import { Inter_Tight } from "next/font/google";
 import { Bento } from "./bento";
+import { DoodleDefs } from "./doodles";
 import { Evaluation } from "./evaluation";
 import { Faq } from "./faq";
 import { Features } from "./features";
@@ -70,6 +71,7 @@ export function Landing({ signedIn }: { signedIn: boolean }) {
       className={`${interTight.variable} flex min-h-dvh flex-col font-[family-name:var(--font-inter-tight),-apple-system,system-ui,sans-serif] text-foreground`}
     >
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
+      <DoodleDefs />
       <Header cta={cta} signedIn={signedIn} />
       <main id="main" className="flex flex-col gap-2 px-2">
         <Hero cta={cta} />
