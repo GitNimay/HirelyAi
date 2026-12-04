@@ -10,6 +10,7 @@ import type { FeedPost } from "@/lib/feed";
 import type { FollowDir, FollowPerson } from "@/lib/network";
 import { isVideo } from "@/lib/media";
 import type { Connection, Profile, Reply } from "@/lib/profile";
+import { FluidList } from "@/lib/fluid-hover";
 import {
   AVATAR_PX,
   COVER_PX,
@@ -263,7 +264,12 @@ export function ProfileHeader({ profile, own }: { profile: Profile; own: boolean
           )}
         </div>
 
-        <nav
+        <FluidList
+          as="nav"
+          axis="x"
+          selector="[data-tab]"
+          highlight="bg-surface"
+
           aria-label="Profile sections"
           className="mt-3 flex overflow-x-auto border-b border-border [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
@@ -274,13 +280,14 @@ export function ProfileHeader({ profile, own }: { profile: Profile; own: boolean
                 key={t.href}
                 href={t.href}
                 aria-current={active ? "page" : undefined}
-                className={`flex h-12 flex-1 items-center justify-center whitespace-nowrap px-3 text-sm transition-colors sm:px-0 outline-none hover:bg-surface hover:text-foreground focus-visible:bg-surface ${active ? "font-medium text-foreground" : "text-muted"}`}
+                data-tab
+                className={`relative flex h-12 flex-1 items-center justify-center whitespace-nowrap px-3 text-sm transition-colors sm:px-0 outline-none hover:text-foreground focus-visible:bg-surface ${active ? "font-medium text-foreground" : "text-muted"}`}
               >
                 <TabLabel on={active}>{t.label}</TabLabel>
               </Link>
             );
           })}
-        </nav>
+        </FluidList>
       </section>
     </>
   );

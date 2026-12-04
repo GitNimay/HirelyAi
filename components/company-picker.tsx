@@ -3,6 +3,7 @@
 import { useEffect, useId, useState } from "react";
 import { findCompanies } from "@/app/company/actions";
 import type { CompanyCard } from "@/lib/companies";
+import { FluidList } from "@/lib/fluid-hover";
 import { CompanyLogo } from "./ui";
 
 /**
@@ -55,9 +56,10 @@ export function CompanyPicker({
         {companyId && <span className="shrink-0 text-xs text-success">Linked</span>}
       </div>
       {shown.length > 0 && (
-        <ul
+        <FluidList
           id={listId}
           role="listbox"
+          selector="[data-option]"
           className="absolute inset-x-0 top-11 z-20 max-h-64 overflow-auto rounded-md border border-border bg-background py-1 shadow-lg"
         >
           {shown.map((h) => (
@@ -66,7 +68,8 @@ export function CompanyPicker({
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => (onChange(h.name, h.id, h.logoUrl), setOpen(false))}
-                className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors hover:bg-surface-hover"
+                data-option
+                className="relative flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm outline-none focus-visible:bg-surface-hover"
               >
                 <CompanyLogo name={h.name} src={h.logoUrl} size={28} />
                 <span className="min-w-0 flex-1">
@@ -76,7 +79,7 @@ export function CompanyPicker({
               </button>
             </li>
           ))}
-        </ul>
+        </FluidList>
       )}
     </div>
   );

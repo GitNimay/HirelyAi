@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import * as actions from "@/app/dashboard/actions";
 import { categoryOf, hasPreview, verb, who, type Category, type NotificationType } from "@/lib/notification-format";
-import { FluidHoverHighlight, spring, useFluidHover } from "@/lib/fluid-hover";
+import { FluidList, spring } from "@/lib/fluid-hover";
 import type { Notification } from "@/lib/notifications";
 import { ask, setParam, Tabs, toast, useClientValue } from "./kit";
 import { NotificationRowsSkeleton } from "./skeleton";
@@ -248,31 +248,13 @@ export function Notifications({ initial, initialTab = "all" }: { initial: Page; 
   );
 }
 
-/** The fluid hover fill, as in the nav rail: one highlight that springs between rows instead of each row blinking. */
-const HIGHLIGHT = "bg-surface light:bg-surface-hover";
-
-/** Hover state lives here so a highlight move doesn't re-render every row. */
-function NotifHover({ children }: { children: ReactNode }) {
-  const list = useRef<HTMLDivElement>(null);
-  const hover = useFluidHover(list, { selector: "[data-notif]", gapClick: false });
-  return (
-    <div ref={list} {...hover.handlers} className="relative">
-      <FluidHoverHighlight hover={hover} className={HIGHLIGHT} />
-      {children}
-    </div>
-  );
-}
-
-function QuickHover({ children }: { children: ReactNode }) {
-  const list = useRef<HTMLUListElement>(null);
-  const hover = useFluidHover(list, { selector: "[data-notif]", gapClick: false });
-  return (
-    <ul ref={list} {...hover.handlers} className="relative">
-      <FluidHoverHighlight hover={hover} className={HIGHLIGHT} />
-      {children}
-    </ul>
-  );
-}
+/** One fluid fill springs between rows, as in the nav rail. Hover state lives in FluidList so a move doesn't re-render every row. */
+const NotifHover = ({ children }: { children: ReactNode }) => (
+  <FluidList as="div" selector="[data-notif]">
+    {children}
+  </FluidList>
+);
+const QuickHover = ({ children }: { children: ReactNode }) => <FluidList selector="[data-notif]">{children}</FluidList>;
 
 /** Comments read as a quote people answer; reactions and reposts only need a reminder of which post. */
 const QUOTE: NotificationType[] = ["comment", "thread"];

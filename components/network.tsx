@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as actions from "@/app/dashboard/actions";
 import type { Network as Net, Person } from "@/lib/network";
-import { FluidHoverHighlight, useFluidHover } from "@/lib/fluid-hover";
+import { FluidHoverHighlight, FluidList, fluidRow, useFluidHover } from "@/lib/fluid-hover";
 import { profileHref } from "@/lib/profile-fields";
 import type { NetEvent } from "@/lib/realtime";
 import { ask, Menu, setParam, Tabs, toast } from "./kit";
@@ -521,24 +521,14 @@ function Section({
 
 /** A list of rows with the fluid hover highlight, as in Notifications and the nav rail. */
 function People({ children }: { children: React.ReactNode }) {
-  const list = useRef<HTMLUListElement>(null);
-  const hover = useFluidHover(list, { selector: "[data-person]", gapClick: false });
-  return (
-    <ul ref={list} {...hover.handlers} className="relative">
-      <FluidHoverHighlight hover={hover} className="bg-surface light:bg-surface-hover" />
-      {children}
-    </ul>
-  );
+  return <FluidList selector="[data-person]">{children}</FluidList>;
 }
 
 function Row({ person: p, meta, children }: { person: Person; meta: ReactNode; children: React.ReactNode }) {
   const blurb = p.headline || p.bio?.replace(/\s+/g, " ");
   return (
     // Dashed separators run edge to edge between rows; none after the last, and none touching a hovered row
-    <li
-      data-person
-      className="relative flex items-center gap-3 px-4 py-3 after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-dashed after:border-border last:after:hidden hover:after:hidden has-[+li:hover]:after:hidden"
-    >
+    <li data-person className={`${fluidRow} flex items-center gap-3 px-4 py-3`}>
       <Link
         href={profileHref(p)}
         aria-label={p.name}

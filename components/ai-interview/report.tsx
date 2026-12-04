@@ -8,6 +8,7 @@ import type { AiReportData } from "@/lib/ai-interview/session";
 import { RECOMMENDATIONS, type Evidence } from "@/lib/ai-interview/evaluator";
 import { phaseLabel, type PhaseId } from "@/lib/ai-interview/harness";
 import { ENVS, LANGUAGES, type Language, type RunResult } from "@/lib/ai-interview/workspace";
+import { FluidList } from "@/lib/fluid-hover";
 import { ThemeToggle } from "../account-menu";
 import { Logo } from "../hero-logo";
 import { ask, Modal, toast } from "../kit";
@@ -1190,7 +1191,12 @@ function Transcript({
   );
   return (
     <Modal title="Transcript" onClose={onClose} wide>
-      <ol className="max-h-[70dvh] space-y-1 overflow-y-auto p-3 text-sm">
+      <FluidList
+        as="ol"
+        selector="[data-line]"
+        highlight="rounded-lg bg-surface light:bg-surface-hover"
+        className="max-h-[70dvh] space-y-1 overflow-y-auto p-3 text-sm"
+      >
         {rows.map((l, i) => {
           const body = (
             <>
@@ -1212,7 +1218,8 @@ function Transcript({
                 <button
                   type="button"
                   onClick={() => onSeek(l.at)}
-                  className="block w-full rounded-lg px-2 py-2 text-left hover:bg-surface-hover"
+                  data-line
+                  className="relative block w-full rounded-lg px-2 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {body}
                 </button>
@@ -1223,7 +1230,7 @@ function Transcript({
           );
         })}
         {!rows.length && <li className="p-2 text-muted">No transcript.</li>}
-      </ol>
+      </FluidList>
     </Modal>
   );
 }

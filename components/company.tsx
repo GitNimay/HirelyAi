@@ -15,6 +15,7 @@ import {
 import type { Admin, Company } from "@/lib/companies";
 import { INDUSTRIES, LIMITS, SIZES, TYPES } from "@/lib/company-fields";
 import { cropImage } from "@/lib/crop-image";
+import { FluidList } from "@/lib/fluid-hover";
 import {
   AVATAR_PX,
   COVER_PX,
@@ -274,7 +275,12 @@ export function CompanyHeader({ company: c }: { company: Company }) {
           </div>
         </div>
 
-        <nav
+        <FluidList
+          as="nav"
+          axis="x"
+          selector="[data-tab]"
+          highlight="bg-surface"
+
           aria-label="Company sections"
           className="mt-3 flex overflow-x-auto whitespace-nowrap border-b border-border [scrollbar-width:none] sm:overflow-visible [&::-webkit-scrollbar]:hidden"
         >
@@ -285,13 +291,14 @@ export function CompanyHeader({ company: c }: { company: Company }) {
                 key={t.href}
                 href={t.href}
                 aria-current={active ? "page" : undefined}
-                className={`flex h-12 flex-1 items-center justify-center px-4 text-sm outline-none sm:px-0 transition-colors duration-150 hover:bg-surface hover:text-foreground focus-visible:bg-surface ${active ? "font-medium text-foreground" : "text-muted"}`}
+                data-tab
+                className={`relative flex h-12 flex-1 items-center justify-center px-4 text-sm outline-none sm:px-0 transition-colors duration-150 hover:text-foreground focus-visible:bg-surface ${active ? "font-medium text-foreground" : "text-muted"}`}
               >
                 <TabLabel on={active}>{t.label}</TabLabel>
               </Link>
             );
           })}
-        </nav>
+        </FluidList>
       </section>
     </>
   );
