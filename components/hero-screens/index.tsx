@@ -101,7 +101,9 @@ const TABS = glyph(
 
 const noop = () => () => {};
 
-export function HeroScreens() {
+/** Fills its parent, which must give it a size: the stage covers the box and the window is centred, sized by width
+    and capped so window + pager fit the height (container units on the root). */
+export function HeroScreens({ className = "" }: { className?: string }) {
   const [at, setAt] = useState(0);
   // Bumped by pager clicks, so clicking the current dash replays its story
   const [replay, setReplay] = useState(0);
@@ -171,14 +173,15 @@ export function HeroScreens() {
   }, [paused]);
 
   return (
+    // Painted backdrop (public/landing/bg-art.webp), the same in both themes
     <div
       ref={root}
-      className="flex w-full flex-col items-end gap-[clamp(18px,1.8vw,30px)] lg:max-w-[clamp(520px,46vw,880px)]"
+      className={`flex size-full items-center justify-center bg-[url(/landing/bg-art.webp)] bg-cover bg-center [container-type:size] ${className}`}
     >
-      {/* Dark clouds by default; the light image returns under the same conditions as the light: variant in globals.css */}
-      <div className="flex aspect-[660/480] w-full items-center justify-center overflow-hidden bg-[url(/landing/hero-clouds-dark.webp)] bg-cover bg-center light:bg-[url(/landing/hero-clouds.webp)]">
-        {/* Glass frame: a faint smoked pane on the dark clouds, the frosted white one on the light clouds */}
-        <div className="w-[89.7%] rounded-[17px] border border-white/15 bg-white/[0.06] p-[7px] shadow-[0_24px_60px_rgba(0,0,0,.45),inset_0_1px_0_rgba(255,255,255,.18)] backdrop-blur-[14px] light:border-white/65 light:bg-white/28 light:shadow-[0_24px_60px_rgba(20,60,80,.28),inset_0_1px_0_rgba(255,255,255,.7)]">
+      {/* Window ≈ 0.625 × width + 42px chrome; the pager and breathing room take ~120px of the height */}
+      <div className="flex w-[min(86%,calc((100cqh_-_120px)_*_1.6))] flex-col items-center gap-[clamp(16px,1.6vw,26px)]">
+        {/* Layered neutral elevation; the inner hairline border is the window edge */}
+        <div className="w-full rounded-[10px] shadow-[0_0_0_1px_rgba(0,0,0,.4),0_2px_4px_rgba(0,0,0,.2),0_12px_24px_-4px_rgba(0,0,0,.3),0_40px_80px_-20px_rgba(0,0,0,.6)] light:shadow-[0_1px_2px_rgba(0,0,0,.06),0_4px_8px_rgba(0,0,0,.05),0_16px_32px_-8px_rgba(0,0,0,.1),0_40px_80px_-24px_rgba(0,0,0,.2)]">
           <div className="overflow-hidden rounded-[10px] border border-[#404040] bg-background shadow-[0_1px_2px_rgba(0,0,0,.08)] light:border-[#E5E5E5]">
             {/* Safari-style toolbar (after Magic UI's Safari mockup, MIT): icons are its paths at half scale */}
             <div className="flex h-[26px] items-center border-b border-[#404040] bg-[#262626] px-2.5 light:border-[#E5E5E5] light:bg-white">
@@ -237,35 +240,38 @@ export function HeroScreens() {
             </div>
           </div>
         </div>
-      </div>
-      <div className="flex gap-2" role="tablist" aria-label="App screens" data-anim="pager">
-        {SCREENS.map((sc, i) => (
-          <button
-            key={sc.id}
-            type="button"
-            role="tab"
-            aria-selected={i === at}
-            aria-label={sc.alt}
-            onClick={() => {
-              setAt(i);
-              setReplay((n) => n + 1);
-              setSaid(STORIES[sc.id].say);
-            }}
-            className="group flex h-4 items-center"
-          >
-            <span
-              className={`relative block h-[3px] overflow-hidden rounded-sm bg-foreground/15 transition-[width] duration-500 group-hover:bg-foreground/30 ${i === at ? "w-[84px]" : "w-[30px]"}`}
+        <div className="flex gap-2" role="tablist" aria-label="App screens" data-anim="pager">
+          {SCREENS.map((sc, i) => (
+            <button
+              key={sc.id}
+              type="button"
+              role="tab"
+              aria-selected={i === at}
+              aria-label={sc.alt}
+              onClick={() => {
+                setAt(i);
+                setReplay((n) => n + 1);
+                setSaid(STORIES[sc.id].say);
+              }}
+              className="group flex h-4 items-center"
             >
-              {i === at && (
-                <span
-                  key={`${at}-${replay}-${hydrated}`}
-                  className={`absolute inset-y-0 left-0 w-full origin-left bg-foreground ${hydrated && reduced === false ? "animate-[hero-fill_4s_linear_forwards]" : ""}`}
-                  style={{ animationDuration: `${story.duration}s`, animationPlayState: paused ? "paused" : "running" }}
-                />
-              )}
-            </span>
-          </button>
-        ))}
+              <span
+                className={`relative block h-[3px] overflow-hidden rounded-sm bg-foreground/15 transition-[width] duration-500 group-hover:bg-foreground/30 ${i === at ? "w-[84px]" : "w-[30px]"}`}
+              >
+                {i === at && (
+                  <span
+                    key={`${at}-${replay}-${hydrated}`}
+                    className={`absolute inset-y-0 left-0 w-full origin-left bg-foreground ${hydrated && reduced === false ? "animate-[hero-fill_4s_linear_forwards]" : ""}`}
+                    style={{
+                      animationDuration: `${story.duration}s`,
+                      animationPlayState: paused ? "paused" : "running",
+                    }}
+                  />
+                )}
+              </span>
+            </button>
+          ))}
+        </div>
       </div>
       <p className="sr-only" aria-live="polite">
         {said}

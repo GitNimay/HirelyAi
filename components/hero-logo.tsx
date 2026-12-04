@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 
 /* The brand mark, inline so fill-current tracks the theme. It morphs once on page load and on navigation, and again
    when the mark itself is hovered (.logo-morph in globals.css); the class drops when the last bar lands, so leaving
@@ -51,14 +51,4 @@ export function LogoMark({
 // `faint` is the quiet watermark look of the auth screens; the app shell shows the mark at full strength.
 export function Logo({ size = 36, faint = true }: { size?: number; faint?: boolean }) {
   return <LogoMark size={size} className={faint ? "opacity-25" : ""} />;
-}
-
-/* Hero logo + heading row */
-export function HeroLogo({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex items-center gap-[0.32em]">
-      <LogoMark padded={false} label="Hirely AI" className="size-[0.8em]" />
-      {children}
-    </div>
-  );
 }

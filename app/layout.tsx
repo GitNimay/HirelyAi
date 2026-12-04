@@ -1,4 +1,5 @@
 import { ClerkProvider } from "@clerk/nextjs";
+import { Agentation } from "agentation";
 import type { Metadata, Viewport } from "next";
 import { Caveat, Geist, Geist_Mono } from "next/font/google";
 import { cookies } from "next/headers";
@@ -81,6 +82,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           {children}
           <Feedback />
           <Analytics />
+          {/* Agentation: click-to-annotate toolbar for handing UI feedback to coding agents. Dev only (devDependency) */}
+          {process.env.NODE_ENV === "development" && <Agentation appName="Hirely AI" />}
         </ClerkProvider>
       </body>
     </html>

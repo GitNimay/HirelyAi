@@ -17,7 +17,8 @@ export function ThemePicker() {
       label="Theme"
       onOpen={() => setTheme(currentTheme())}
       className="flex items-center gap-1.5 outline-none transition-colors hover:text-foreground"
-      panelClassName="bottom-full left-0 mb-2 w-36"
+      // The landing footer puts it toward the right edge at every width, so the menu opens leftward
+      panelClassName="bottom-full right-0 mb-2 w-36"
       button={
         <>
           {/* Icons swap via CSS, so the trigger is right in every theme with no state and no hydration mismatch */}

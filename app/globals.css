@@ -64,6 +64,18 @@
   }
 }
 
+/* Landing type scale (after the Rex terminal page). Display sizes and nav shrink on small screens; body stays fixed. */
+:root {
+  --fs-display: clamp(27px, 3.8vw, 34px); /* hero h1, footer CTA heading */
+  --fs-h2: clamp(20px, 2.8vw, 25px); /* section titles */
+  --fs-nav: clamp(15px, 0.8vw + 9.5px, 21px); /* nav links, primary buttons */
+  --fs-body-lg: 19.25px; /* intro paragraphs, platform labels */
+  --fs-body: 15.8px; /* section body copy */
+  --fs-small: 14px; /* card titles and body */
+  --fs-caption: 13px; /* captions, small print, code */
+  --fs-micro: 11px; /* code tags and labels */
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -406,43 +418,6 @@ select option {
   background-image: repeating-linear-gradient(45deg, var(--border) 0 1px, transparent 1px 12px);
 }
 
-/* Landing background: two hard-edged halftone dot clusters, laid out like opensourceui.in's halftone-pop-background
-   (MIT). Orange and emerald. light-dark(): deeper shades on cream; dimmer 500 shades at lower alpha on dark. */
-.halftone > div {
-  position: absolute;
-  background-image: radial-gradient(circle, var(--dot) 1.2px, transparent 1.2px);
-}
-/* top right */
-.halftone > div:nth-child(1) {
-  --dot: light-dark(rgb(234 88 12 / 0.18), rgb(249 115 22 / 0.1));
-  top: -12%;
-  right: -10%;
-  width: 72%;
-  height: 72%;
-  background-size: 7px 7px;
-}
-/* bottom left */
-.halftone > div:nth-child(2) {
-  --dot: light-dark(rgb(5 150 105 / 0.16), rgb(16 185 129 / 0.09));
-  bottom: -14%;
-  left: -8%;
-  width: 68%;
-  height: 68%;
-  background-size: 9px 9px;
-  /* Notch out the top-right corner where it would overlap the orange square (x 38–60%, y 46–60% of the viewport), so
-     only the orange dots show there; two dot grids on top of each other moiré. Keep in step with both squares' sizes */
-  clip-path: polygon(0 0, 67.65% 0, 67.65% 20.59%, 100% 20.59%, 100% 100%, 0 100%);
-}
-
-/* Text over the halftone: a halo in the page colour knocks the dots out around each glyph so copy stays legible */
-@utility text-halo {
-  text-shadow:
-    0 0 2px var(--background),
-    0 0 4px var(--background),
-    0 0 8px var(--background),
-    0 0 12px var(--background);
-}
-
 /* Toast action ("See it", "Again"): a glint sweeps across the label while the icon nudges or spins in step.
    The base colour comes from currentColor (text-success / text-danger), so it follows the theme. */
 .toast-action {
@@ -500,43 +475,6 @@ select option {
   85%,
   100% {
     transform: rotate(360deg);
-  }
-}
-
-/* Landing text reveal (DiaReveal): a colour band sweeps left → right across each text element, then it settles on its
-   own colour. No background-attachment: fixed (with background-clip: text it can render blank in Safari). Each element's own
-   currentColor is the settled colour, and the fill stays transparent until the band has passed. Two background layers
-   (text, border-box) keep background colours such as the highlighter marks and the pill. Buttons keep their gradients;
-   the labels inside them get the sweep. */
-@property --dia {
-  syntax: "<percentage>";
-  inherits: false;
-  initial-value: 117%;
-}
-@keyframes dia-sweep {
-  from {
-    --dia: -17%;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .dia :not(svg, svg *, .tx-accent, .tx-secondary) {
-    background-image:
-      linear-gradient(
-        90deg,
-        currentColor calc(var(--dia) - 17%),
-        #c679c4 calc(var(--dia) - 17%),
-        #fa3d1d calc(var(--dia) - 8.5%),
-        #ffb005 var(--dia),
-        #e1e1fe calc(var(--dia) + 8.5%),
-        #0358f7 calc(var(--dia) + 17%),
-        transparent calc(var(--dia) + 17%)
-      ),
-      none;
-    -webkit-background-clip: text, border-box;
-    background-clip: text, border-box;
-    -webkit-text-fill-color: transparent;
-    text-shadow: none;
-    animation: dia-sweep 1.6s cubic-bezier(0.65, 0, 0.35, 1) 150ms both;
   }
 }
 
@@ -601,7 +539,7 @@ select option {
   }
 }
 
-/* Hero logo morph (played once by HeroLogo on hover): the bars swing out into an "H", fold into a six-arm star that
+/* Logo morph (played by LogoMark on load and hover): the bars swing out into an "H", fold into a six-arm star that
    spins, then each bar completes its full turn and lands back in the logo with a slight overshoot. Every keyframe keeps
    the same translate/rotate/scale list so the browser interpolates each part smoothly; bars are staggered 60ms. */
 .logo-morph path {
