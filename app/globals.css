@@ -772,3 +772,16 @@ html {
     text-wrap-style: pretty;
   }
 }
+
+/* Text fields: the focus border gains a soft halo in the same blue (Vercel, Linear), and both ease in rather than snap.
+   Keyed to the focus utilities every field already uses, so there's one rule instead of fourteen class lists.
+   Unlayered, so it beats `transition-colors` on the same element; fields that draw their own ring keep it. */
+:is(.focus\:border-ring, .focus-within\:border-ring):not(.focus\:ring-1) {
+  transition-property: border-color, box-shadow, background-color, color;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+}
+.focus\:border-ring:not(.focus\:ring-1):focus,
+.focus-within\:border-ring:focus-within {
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 18%, transparent);
+}

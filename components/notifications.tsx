@@ -305,7 +305,7 @@ function Row({
       data-notif
       // Unread rows carry a faint wash of the link blue (LinkedIn's cue); it fades out as the row is read.
       // Translucent, so the fluid hover fill still shows through. The rail lists only unread, so it skips the wash.
-      className={`${!n.read && !compact ? "bg-link/[0.03] light:bg-link/[0.045]" : ""} transition-[background-color] duration-500 ease-out group relative after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-dashed after:border-border last:after:hidden hover:after:hidden has-[+li:hover]:after:hidden`}
+      className={`${!n.read && !compact ? "bg-link/[0.03] light:bg-link/[0.045]" : ""} transition-[background-color] duration-300 ease-out group relative after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-dashed after:border-border last:after:hidden hover:after:hidden has-[+li:hover]:after:hidden`}
     >
       <Link
         href={n.link}
