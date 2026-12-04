@@ -7,6 +7,7 @@ export type Person = {
   id: string;
   name: string;
   imageUrl: string | null;
+  coverUrl?: string | null; // profile banner, shown on suggestion cards
   headline: string | null;
   handle: string | null;
   bio: string | null; // first 120 chars, enough for a one-line summary
@@ -27,6 +28,7 @@ type Row = {
   id: string;
   name: string;
   image_url: string | null;
+  cover_key: string | null;
   headline: string | null;
   handle: string | null;
   bio: string | null;
@@ -39,6 +41,7 @@ const toPerson = (r: Row): Person => ({
   id: r.id,
   name: r.name,
   imageUrl: r.image_url,
+  coverUrl: r.cover_key ? `/api/media/${r.cover_key}` : null,
   headline: r.headline,
   handle: r.handle,
   bio: r.bio,
@@ -48,7 +51,7 @@ const toPerson = (r: Row): Person => ({
 });
 
 // ?1 is always the viewer
-const PERSON_BASE = `u.id, u.name, u.image_url, u.headline, u.handle, substr(u.bio, 1, 120) AS bio,
+const PERSON_BASE = `u.id, u.name, u.image_url, u.cover_key, u.headline, u.handle, substr(u.bio, 1, 120) AS bio,
   EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = u.id AND f.followee_id = ?1) AS follows_you`;
 const PERSON = `${PERSON_BASE},
   (SELECT COUNT(*) FROM connections a JOIN connections b ON b.user_id = u.id AND b.peer_id = a.peer_id WHERE a.user_id = ?1) AS mutual`;
