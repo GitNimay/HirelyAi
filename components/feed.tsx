@@ -15,6 +15,7 @@ import { playLike } from "@/lib/sfx";
 import { cn } from "@/lib/utils";
 import { Composer, MediaButtons, MediaPreviews, useMediaDraft, type AsCompany } from "./composer";
 import { ask, Clamp, Count, Menu, Modal, scrollToTop, setParam, Tabs, toast } from "./kit";
+import { MentionText } from "./mention-text";
 import { FeedVideo } from "./feed-video";
 import { ReactionButton } from "./reaction-button";
 import { CommentsSkeleton, PostsSkeleton } from "./skeleton";
@@ -518,10 +519,12 @@ const PostCard = memo(function PostCard({
     <>
       {p.body &&
         (detail ? (
-          <p className="mt-3 whitespace-pre-wrap break-words text-pretty text-[17px] leading-[26px]">{p.body}</p>
+          <p className="mt-3 whitespace-pre-wrap break-words text-pretty text-[17px] leading-[26px]">
+            <MentionText text={p.body} />
+          </p>
         ) : (
           <Clamp className="mt-1.5 whitespace-pre-wrap break-words text-pretty text-[15px] leading-[22px]">
-            {p.body}
+            <MentionText text={p.body} />
           </Clamp>
         ))}
       <MediaGrid media={p.media} />
@@ -999,7 +1002,9 @@ function CommentRow({
           )}
         </div>
         {draft === null ? (
-          <p className="mt-1.5 whitespace-pre-wrap break-words text-[15px] leading-[22px]">{c.body}</p>
+          <p className="mt-1.5 whitespace-pre-wrap break-words text-[15px] leading-[22px]">
+            <MentionText text={c.body} />
+          </p>
         ) : (
           <div className="mt-2">
             <textarea

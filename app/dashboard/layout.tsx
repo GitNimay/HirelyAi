@@ -1,4 +1,5 @@
 import { auth } from "@clerk/nextjs/server";
+import { waitUntil } from "cloudflare:workers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AccountMenu } from "@/components/account-menu";
@@ -11,6 +12,7 @@ import { ProfileCard } from "@/components/profile-card";
 import { TourLoader } from "@/components/tour-loader";
 import { getSummary, seenTour, signedIn } from "@/lib/profile";
 import { latestNotifications, unseenCount } from "@/lib/notifications";
+import { suggest } from "@/lib/suggestions";
 
 export default async function DashboardLayout({ children }: LayoutProps<"/dashboard">) {
   const { userId } = await auth.protect();
@@ -25,6 +27,8 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
   const me = session?.me;
   // New members set up their profile first
   if (me && !me.onboarded) redirect("/onboarding");
+  // They're here: maybe a tip (first post, a few connections...). After the response, rationed, in-app only.
+  waitUntil(suggest(userId).catch((e) => console.error("suggest failed", e)));
   const name = me?.name ?? "You";
   const email = session?.account.email ?? "";
 
