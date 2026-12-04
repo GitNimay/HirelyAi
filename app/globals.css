@@ -66,13 +66,13 @@
 
 /* Landing type scale (after the Rex terminal page). Display sizes and nav shrink on small screens; body stays fixed. */
 :root {
-  --fs-display: clamp(27px, 3.8vw, 34px); /* hero h1, footer CTA heading */
-  --fs-h2: clamp(20px, 2.8vw, 25px); /* section titles */
-  --fs-nav: clamp(15px, 0.8vw + 9.5px, 21px); /* nav links, primary buttons */
-  --fs-body-lg: 19.25px; /* intro paragraphs, platform labels */
-  --fs-body: 15.8px; /* section body copy */
-  --fs-small: 14px; /* card titles and body */
-  --fs-caption: 13px; /* captions, small print, code */
+  --fs-display: clamp(24px, 3.4vw, 30px); /* hero h1, footer CTA heading */
+  --fs-h2: clamp(18px, 2.5vw, 22px); /* section titles */
+  --fs-nav: clamp(14px, 0.7vw + 9px, 19px); /* nav links, primary buttons */
+  --fs-body-lg: 17.5px; /* intro paragraphs, platform labels */
+  --fs-body: 14.5px; /* section body copy */
+  --fs-small: 13px; /* card titles and body */
+  --fs-caption: 12px; /* captions, small print, code */
   --fs-micro: 11px; /* code tags and labels */
 }
 
