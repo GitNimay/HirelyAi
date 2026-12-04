@@ -3,6 +3,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { Logo } from "./hero-logo";
+import { MadeBy } from "./made-by";
 import { Icon, icons } from "./ui";
 
 export const primary =
@@ -66,6 +67,7 @@ export function StepFrame({
               {children}
             </motion.div>
           </AnimatePresence>
+          <MadeBy className="mt-6 text-center" />
         </main>
 
         <aside className="hidden px-8 pt-18 lg:block">
