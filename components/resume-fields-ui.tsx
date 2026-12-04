@@ -23,11 +23,11 @@ export function F({
   return (
     <label className={`block space-y-1.5 ${className}`}>
       <span className="flex items-baseline justify-between gap-2 text-sm font-medium">
-        {label}
+        <span className="shrink-0">{label}</span>
         {bad ? (
           <span className="text-xs font-normal text-danger">Required</span>
         ) : (
-          hint && <span className="text-xs font-normal text-muted">{hint}</span>
+          hint && <span className="text-right text-xs font-normal text-muted">{hint}</span>
         )}
       </span>
       {children}
