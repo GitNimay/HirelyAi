@@ -2,6 +2,7 @@
 
 import { clerkClient } from "@clerk/nextjs/server";
 import { env } from "cloudflare:workers";
+import { adminRemoved, madeAdmin } from "@/lib/notification-events";
 import { roleOf, searchCompanies } from "@/lib/companies";
 import { cleanCompany, onDomain, type CleanCompany, type CompanyInput } from "@/lib/company-fields";
 import { track } from "@/lib/analytics";
@@ -197,12 +198,13 @@ export async function addAdmin(companyId: string, handle: string) {
     const me = await writer();
     const id = String(companyId);
     if ((await roleOf(me, id)) !== "owner") throw new Fail("Only page owners can add admins");
-    const ins = await env.DB.prepare(
-      "INSERT OR IGNORE INTO company_admins (company_id, user_id, role, created_at) SELECT ?1, id, 'admin', ?3 FROM users WHERE handle = ?2",
+    const added = await env.DB.prepare(
+      "INSERT OR IGNORE INTO company_admins (company_id, user_id, role, created_at) SELECT ?1, id, 'admin', ?3 FROM users WHERE handle = ?2 RETURNING user_id",
     )
       .bind(id, cleanHandle(String(handle ?? "")), Date.now())
-      .run();
-    if (!ins.meta.changes) throw new Fail("No member with that handle, or they're already an admin");
+      .first<string>("user_id");
+    if (!added) throw new Fail("No member with that handle, or they're already an admin");
+    await madeAdmin(me, added, id);
     return { ok: true as const };
   } catch (e) {
     return failed(e);
@@ -223,6 +225,7 @@ export async function removeAdmin(companyId: string, userId: string) {
       .bind(id, target)
       .run();
     if (!del.meta.changes) throw new Fail("A page needs at least one owner");
+    await adminRemoved(target, id);
     return { ok: true as const };
   } catch (e) {
     return failed(e);

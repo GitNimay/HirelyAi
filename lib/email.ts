@@ -22,9 +22,14 @@ const ART = {
 export const p = (html: string, mb = 28, style = "") =>
   `<p style="margin:0 0 ${mb}px;font-family:${SANS};font-size:16px;line-height:26px;color:${INK};${style}">${html}</p>`;
 
-export function layout(o: { art: keyof typeof ART; heading: string; body: string; to: string; reason: string }) {
+/** `reason` is HTML (it may carry unsubscribe links): escape anything user-supplied in it. No `art`: no illustration. */
+export type Art = keyof typeof ART;
+
+export function layout(o: { art?: Art; heading: string; body: string; to: string; reason: string }) {
   const url = env.APP_URL;
-  const [w, h] = ART[o.art];
+  const art = o.art
+    ? `<img src="${url}/email/${o.art}.png" width="${ART[o.art][0]}" height="${ART[o.art][1]}" alt="" style="display:block;border:0;margin:0 0 28px -4px">\n`
+    : "";
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@500&display=swap" rel="stylesheet">
 <style>@media (max-width:520px){.card{padding:36px 24px 32px!important}}</style></head>
@@ -34,8 +39,7 @@ export function layout(o: { art: keyof typeof ART; heading: string; body: string
 <tr><td style="padding:0 0 28px"><a href="${url}" style="text-decoration:none;color:${INK}"><img src="${url}/logo-light.png" width="16" height="16" alt="" style="vertical-align:middle;border:0">
 <span style="vertical-align:middle;margin-left:10px;font-family:${SANS};font-size:16px;font-weight:600;letter-spacing:-0.01em">Hirely AI</span></a></td></tr>
 <tr><td class="card" style="background:#fff;border:1px solid #e4e4de;padding:52px 48px 48px">
-<img src="${url}/email/${o.art}.png" width="${w}" height="${h}" alt="" style="display:block;border:0;margin:0 0 28px -4px">
-<h1 style="margin:0 0 20px;font-family:${SANS};font-size:28px;line-height:34px;font-weight:500;letter-spacing:-0.015em;color:${INK}">${o.heading}</h1>
+${art}<h1 style="margin:0 0 20px;font-family:${SANS};font-size:28px;line-height:34px;font-weight:500;letter-spacing:-0.015em;color:${INK}">${o.heading}</h1>
 ${o.body}
 ${p("— The Hirely AI team", 0, `color:${MUTED}`)}
 </td></tr>

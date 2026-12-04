@@ -4,16 +4,18 @@ import app from "vinext/server/app-router-entry";
 import { capture } from "../lib/analytics";
 import { writePendingReleases } from "../lib/changelog";
 import { hasPass, needsCheck, passCookie, safeNext, verifyTurnstile } from "../lib/human";
-import { aiSessionFor, enterLegacy, planSession, sweepRecordings } from "../lib/ai-interview/session";
+import { aiSessionFor, enterLegacy, sweepRecordings } from "../lib/ai-interview/session";
 import { mobileRequest } from "../lib/ai-interview/workspace";
-import { acceptTranscript, closeExpired, evaluate, same, sendInvite } from "../lib/screening/interview";
+import { acceptTranscript, closeExpired, same } from "../lib/screening/interview";
 import { cleanTranscript } from "../lib/screening/fields";
 import { syncDirectory } from "../lib/network";
 import { checkAll } from "../lib/status";
-import { deliverNotifications } from "../lib/notifications";
+import { queueDigests } from "../lib/notifications";
+import { remindScreenings } from "../lib/notification-events";
 import { hubFor } from "../lib/realtime";
 import { enqueue, type Task } from "../lib/tasks";
 import { anonymousLanding } from "./landing-cache";
+import { runTask } from "./run-task";
 
 // Baseline for every app response; a route's own value (e.g. the media route's CSP) wins.
 // Microphone, camera, screen capture and full screen stay allowed (same origin) for the interview pages.
@@ -50,20 +52,6 @@ const SECURITY_HEADERS: Record<string, string> = {
 const LANDING_TTL = 300;
 const landingKey = (url: URL, env: Env, theme: string) =>
   `${url.origin}/?__landing=${env.CF_VERSION_METADATA.id}&theme=${theme}`;
-
-/** Retries only transient failures; `attempts` starts at 1. The last tries of a grading store "failed" instead of throwing. */
-async function runTask(task: Task, attempts: number) {
-  switch (task.t) {
-    case "evaluate":
-      return evaluate(task.sessionId, attempts >= 4);
-    case "plan":
-      return planSession(task.sessionId, attempts >= 4);
-    case "invite":
-      return sendInvite(task.jobId, task.to, task.applicantId);
-    case "notify":
-      return deliverNotifications(task.to, task.spec);
-  }
-}
 
 /** Holds feed WebSockets (hibernatable, so idle sockets cost nothing) and fans out FeedEvents. */
 export { InterviewRoom } from "./ai-interview-room";
@@ -304,7 +292,11 @@ export default {
             ? { sessionId: t.sessionId }
             : t.t === "invite"
               ? { jobId: t.jobId }
-              : { type: t.spec.type, ref: t.spec.ref, recipients: t.to.length };
+              : t.t === "email"
+                ? { notificationId: t.id }
+                : t.t === "digest"
+                  ? { userId: t.userId }
+                  : { type: t.spec.type, ref: t.spec.ref, recipients: t.to.length };
         console.error(JSON.stringify({ msg: "task dead-lettered", task: t.t, ...ref }));
         msg.ack();
       }
@@ -325,8 +317,11 @@ export default {
     );
   },
 
-  // Every 15 minutes: close expired interviews, fail stuck gradings, copy new Clerk members into D1, record /status checks
+  // Every 15 minutes: close expired interviews, fail stuck gradings, copy new Clerk members into D1, record /status checks,
+  // remind candidates whose screening closes within a day, queue unread-notification digests that are due
   async scheduled(_controller, _env, ctx) {
+    ctx.waitUntil(remindScreenings().catch((e) => console.error("remindScreenings failed", e)));
+    ctx.waitUntil(queueDigests().catch((e) => console.error("queueDigests failed", e)));
     ctx.waitUntil(syncDirectory());
     ctx.waitUntil(checkAll()); // the status page's history
     ctx.waitUntil(writePendingReleases()); // /changelog entries for new deploys

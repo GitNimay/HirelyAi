@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { screeningDone } from "../notification-events";
 import { evaluateAi } from "../ai-interview/session";
 import { bedrockJson } from "../bedrock";
 import { esc, layout, MONO, MUTED, p } from "../email";
@@ -682,7 +683,8 @@ async function finishMcq(sessionId: string) {
   )
     .bind(JSON.stringify(answers), JSON.stringify(report), report.score, Date.now(), sessionId)
     .run();
-  if (upd.meta.changes) await pingPoster(r.poster_id, r.job_id, r.applicant_id);
+  if (upd.meta.changes)
+    await Promise.all([pingPoster(r.poster_id, r.job_id, r.applicant_id), screeningDone(r.job_id, r.applicant_id)]);
 }
 
 /** The poster's open applicant list refetches on this. */
@@ -818,12 +820,14 @@ export async function evaluate(sessionId: string, final = true) {
     if (!out.ok && out.reason === "busy" && !final) throw new Error(`evaluate ${sessionId}: bedrock busy`);
     report = out.ok ? cleanReport(out.value) : null;
   }
-  await env.DB.prepare(
+  const upd = await env.DB.prepare(
     "UPDATE interview_sessions SET status = ?, report = ?, score = ? WHERE id = ? AND status = 'processing'",
   )
     .bind(report ? "done" : "failed", report && JSON.stringify(report), report?.score ?? null, sessionId)
     .run();
   await pingPoster(r.poster_id, r.job_id, r.applicant_id);
+  // Graded (or grading gave up): the poster can review it now
+  if (upd.meta.changes) await screeningDone(r.job_id, r.applicant_id);
 }
 
 /** Full result for the poster, or null if they don't own the job. */
