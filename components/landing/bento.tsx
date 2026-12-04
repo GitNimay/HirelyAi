@@ -1,29 +1,301 @@
-import { ArrowRight, BadgeCheck, FileDown } from "lucide-react";
+import { BadgeCheck, Briefcase, Building2, FileDown, FileText, Search, Settings, Users } from "lucide-react";
 import type { ReactNode } from "react";
-import { Icon, icons } from "@/components/ui";
-import { iconProps, lede, panel, strong, wrap } from "./ui";
+import { lede, panel, strong, wrap } from "./ui";
 
-/* 2x2 bento after Rex: each cell is its own panel, product mock on top, two-tone copy below.
-   Cells are row-span-2 subgrids so the copy lines up across a row whatever the mock's height. */
+/* 2x2 bento after Rex: each cell is its own panel, a product window (or the 3D app icon) on top, two-tone copy below.
+   Windows are dense, small-type copies of real screens, like Rex's terminal shots. Cells are row-span-2 subgrids so
+   the copy lines up across a row whatever the art's height. */
 
-// A product card floating on the panel: one step lighter than the surface in dark, white with a soft lift in light
-const card =
-  "rounded-xl border border-white/[0.07] bg-[#232323] shadow-[0_1px_2px_rgb(0_0_0/0.25),0_16px_36px_-12px_rgb(0_0_0/0.6)] light:border-black/[0.08] light:bg-white light:shadow-[0_1px_2px_rgb(28_28_25/0.06),0_16px_36px_-14px_rgb(28_28_25/0.2)]";
-const chip = "rounded-full bg-foreground/[0.07] px-2 py-0.5 text-[11px] text-foreground";
-const line = "h-1 rounded-full bg-foreground/15";
+// App window: one step darker than the panel in dark, white with a soft lift in light
+const win =
+  "overflow-hidden rounded-[10px] border border-white/[0.08] bg-[#141414] text-[11px] leading-[1.45] shadow-[0_1px_2px_rgb(0_0_0/0.3),0_24px_48px_-16px_rgb(0_0_0/0.7)] light:border-black/[0.08] light:bg-white light:shadow-[0_1px_2px_rgb(28_28_25/0.06),0_24px_48px_-18px_rgb(28_28_25/0.22)]";
+const hair = "border-foreground/[0.08]";
+const pane = `rounded-md border ${hair}`;
+const chip = "rounded-full bg-foreground/[0.07] px-2 py-0.5 text-[10px] text-foreground";
+const fitTone = (fit: string) => (fit === "Strong fit" ? "text-success" : "text-foreground");
 
-function Avatar({ i, c, size = "size-8 text-[11px]" }: { i: string; c: string; size?: string }) {
+function Win({ title, className = "", children }: { title: ReactNode; className?: string; children: ReactNode }) {
+  return (
+    <div className={`${win} ${className}`}>
+      <div className={`flex h-8 items-center gap-3 border-b ${hair} px-3`}>
+        <span className="flex gap-1.5">
+          {["bg-[#ff5f57]", "bg-[#febc2e]", "bg-[#28c840]"].map((c) => (
+            <span key={c} className={`size-2.5 rounded-full ${c}`} />
+          ))}
+        </span>
+        <span className="flex min-w-0 items-center gap-1.5 truncate text-muted">{title}</span>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function Avatar({ i, c, size = "size-6 text-[9px]" }: { i: string; c: string; size?: string }) {
   return (
     <span className={`grid shrink-0 place-items-center rounded-full font-medium text-white ${c} ${size}`}>{i}</span>
   );
 }
 
-function Cell({ title, body, visual }: { title: string; body: string; visual: ReactNode }) {
+const Group = ({ label, dot }: { label: string; dot?: string }) => (
+  <p className="mt-3 mb-1 flex items-center gap-1.5 px-2 text-muted first:mt-0">
+    {label}
+    {dot && <span className={`size-1.5 rounded-full ${dot}`} />}
+  </p>
+);
+
+function Row({
+  i,
+  c,
+  name,
+  sub,
+  meta,
+  on,
+  children,
+}: {
+  i: string;
+  c: string;
+  name: string;
+  sub: string;
+  meta: string;
+  on?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <div className={`rounded-lg px-2 py-2 ${on ? `border ${hair} bg-foreground/[0.04]` : ""}`}>
+      <div className="flex items-start gap-2">
+        <Avatar i={i} c={c} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[12px] text-foreground">{name}</span>
+          <span className="flex justify-between gap-2 text-muted">
+            <span className="truncate">{sub}</span>
+            <span className="shrink-0">{meta}</span>
+          </span>
+        </span>
+      </div>
+      {children && <div className="mt-1.5 ml-8">{children}</div>}
+    </div>
+  );
+}
+
+/* jobs.tsx pipeline (left) + applicant-review.tsx (right). Wider than the cell and faded out on the right, like
+   Rex's sessions window */
+function BothSides() {
+  return (
+    <Win
+      title="Senior Backend Engineer · 24 applicants"
+      className="w-[clamp(560px,52vw,760px)] shrink-0 [mask-image:linear-gradient(to_right,#000_50%,transparent_88%)]"
+    >
+      <div className="grid h-[340px] grid-cols-[minmax(0,42%)_minmax(0,1fr)]">
+        <div className={`border-r ${hair} p-2`}>
+          <Group label="Needs review" dot="bg-danger" />
+          <Row i="PN" c="bg-sky-600" name="Priya Nair" sub="Voice interview" meta="now">
+            <div className="rounded-md bg-foreground/[0.05] px-2 py-1.5">
+              <span className="block text-link">Interview completed</span>
+              <span className="text-muted">Scored 92/100. Strong fit for the role.</span>
+            </div>
+          </Row>
+          <Group label="Interviewing" />
+          <Row i="DO" c="bg-amber-600" name="Daniel Okafor" sub="Question 3 of 5" meta="2m" on>
+            <span className={chip}>Live round</span>
+          </Row>
+          <Row i="MI" c="bg-violet-600" name="Meera Iyer" sub="Scheduled" meta="4:30 pm" />
+          <Group label="Shortlisted" />
+        </div>
+        <div className="p-3">
+          <div className="flex items-center gap-2">
+            <Avatar i="PN" c="bg-sky-600" size="size-8 text-[11px]" />
+            <span className="min-w-0">
+              <span className="block truncate text-[13px] text-foreground">Priya Nair</span>
+              <span className="block truncate text-muted">Backend Engineer · 7 years · Pune</span>
+            </span>
+          </div>
+          <p className="mt-3 flex items-baseline gap-2">
+            <span className="text-[22px] leading-none font-medium tabular-nums">92</span>
+            <span className="text-muted">/100</span>
+            <span className={`${fitTone("Strong fit")} ml-1`}>Strong fit</span>
+          </p>
+          <p className="mt-3 text-muted">Summary</p>
+          <p className="text-foreground/85">
+            Led the move from a monolith to event-driven services. Clear on trade-offs, explained the retry design
+            without prompting.
+          </p>
+          <p className="mt-3 text-muted">Strengths</p>
+          <ul className="text-foreground/85">
+            <li>· Distributed systems at scale</li>
+            <li>· Postgres tuning and migrations</li>
+          </ul>
+          <p className="mt-3 text-muted">Concerns</p>
+          <ul className="text-foreground/85">
+            <li>· Little frontend exposure</li>
+          </ul>
+        </div>
+      </div>
+    </Win>
+  );
+}
+
+const resumeLines = [
+  ["w-2/5", "bg-foreground/40"],
+  ["w-1/4", ""],
+  ["mt-2 w-full", ""],
+  ["w-11/12", ""],
+  ["w-4/5", ""],
+  ["mt-2 w-1/3", "bg-foreground/30"],
+  ["w-full", ""],
+  ["w-5/6", ""],
+  ["w-3/4", ""],
+  ["mt-2 w-1/3", "bg-foreground/30"],
+  ["w-full", ""],
+  ["w-2/3", ""],
+] as const;
+
+/* Resume upload: the PDF on the left, the profile it filled on the right, export at the bottom */
+function Resume() {
+  return (
+    <Win
+      title={
+        <>
+          <FileText strokeWidth={1.5} aria-hidden className="size-3.5" /> aarav-mehta-resume.pdf
+        </>
+      }
+      className="w-full max-w-[560px]"
+    >
+      <div className="grid h-[320px] grid-cols-2 gap-2 p-2">
+        <div className={`${pane} flex flex-col p-3`}>
+          <p className="mb-2 text-muted">resume.pdf</p>
+          <div className="flex flex-1 flex-col gap-1.5 rounded-sm bg-foreground/[0.04] p-3">
+            {resumeLines.map(([w, c], k) => (
+              <span key={k} className={`h-1 rounded-full ${c || "bg-foreground/15"} ${w}`} />
+            ))}
+          </div>
+        </div>
+        <div className="grid grid-rows-[1fr_auto] gap-2">
+          <div className={`${pane} p-3`}>
+            <p className="mb-2 flex justify-between text-muted">
+              Profile <span className="text-success">14 fields filled</span>
+            </p>
+            <div className="flex items-center gap-2">
+              <Avatar i="AM" c="bg-emerald-600" size="size-7 text-[10px]" />
+              <span className="min-w-0">
+                <span className="block truncate text-[12px] text-foreground">Aarav Mehta</span>
+                <span className="block truncate text-muted">Product Designer · 6 years</span>
+              </span>
+            </div>
+            <div className={`mt-2.5 border-t border-dashed ${hair} pt-2`}>
+              <p className="truncate text-foreground">Senior Product Designer</p>
+              <p className="truncate text-muted">Razorpay, 2022 to now</p>
+              <p className="mt-1.5 truncate text-foreground">Product Designer</p>
+              <p className="truncate text-muted">Swiggy, 2019 to 2022</p>
+            </div>
+            <div className="mt-2.5 flex flex-wrap gap-1">
+              <span className={chip}>Figma</span>
+              <span className={chip}>Design systems</span>
+              <span className={chip}>Prototyping</span>
+            </div>
+          </div>
+          <div className={`${pane} flex items-center justify-between gap-2 px-3 py-2`}>
+            <span className="truncate text-muted">ATS-friendly PDF</span>
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-foreground px-2 py-1 text-[10px] font-medium text-background">
+              <FileDown strokeWidth={1.75} aria-hidden className="size-3" />
+              Export PDF
+            </span>
+          </div>
+        </div>
+      </div>
+    </Win>
+  );
+}
+
+const roles = [
+  ["Senior Backend Engineer", "Pune, hybrid", "2d", 24],
+  ["Product Designer", "Remote, India", "5d", 11],
+  ["Data Analyst", "Bengaluru", "1w", 38],
+] as const;
+
+/* company.tsx: nav rail, the page with its verified badge, open roles */
+function Company() {
+  const nav = [
+    [Building2, "Overview", true],
+    [Briefcase, "Jobs", false],
+    [Users, "People", false],
+    [Settings, "Settings", false],
+  ] as const;
+  return (
+    <Win
+      title={
+        <>
+          <Search strokeWidth={1.5} aria-hidden className="size-3.5" /> hirely.ai/company/northwind-labs
+        </>
+      }
+      className="w-full max-w-[600px]"
+    >
+      <div className="grid h-[320px] grid-cols-[110px_minmax(0,1fr)]">
+        <nav className={`flex flex-col gap-0.5 border-r ${hair} p-2`}>
+          {nav.map(([I, label, on]) => (
+            <span
+              key={label}
+              className={`flex items-center gap-1.5 rounded-md px-2 py-1.5 ${on ? "bg-foreground/[0.06] text-foreground" : "text-muted"}`}
+            >
+              <I strokeWidth={1.5} aria-hidden className="size-3.5 shrink-0" />
+              {label}
+            </span>
+          ))}
+        </nav>
+        <div className="min-w-0">
+          <div className="h-14 bg-[#2a3644] light:bg-[#dfe7ef]" />
+          <div className="px-3">
+            <span className="-mt-5 grid size-10 place-items-center rounded-lg border-2 border-[#141414] bg-[#0f766e] text-[13px] font-medium text-white light:border-white">
+              N
+            </span>
+            <p className="mt-1.5 flex items-center gap-1 text-[13px] text-foreground">
+              Northwind Labs
+              <BadgeCheck strokeWidth={1.75} aria-hidden className="size-3.5 shrink-0 text-link" />
+            </p>
+            <p className="text-muted">Verified by work email · northwindlabs.com</p>
+          </div>
+          <div className={`mx-3 mt-3 ${pane}`}>
+            <p className={`border-b ${hair} px-2.5 py-1.5 text-muted`}>3 open roles</p>
+            {roles.map(([role, place, age, n]) => (
+              <div
+                key={role}
+                className={`flex items-center gap-3 border-b border-dashed ${hair} px-2.5 py-1.5 last:border-0`}
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-foreground">{role}</span>
+                  <span className="block truncate text-muted">{place}</span>
+                </span>
+                <span className="shrink-0 text-muted tabular-nums">{n} applied</span>
+                <span className="w-5 shrink-0 text-right text-muted">{age}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </Win>
+  );
+}
+
+/* The app icon, large, like Rex's ghost cell */
+function AppIcon() {
+  return (
+    <img
+      src="/landing/app-icon.webp"
+      width={512}
+      height={512}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      className="size-[clamp(220px,24vw,340px)]"
+    />
+  );
+}
+
+function Cell({ title, body, visual, bleed }: { title: string; body: string; visual: ReactNode; bleed?: boolean }) {
   return (
     <article className={`${panel} row-span-2 grid grid-cols-1 grid-rows-subgrid gap-0`}>
       <div
         aria-hidden
-        className="flex min-h-[clamp(220px,24vw,320px)] items-center justify-center px-5 pt-[clamp(28px,3.5vw,48px)] pb-6 select-none"
+        className={`flex min-h-[clamp(340px,36vw,560px)] items-center py-[clamp(40px,6vw,96px)] select-none ${bleed ? "pl-[clamp(20px,5vw,72px)]" : "justify-center px-[clamp(20px,5vw,72px)]"}`}
       >
         {visual}
       </div>
@@ -33,162 +305,6 @@ function Cell({ title, body, visual }: { title: string; body: string; visual: Re
         </div>
       </div>
     </article>
-  );
-}
-
-const shortlist = [
-  ["Priya Nair", "PN", "bg-sky-600", 92, "Strong fit"],
-  ["Daniel Okafor", "DO", "bg-amber-600", 86, "Strong fit"],
-  ["Meera Iyer", "MI", "bg-violet-600", 71, "Possible fit"],
-] as const;
-
-function BothSides() {
-  return (
-    <div className="relative h-[270px] w-full max-w-[420px]">
-      <div className={`${card} absolute top-0 left-0 w-[58%] p-4`}>
-        <Avatar i="PN" c="bg-sky-600" size="size-10 text-[13px]" />
-        <p className="mt-3 truncate text-[14px] font-medium">Priya Nair</p>
-        <p className="truncate text-[12px] text-muted">Senior Backend Engineer</p>
-        <p className="-mx-4 mt-3 flex items-center gap-1.5 border-t border-dashed border-foreground/10 px-4 pt-3 text-[12px] text-muted">
-          <Icon d={icons.check} size={14} className="shrink-0 text-success" />
-          Interview completed
-        </p>
-      </div>
-      <div className={`${card} absolute right-0 bottom-0 w-[62%] py-2`}>
-        <p className="truncate px-3 pt-1 pb-2 text-[12px] text-muted">Shortlist, Senior Backend Engineer</p>
-        {shortlist.map(([name, i, c, score, fit]) => (
-          <div
-            key={name}
-            className="flex items-center gap-2 border-t border-dashed border-foreground/10 px-3 py-2 text-[12px]"
-          >
-            <Avatar i={i} c={c} size="size-6 text-[9px]" />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate font-medium">{name}</span>
-              <span className={`block truncate ${fit === "Strong fit" ? "text-success" : "text-foreground"}`}>
-                {fit}
-              </span>
-            </span>
-            <span className="text-[13px] font-medium tabular-nums">{score}/100</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function Resume() {
-  return (
-    <div className="flex w-full max-w-[420px] items-center gap-2 sm:gap-4">
-      <div className={`${card} flex aspect-[1/1.32] w-[72px] shrink-0 flex-col gap-1.5 rounded-md! p-2.5 sm:w-[92px]`}>
-        <span className="h-1.5 w-3/5 rounded-full bg-foreground/35" />
-        <span className={`${line} w-2/5`} />
-        <span className={`${line} mt-1.5 w-full`} />
-        <span className={`${line} w-11/12`} />
-        <span className={`${line} w-4/5`} />
-        <span className={`${line} mt-1.5 w-full`} />
-        <span className={`${line} w-3/4`} />
-        <span className={`${line} w-5/6`} />
-        <span className="mt-auto text-[8px] font-medium text-muted">PDF</span>
-      </div>
-      <ArrowRight {...iconProps} className="size-4 shrink-0 text-muted" />
-      <div className={`${card} relative min-w-0 flex-1 p-4`}>
-        <div className="flex items-center gap-3">
-          <Avatar i="AM" c="bg-emerald-600" size="size-10 text-[13px]" />
-          <div className="min-w-0">
-            <p className="truncate text-[14px] font-medium">Aarav Mehta</p>
-            <p className="truncate text-[12px] text-muted">Product Designer · 6 years</p>
-          </div>
-        </div>
-        <div className="-mx-4 mt-3 border-t border-dashed border-foreground/10 px-4 pt-3 text-[12px]">
-          <p className="truncate font-medium">Senior Product Designer</p>
-          <p className="truncate text-muted">Razorpay, 2022 to now</p>
-          <p className="mt-2 truncate font-medium">Product Designer</p>
-          <p className="truncate text-muted">Swiggy, 2019 to 2022</p>
-        </div>
-        <div className="mt-3 flex flex-wrap gap-1">
-          <span className={chip}>Figma</span>
-          <span className={chip}>Design systems</span>
-          <span className={chip}>Prototyping</span>
-        </div>
-        <span className="absolute -bottom-3 right-3 inline-flex items-center gap-1 rounded-full bg-foreground px-2.5 py-1 text-[11px] font-medium text-background shadow-sm">
-          <FileDown {...iconProps} strokeWidth={1.75} className="size-3" />
-          Export PDF
-        </span>
-      </div>
-    </div>
-  );
-}
-
-const roles = [
-  ["Senior Backend Engineer", "Pune, hybrid", "2d"],
-  ["Product Designer", "Remote, India", "5d"],
-] as const;
-
-function Company() {
-  return (
-    <div className={`${card} w-full max-w-[380px] overflow-hidden`}>
-      <div className="h-16 bg-[#2a3644] light:bg-[#dfe7ef]" />
-      <div className="px-4 pb-1">
-        <span className="-mt-6 grid size-12 place-items-center rounded-lg border-2 border-[#232323] bg-[#0f766e] text-[14px] font-medium text-white light:border-white">
-          N
-        </span>
-        <p className="mt-2 flex items-center gap-1 text-[15px] font-medium">
-          Northwind Labs
-          <BadgeCheck strokeWidth={1.75} aria-hidden className="size-4 shrink-0 text-link" />
-        </p>
-        <p className="text-[12px] text-muted">northwindlabs.com</p>
-        <p className="mt-3 text-[12px] text-muted">3 open roles</p>
-      </div>
-      {roles.map(([role, place, age]) => (
-        <div
-          key={role}
-          className="flex items-center gap-3 border-t border-dashed border-foreground/10 px-4 py-2.5 text-[12px] first-of-type:mt-2"
-        >
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-[13px] font-medium">{role}</span>
-            <span className="block truncate text-muted">{place}</span>
-          </span>
-          <span className="text-muted">{age}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function Feed() {
-  return (
-    <div className="relative w-full max-w-[400px] pt-5">
-      {/* the next post, peeking from behind */}
-      <div className={`${card} absolute inset-x-5 top-0 h-24 opacity-60`} />
-      <div className={`${card} relative p-4`}>
-        <div className="flex items-center gap-3">
-          <Avatar i="SR" c="bg-rose-600" size="size-9 text-[12px]" />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[14px] font-medium">Sana Rizvi</p>
-            <p className="truncate text-[12px] text-muted">Engineering Manager at Northwind Labs</p>
-          </div>
-          <span className="text-[12px] text-muted">2h</span>
-        </div>
-        <p className="mt-3 line-clamp-3 text-[13px] leading-[1.5] text-pretty">
-          Shipped offline mode for the field app today. Six months of sync edge cases, and it finally holds up.
-        </p>
-        <div className="-mx-4 mt-3 flex items-center justify-between border-t border-dashed border-foreground/10 px-4 pt-2 text-[13px] text-muted">
-          {(
-            [
-              [icons.comment, "6"],
-              [icons.repost, "3"],
-              [icons.like, "24"],
-              [icons.share, ""],
-            ] as const
-          ).map(([d, n]) => (
-            <span key={d} className="inline-flex h-9 items-center gap-1.5">
-              <Icon d={d} size={18} />
-              {n}
-            </span>
-          ))}
-        </div>
-      </div>
-    </div>
   );
 }
 
@@ -202,7 +318,9 @@ export function Bento() {
         title="Made for both sides."
         body="Candidates are judged on experience, not keywords. Recruiters get a shortlist, not phone screens."
         visual={<BothSides />}
+        bleed
       />
+      <Cell title="A professional network." body="Posts, replies, reactions and follows." visual={<AppIcon />} />
       <Cell
         title="Profiles from resumes."
         body="Upload a resume to fill your profile. Export it as an ATS-friendly PDF."
@@ -213,7 +331,6 @@ export function Bento() {
         body="One domain, verified by work email. Only verified pages can post jobs."
         visual={<Company />}
       />
-      <Cell title="A professional network." body="Posts, replies, reactions and follows." visual={<Feed />} />
     </section>
   );
 }
