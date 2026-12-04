@@ -142,7 +142,7 @@ export function Avatar({
       loading={loading}
       decoding="async"
       // a soft disc while the photo loads, so the row doesn't show a hole
-      className="shrink-0 rounded-full bg-surface-hover object-cover"
+      className="img-outline shrink-0 rounded-full bg-surface-hover object-cover"
       style={{ width: size, height: size }}
     />
   ) : (

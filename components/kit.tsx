@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/react";
 import {
+  createContext,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -778,6 +780,24 @@ export function Count({ n, zero = false, className }: { n: number; zero?: boolea
       </span>
     </span>
   );
+}
+
+const Arriving = createContext(false);
+
+/** Wrap a live list: rows that mount after it did (pushed in realtime, or a switched tab) can rise in with
+ *  useArrival; the first paint stays still, so a server-rendered page never animates in. */
+export function Arrivals({ children }: { children: ReactNode }) {
+  const [on, setOn] = useState(false);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the point is to flip after the first commit
+  useEffect(() => setOn(true), []);
+  return <Arriving value={on}>{children}</Arriving>;
+}
+
+/** "enter-up" for a row that mounted inside <Arrivals> after the list itself, else "". Fixed at mount. */
+export function useArrival() {
+  const on = useContext(Arriving);
+  const [late] = useState(on);
+  return late ? "enter-up" : "";
 }
 
 /** Warn before a full page unload (refresh, close tab) while a form has unsaved changes. */
