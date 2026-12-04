@@ -208,3 +208,37 @@ export function FluidHoverHighlight({
     </AnimatePresence>
   );
 }
+
+/** The quiet row fill used across the app. */
+export const fluidFill = "bg-surface light:bg-surface-hover";
+
+/** Dashed edge-to-edge separator between rows; hidden after the last row and on either side of the hovered one. */
+export const fluidRow =
+  "relative after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-dashed after:border-border last:after:hidden hover:after:hidden has-[+*:hover]:after:hidden";
+
+/** A list whose items (matched by `selector`, each `relative` so it paints above the fill) share one springing hover fill. */
+export function FluidList({
+  as: Tag = "ul",
+  selector,
+  axis,
+  className,
+  highlight = fluidFill,
+  children,
+  ...rest
+}: {
+  as?: "ul" | "ol" | "div" | "nav";
+  selector: string;
+  axis?: "x" | "y" | "xy";
+  className?: string;
+  highlight?: string;
+  children: React.ReactNode;
+} & Omit<React.HTMLAttributes<HTMLElement>, "className" | "children">) {
+  const box = useRef<HTMLElement>(null);
+  const hover = useFluidHover(box, { selector, axis, gapClick: false });
+  return (
+    <Tag ref={box as never} {...rest} {...hover.handlers} className={cn("relative", className)}>
+      <FluidHoverHighlight hover={hover} className={highlight} />
+      {children}
+    </Tag>
+  );
+}

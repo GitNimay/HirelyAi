@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import * as actions from "@/app/dashboard/actions";
 import type { MediaInput } from "@/app/dashboard/actions";
 import type { FeedPost } from "@/lib/feed";
+import { FluidList } from "@/lib/fluid-hover";
 import { isVideo, MAX_ALT_CHARS, MAX_IMAGES, MAX_POST_CHARS, maxBytes, MEDIA_TYPES } from "@/lib/media";
 import { playPost, unlockSfx } from "@/lib/sfx";
 import { cn } from "@/lib/utils";
@@ -17,7 +18,7 @@ type Viewer = { id: string; name: string; imageUrl?: string };
 export type AsCompany = { id: string; name: string; logoUrl: string | null };
 
 const iconBtn =
-  "flex h-8 min-h-10 sm:min-h-0 items-center gap-1.5 rounded-md px-2 text-sm text-muted transition-[background-color,color,transform,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-surface hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 motion-safe:active:scale-[0.94]";
+  "flex h-8 min-h-10 sm:min-h-0 items-center gap-1.5 rounded-md px-2 text-sm text-muted transition-[background-color,color,transform,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] relative hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 motion-safe:active:scale-[0.94]";
 const errMsg = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong");
 const mediaUrl = (key: string) => `/api/media/${key}`;
 
@@ -196,7 +197,7 @@ export function MediaButtons({ draft, disabled }: { draft: MediaDraft; disabled:
   const { items } = draft;
   const hasVideo = items.some((i) => isVideo(i.type));
   return (
-    <div className="flex gap-1">
+    <FluidList as="div" axis="x" selector="button" highlight="rounded-md bg-surface" className="flex gap-1">
       <input
         ref={imageInput}
         type="file"
@@ -230,7 +231,7 @@ export function MediaButtons({ draft, disabled }: { draft: MediaDraft; disabled:
         <Icon d={icons.video} size={16} />
         <span className="hidden sm:inline">Video</span>
       </button>
-    </div>
+    </FluidList>
   );
 }
 

@@ -7,6 +7,7 @@ import * as actions from "@/app/dashboard/actions";
 import { loadUserPosts } from "@/app/in/actions";
 import type { Comment, MediaInput } from "@/app/dashboard/actions";
 import type { FeedPost, FeedTab, ProfileTab } from "@/lib/feed";
+import { FluidList } from "@/lib/fluid-hover";
 import { isVideo, MAX_COMMENT_CHARS, MAX_POST_CHARS } from "@/lib/media";
 import { profileHref } from "@/lib/profile-fields";
 import { moveReaction, type Reaction } from "@/lib/reactions";
@@ -277,9 +278,11 @@ export function Feed({
         </div>
       )}
 
-      {page.posts.map((p) => (
-        <PostCard key={p.entryId} post={p} viewer={viewer} detail={single} {...cardHandlers} />
-      ))}
+      <FluidList as="div" selector="article.feed-card">
+        {page.posts.map((p) => (
+          <PostCard key={p.entryId} post={p} viewer={viewer} detail={single} {...cardHandlers} />
+        ))}
+      </FluidList>
 
       {!single && (
         <div ref={sentinel}>
@@ -576,7 +579,7 @@ const PostCard = memo(function PostCard({
     <article
       onClick={open}
       className={cn(
-        "feed-card cursor-pointer border-b border-border px-4 pb-1 transition-colors hover:bg-surface",
+        "feed-card relative cursor-pointer border-b border-border px-4 pb-1",
         p.repostedBy ? "pt-2" : "pt-3",
       )}
     >

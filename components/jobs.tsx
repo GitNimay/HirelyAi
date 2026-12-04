@@ -21,6 +21,7 @@ import {
 import { FITS, KINDS, screeningFacts, type Fit, type Kind } from "@/lib/screening/fields";
 import type { SessionStatus } from "@/lib/screening/interview";
 import type { Applicant, Job, JobPage } from "@/lib/jobs";
+import { FluidList, fluidRow } from "@/lib/fluid-hover";
 import { ScreeningBadge } from "./applicant-review";
 import { field, Field } from "./form-field";
 import { AboutCompany, JobFacts, Prose } from "./job-present";
@@ -302,7 +303,7 @@ export function Jobs({
             </p>
           )
         ) : (
-          <ul className="divide-y divide-border border-b border-border">
+          <FluidList selector="[data-job]" className="border-b border-border">
             {ids.map((id) => (
               <JobRow
                 key={id}
@@ -312,7 +313,7 @@ export function Jobs({
                 onSave={() => toggleSave(byId[id])}
               />
             ))}
-          </ul>
+          </FluidList>
         )}
         <div ref={sentinel} className="h-px" />
         {loading && ids.length > 0 && <JobRowsSkeleton n={2} />}
@@ -432,7 +433,7 @@ function JobRow({ job: j, mine, onOpen, onSave }: { job: Job; mine: boolean; onO
           ? "Saved"
           : null;
   return (
-    <li className="relative">
+    <li data-job className={fluidRow}>
       {!mine && (
         <button
           type="button"
@@ -452,7 +453,7 @@ function JobRow({ job: j, mine, onOpen, onSave }: { job: Job; mine: boolean; onO
           e.preventDefault();
           onOpen();
         }}
-        className={`flex w-full items-start gap-3 px-4 py-3 text-left outline-none transition-colors hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${mine ? "" : "pr-14"}`}
+        className={`flex w-full items-start gap-3 px-4 py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${mine ? "" : "pr-14"}`}
       >
         <CompanyLogo name={j.company} src={j.page?.logoUrl} />
         <div className="min-w-0 flex-1">
