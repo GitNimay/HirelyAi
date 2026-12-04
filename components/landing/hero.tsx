@@ -21,7 +21,7 @@ const clouds = "bg-[url(/landing/bg-blue.webp)] bg-cover bg-center";
 export function Hero({ cta }: { cta: { href: string; label: string } }) {
   return (
     <section className="@container">
-      <div className="grid gap-2 [--edge:calc(max((100cqw_-_1320px)/2,0px)_+_clamp(20px,5vw,72px))] md:grid-cols-[minmax(0,1fr)_minmax(0,0.46fr)] lg:h-[clamp(600px,calc(100dvh_-_72px),860px)] lg:grid-cols-[calc(var(--edge)_+_clamp(330px,27vw,470px))_minmax(0,1fr)_minmax(0,0.4fr)]">
+      <div className="grid gap-2 [--edge:clamp(20px,5vw,72px)] md:grid-cols-[minmax(0,1fr)_minmax(0,0.46fr)] lg:h-[clamp(600px,calc(100dvh_-_72px),860px)] lg:grid-cols-[calc(var(--edge)_+_clamp(330px,27vw,470px))_minmax(0,1fr)_minmax(0,0.4fr)]">
         <div
           className={`${panel} flex flex-col justify-end px-[var(--edge)] pt-[clamp(40px,9vw,72px)] pb-[clamp(36px,6vw,56px)] md:col-span-2 lg:col-span-1 lg:pr-[clamp(24px,2.6vw,44px)] lg:pb-[clamp(40px,4.4vw,64px)]`}
         >
