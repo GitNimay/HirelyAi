@@ -19,16 +19,23 @@ import { backBtn, btnDanger, btnGhost, btnLg, btnPrimary, Icon, icons } from "./
 
 /** Shared client pieces: dialog, confirm, toasts, menu, tabs, back button, clamped text. */
 
-/** Native <dialog>: focus trap, Escape and inert background for free. Focuses `[data-autofocus]` when present. */
+/** Native <dialog>: focus trap, Escape and inert background for free. Focuses `[data-autofocus]` when present.
+ *  On phones it is a sheet that rises from the bottom edge (.sheet in globals.css); `full` makes that sheet nearly
+ *  full height, so a text field at its top stays above the on-screen keyboard (the composer). `card` keeps the
+ *  centred card on phones too (the landing page's demo video). */
 export function Modal({
   title,
   onClose,
   wide,
+  full,
+  card,
   children,
 }: {
   title: string;
   onClose: () => void;
   wide?: boolean;
+  full?: boolean;
+  card?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -42,7 +49,7 @@ export function Modal({
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()}
       aria-label={title}
-      className={`m-auto w-[calc(100%-2rem)] max-sm:max-h-[85dvh] max-sm:overflow-y-auto rounded-xl border border-border bg-background p-0 text-foreground shadow-(--shadow-pop) backdrop:bg-black/60 light:backdrop:bg-black/30 transition-[opacity,scale] duration-150 ease-out starting:open:opacity-0 motion-safe:starting:open:scale-[0.98] ${wide ? "max-w-4xl" : "max-w-lg"}`}
+      className={`${card ? "max-sm:max-h-[85dvh] max-sm:overflow-y-auto" : full ? "sheet sheet-full" : "sheet"} m-auto w-[calc(100%-2rem)] rounded-xl border border-border bg-background p-0 text-foreground shadow-(--shadow-pop) backdrop:bg-black/60 light:backdrop:bg-black/30 transition-[opacity,scale] duration-150 ease-out starting:open:opacity-0 motion-safe:starting:open:scale-[0.98] ${wide ? "max-w-4xl" : "max-w-lg"}`}
     >
       <div className="flex h-14 items-center justify-between border-b border-border px-5">
         <h2 className="text-sm font-medium">{title}</h2>
@@ -113,6 +120,9 @@ export function Feedback() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [q, setQ] = useState<Ask | null>(null);
   const reduce = useReducedMotion();
+  // Toasts enter from the edge they sit on: the right on wider screens, the top on phones
+  const phone = useClientValue(() => matchMedia("(width < 40rem)").matches, false);
+  const from = phone ? { y: -12 } : { x: 16 };
   const dismiss = (id: number) => setToasts((ts) => ts.filter((x) => x.id !== id));
 
   useEffect(() => {
@@ -133,20 +143,21 @@ export function Feedback() {
 
   return (
     <>
-      {/* Bottom-right (above the phone tab bar); newest at the bottom, springs in from the right, older ones glide up */}
+      {/* Bottom-right; newest at the bottom, springs in from the right, older ones glide up. Phones: top centre under
+          the status bar (clear of thumbs, the tab bar and the compose button), newest on top, dropping in */}
       <div
         role="status"
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-50 flex flex-col items-end gap-2 sm:inset-x-auto sm:bottom-6 sm:right-6"
+        className="pointer-events-none fixed inset-x-4 top-[calc(env(safe-area-inset-top)+0.75rem)] z-50 flex flex-col-reverse items-center gap-2 sm:inset-x-auto sm:top-auto sm:bottom-6 sm:right-6 sm:flex-col sm:items-end"
       >
         <AnimatePresence initial={false}>
           {toasts.map((t) => (
             <motion.div
               key={t.id}
               layout={!reduce}
-              initial={reduce ? { opacity: 0 } : { opacity: 0, x: 16, scale: 0.96 }}
-              animate={{ opacity: 1, x: 0, scale: 1 }}
-              exit={{ opacity: 0, ...(reduce ? {} : { x: 16, scale: 0.96 }), transition: spring.moderate.exit }}
+              initial={reduce ? { opacity: 0 } : { opacity: 0, ...from, scale: 0.96 }}
+              animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
+              exit={{ opacity: 0, ...(reduce ? {} : { ...from, scale: 0.96 }), transition: spring.moderate.exit }}
               transition={reduce ? { duration: 0.12 } : spring.slow}
               className="pointer-events-auto flex max-w-full items-center gap-2.5 rounded-full border border-border bg-surface py-2 pl-2.5 pr-3.5 text-sm font-medium text-foreground shadow-(--shadow-pop)"
             >
@@ -752,7 +763,8 @@ export function Clamp({ lines = 5, className, children }: { lines?: number; clas
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="mt-0.5 text-sm font-medium text-muted hover:text-foreground hover:underline"
+          // Phones: an invisible 44px-tall hit area around the short label
+          className="mt-0.5 text-sm font-medium text-muted hover:text-foreground hover:underline max-sm:relative max-sm:before:absolute max-sm:before:-inset-x-2 max-sm:before:-inset-y-3"
         >
           …more
         </button>

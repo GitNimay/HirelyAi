@@ -36,7 +36,7 @@ const loadUnseenOnce = () => {
   return unseenInflight;
 };
 
-/** Vertical rail on sm+, icon-only bottom tab bar on phones. Labels show from xl. `me` is your profile handle. `unseen` is the server-rendered notification badge, kept live after that. */
+/** Vertical rail on sm+, icon-only bottom tab bar on phones (translucent, the active tab drawn in a heavier stroke). Labels show from xl. `me` is your profile handle. `unseen` is the server-rendered notification badge, kept live after that. */
 export function Nav({ unseen, me }: { unseen: number; me: string }) {
   const pathname = usePathname();
   const [count, setCount] = useState(unseen);
@@ -65,7 +65,7 @@ export function Nav({ unseen, me }: { unseen: number; me: string }) {
       onMouseMove={(e) =>
         (e.target as Element).closest("nav") === e.currentTarget ? hover.handlers.onMouseMove(e) : hover.clear()
       }
-      className="fixed inset-x-0 bottom-0 z-20 flex justify-around border-t border-border bg-background pb-[env(safe-area-inset-bottom)] sm:relative sm:flex-col sm:justify-start sm:gap-1 sm:border-0 sm:pb-0"
+      className="fixed inset-x-0 bottom-0 z-20 flex justify-around border-t border-border bg-background/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl backdrop-saturate-150 sm:relative sm:flex-col sm:justify-start sm:gap-1 sm:border-0 sm:bg-background sm:pb-0 sm:backdrop-blur-none sm:backdrop-saturate-100"
     >
       <FluidHoverHighlight hover={hover} className="hidden rounded-md bg-surface light:bg-surface-hover sm:block" />
       {navItems.map(({ slug, label, icon }) => {
@@ -84,17 +84,18 @@ export function Nav({ unseen, me }: { unseen: number; me: string }) {
               title={label}
               data-rail
               data-tour={slug || "home"}
-              className={`relative flex h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-md text-xs transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-10 sm:flex-none sm:flex-row sm:items-center sm:gap-3 sm:px-3 sm:text-sm xl:justify-start ${
-                // light: a soft tinted fill, since white barely shows on the off-white page
+              className={`relative flex h-[3.25rem] flex-1 flex-col items-center justify-center gap-0.5 rounded-md text-xs transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:[&_svg]:size-[22px] max-sm:[&_svg]:transition-[scale,stroke-width] max-sm:[&_svg]:duration-150 max-sm:[&_svg]:ease-[cubic-bezier(0.23,1,0.32,1)] max-sm:motion-safe:active:[&_svg]:scale-[0.88] sm:h-10 sm:flex-none sm:flex-row sm:items-center sm:gap-3 sm:px-3 sm:text-sm xl:justify-start ${
+                // light: a soft tinted fill, since white barely shows on the off-white page. Phones: no fill, the
+                // active icon is drawn heavier (a shape change, not colour alone), like X's filled tab icons
                 active
-                  ? "font-medium text-foreground sm:bg-surface sm:light:bg-surface-hover"
+                  ? "font-medium text-foreground max-sm:[&_svg]:stroke-[2.4] sm:bg-surface sm:light:bg-surface-hover"
                   : "text-muted hover:text-foreground"
               }`}
             >
               <span className="relative flex shrink-0">
                 <Icon d={icon} />
                 {badge > 0 && (
-                  <span className="absolute -right-2.5 -top-2 h-[18px] min-w-[18px] rounded-full bg-danger px-1 text-center text-xs font-medium leading-[18px] tabular-nums text-background">
+                  <span className="absolute -right-2.5 -top-2 h-[18px] min-w-[18px] rounded-full bg-danger px-1 text-center text-xs font-medium leading-[18px] tabular-nums text-background max-sm:-top-1.5 max-sm:ring-2 max-sm:ring-background">
                     {badge > 99 ? "99+" : badge}
                     <span className="sr-only"> unread</span>
                   </span>

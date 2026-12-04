@@ -1,7 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import Link from "next/link";
 import { FluidList, fluidRow } from "@/lib/fluid-hover";
-import { btnOutline, CompanyLogo, Icon, icons } from "@/components/ui";
+import { btnOutline, CompanyLogo, Icon, icons, phoneIconAction } from "@/components/ui";
 import { myCompanies, searchCompanies, type CompanyCard } from "@/lib/companies";
 
 export const metadata = { title: "Companies | Hirely AI" };
@@ -16,9 +16,9 @@ export default async function CompaniesPage({ searchParams }: PageProps<"/dashbo
     <>
       <header className="sticky top-14 sm:top-0 z-10 flex h-14 items-center justify-between gap-3 border-b border-border bg-background/80 px-4 backdrop-blur">
         <h1 className="text-sm font-medium">Companies</h1>
-        <Link href="/dashboard/companies/new" className={btnOutline}>
+        <Link href="/dashboard/companies/new" className={`${btnOutline} ${phoneIconAction}`}>
           <Icon d={icons.plus} size={14} />
-          Create a page
+          <span className="max-sm:sr-only">Create a page</span>
         </Link>
       </header>
       <form role="search" className="border-b border-border px-4 py-3">

@@ -3,7 +3,7 @@
 import { useAuth, useSignIn, useSignUp } from "@clerk/nextjs";
 import type { OAuthStrategy, SetActiveNavigate } from "@clerk/nextjs/types";
 import Link from "next/link";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { errorText, providerIcons, providers } from "./auth-shared";
 import { LogoMark } from "./hero-logo";
 import { MadeBy } from "./made-by";
@@ -30,22 +30,29 @@ const navigate: SetActiveNavigate = ({ decorateUrl }) => window.location.assign(
 
 /* ---------- Shared UI ---------- */
 
+// Phones: 44px pills and fields (the platform tap size, 16px text so iOS never zooms), the X / Threads sign-in look
 const btn =
-  "flex h-10 w-full items-center justify-center gap-2 rounded-lg text-sm font-medium transition-[box-shadow,transform,scale] duration-150 motion-safe:active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60";
+  "flex h-10 w-full items-center justify-center gap-2 rounded-lg text-sm font-medium max-sm:h-11 max-sm:rounded-full max-sm:text-[15px] transition-[box-shadow,transform,scale] duration-150 motion-safe:active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60";
 // Texture look, same tx-* utilities as the app's buttons (globals.css)
 const btnSecondary = `${btn} relative tx-secondary`;
 const btnPrimary = `${btn} tx-primary`;
 const input =
-  "h-10 w-full rounded-lg border border-border bg-surface px-3 text-base text-foreground placeholder:text-muted outline-none transition-shadow focus:border-ring focus:ring-1 focus:ring-ring sm:text-sm";
+  "h-10 w-full rounded-lg border border-border bg-surface px-3 text-base max-sm:h-11 max-sm:rounded-xl max-sm:px-4 text-foreground placeholder:text-muted outline-none transition-shadow focus:border-ring focus:ring-1 focus:ring-ring sm:text-sm";
 
 /** Under the sign-in / sign-up footers: back to the landing page. */
 const homeLink = (
-  <Link href="/" className="mt-3 block text-xs text-muted hover:text-foreground hover:underline underline-offset-2">
+  <Link
+    href="/"
+    className="mt-3 block text-xs text-muted hover:text-foreground hover:underline underline-offset-2 max-sm:mt-1 max-sm:py-2"
+  >
     Go to home
   </Link>
 );
 
-/** The auth card. Until Clerk has loaded in the browser the form is placeholders; with `busy` (a status label) it stays so, above `children`. */
+/** Stagger slot for the phone entrance (.auth-row in globals.css). */
+const row = (i: number) => ({ className: "auth-row", style: { "--i": i } as CSSProperties });
+
+/** The auth card. On phones the form is a sheet that rises over the sky art. Until Clerk has loaded in the browser the form is placeholders; with `busy` (a status label) it stays so, above `children`. */
 export function Shell({
   title,
   subtitle,
@@ -63,7 +70,8 @@ export function Shell({
   return (
     <main className="flex min-h-dvh flex-1 flex-col lg:flex-row-reverse">
       {/* Art panel: top banner on phone/tablet, left half on desktop */}
-      <aside className="relative flex h-60 shrink-0 flex-col justify-between overflow-hidden bg-background px-6 pb-6 pt-8 md:h-[360px] md:p-8 lg:h-auto lg:w-1/2 lg:p-10">
+      {/* Phones: 36% of the screen, its bottom tucked under the form sheet's rounded edge */}
+      <aside className="relative flex h-60 shrink-0 flex-col justify-between overflow-hidden bg-background px-6 pb-6 pt-8 max-sm:h-[36svh] max-sm:min-h-60 max-sm:pb-12 max-sm:pt-[max(2rem,calc(env(safe-area-inset-top)+1rem))] md:h-[360px] md:p-8 lg:h-auto lg:w-1/2 lg:p-10">
         {/* Sky art, day sky in light mode and night sky in dark mode */}
         <img
           src="/auth-sky-dark.webp"
@@ -81,20 +89,25 @@ export function Shell({
           <LogoMark size={36} still className="text-white" />
         </div>
         <div className="relative">
-          <p className="font-display text-[28px] leading-8 tracking-tight text-white md:text-4xl md:leading-10 lg:text-[44px] lg:leading-12">
+          <p className="font-display text-[28px] leading-8 tracking-tight text-white max-sm:text-2xl md:text-4xl md:leading-10 lg:text-[44px] lg:leading-12">
             Hire character. Train skill.
           </p>
           <p className="mt-2 text-sm font-medium tracking-wide text-white md:mt-3">— Peter Schutz</p>
         </div>
       </aside>
-      <div className="flex flex-1 items-center justify-center px-6 py-10 md:p-10">
-        <div className="w-full max-w-[360px]">
-          <div className="mb-8 flex flex-col items-center text-center">
+      <div className="auth-sheet relative z-10 flex flex-1 items-center justify-center px-6 py-10 max-sm:-mt-7 max-sm:items-start max-sm:rounded-t-[1.75rem] max-sm:bg-background max-sm:pt-8 max-sm:pb-[calc(env(safe-area-inset-bottom)+1.5rem)] md:p-10">
+        <div className="w-full max-w-[360px] max-sm:max-w-none">
+          <div
+            {...row(0)}
+            className="auth-row mb-8 flex flex-col items-center text-center max-sm:mb-7 max-sm:items-start max-sm:text-left"
+          >
             <span className="hidden lg:block">
               <LogoMark size={36} still className="opacity-25" />
             </span>
-            <h1 className="mt-0 lg:mt-6 font-display text-xl font-normal text-balance">{title}</h1>
-            <p className="mt-1.5 text-sm text-muted">{subtitle}</p>
+            <h1 className="mt-0 lg:mt-6 font-display text-xl font-normal text-balance max-sm:text-2xl max-sm:font-medium max-sm:tracking-tight">
+              {title}
+            </h1>
+            <p className="mt-1.5 text-sm text-muted max-sm:mt-1 max-sm:text-[15px]">{subtitle}</p>
           </div>
           {isLoaded && !busy ? (
             children
@@ -102,7 +115,7 @@ export function Shell({
             <Loading label={busy}>
               <div className="space-y-3">
                 {times(3, (i) => (
-                  <Skeleton key={i} className="h-10" />
+                  <Skeleton key={i} className="h-10 max-sm:h-11 max-sm:rounded-full" />
                 ))}
               </div>
               <div className="my-6 flex items-center gap-3 text-xs uppercase text-muted">
@@ -111,14 +124,18 @@ export function Shell({
                 <span className="h-px flex-1 bg-border" />
               </div>
               <div className="space-y-3">
-                <Skeleton className="h-10" />
-                <Skeleton className="h-10" />
+                <Skeleton className="h-10 max-sm:h-11 max-sm:rounded-xl" />
+                <Skeleton className="h-10 max-sm:h-11 max-sm:rounded-full" />
               </div>
             </Loading>
           )}
           {busy && children}
-          {footer && <p className="mt-8 text-center text-sm text-muted">{footer}</p>}
-          <MadeBy className="mt-8 text-center" />
+          {footer && (
+            <p {...row(6)} className="auth-row mt-8 text-center text-sm text-muted max-sm:mt-7">
+              {footer}
+            </p>
+          )}
+          <MadeBy className="mt-8 text-center max-sm:mt-6" />
         </div>
       </div>
     </main>
@@ -191,7 +208,7 @@ function AuthBody({
   if (step === "code") {
     return (
       <form onSubmit={onCode} className="space-y-3">
-        <p className="text-center text-sm text-muted">
+        <p className="text-center text-sm text-muted max-sm:text-left">
           We sent a 6-digit code to <span className="text-foreground">{email}</span>
         </p>
         <CodeField value={code} onChange={setCode} processing={pending === "code"} invalid={!!error} />
@@ -208,10 +225,10 @@ function AuthBody({
         >
           Verify
         </button>
-        <div className="flex justify-between text-sm">
+        <div className="flex justify-between text-sm max-sm:-my-1">
           <button
             type="button"
-            className="text-muted hover:text-foreground hover:underline underline-offset-2"
+            className="text-muted hover:text-foreground hover:underline underline-offset-2 max-sm:py-2"
             onClick={() => {
               setStep("email");
               setCode("");
@@ -223,7 +240,7 @@ function AuthBody({
           <button
             aria-busy={pending === "resend"}
             type="button"
-            className="text-link hover:underline underline-offset-2 disabled:opacity-60"
+            className="text-link hover:underline underline-offset-2 disabled:opacity-60 max-sm:py-2"
             disabled={disabled}
             onClick={() => run("resend", () => sendCode(email.trim()))}
           >
@@ -237,29 +254,32 @@ function AuthBody({
   return (
     <>
       <div className="space-y-3">
-        {providers.map(({ strategy, label }) => (
+        {providers.map(({ strategy, label }, i) => (
           <button
             aria-busy={pending === strategy}
             key={strategy}
             type="button"
-            className={btnSecondary}
+            {...row(i + 1)}
+            className={`${btnSecondary} auth-row`}
             disabled={disabled}
             onClick={() => onSso(strategy)}
           >
-            <span className="absolute left-4 flex w-5 shrink-0 justify-center">{providerIcons[strategy]}</span>
+            <span className="absolute left-4 flex w-5 shrink-0 justify-center max-sm:left-5">
+              {providerIcons[strategy]}
+            </span>
             {`Continue with ${label}`}
             {last === strategy && <LastUsed />}
           </button>
         ))}
       </div>
 
-      <div className="my-6 flex items-center gap-3 text-xs uppercase text-muted">
+      <div {...row(4)} className="auth-row my-6 flex items-center gap-3 text-xs uppercase text-muted">
         <span className="h-px flex-1 bg-border" />
         or
         <span className="h-px flex-1 bg-border" />
       </div>
 
-      <form onSubmit={onEmail} className="space-y-3">
+      <form onSubmit={onEmail} {...row(5)} className="auth-row space-y-3">
         <input
           className={input}
           type="email"

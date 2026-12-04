@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as actions from "@/app/dashboard/actions";
 import { loadFollows, loadReplies, loadUserPosts, saveProfile, setProfileVisibility } from "@/app/in/actions";
 import { cropImage } from "@/lib/crop-image";
@@ -25,7 +25,8 @@ import { uploadImage } from "./upload-image";
 import { ask, BackButton, leaveIfClean, TabLabel, toast, useUnsavedGuard } from "./kit";
 import { PendingButton } from "./network";
 import { MediaTilesSkeleton, RepliesSkeleton } from "./skeleton";
-import { ago, Avatar, backBtn, btn, btnGhost, btnOutline, btnPrimary, Icon, icons } from "./ui";
+import { cn } from "@/lib/utils";
+import { ago, Avatar, backBtn, btn, btnGhost, btnOutline, btnPrimary, Icon, icons, phoneCompact } from "./ui";
 import { useRealtime } from "./use-realtime";
 
 const errMsg = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong");
@@ -46,6 +47,16 @@ export function ProfileHeader({ profile, own }: { profile: Profile; own: boolean
     setSeen(profile);
     setRel(profile.rel);
   }
+
+  // Phones scroll the tab strip sideways: bring the current tab into view (e.g. Resume, the last one, on load)
+  useEffect(() => {
+    const strip = document.querySelector<HTMLElement>("[data-profile-tabs]");
+    const on = strip?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!strip || !on || strip.scrollWidth <= strip.clientWidth) return;
+    const left = on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2;
+    const instant = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    strip.scrollTo({ left, behavior: instant ? "instant" : "smooth" });
+  }, [pathname]);
 
   const base = profileHref(profile);
   const tabs = [
@@ -89,7 +100,7 @@ export function ProfileHeader({ profile, own }: { profile: Profile; own: boolean
     none: (
       <button
         type="button"
-        className={`${btnPrimary} min-h-10 sm:min-h-0`}
+        className={cn(btnPrimary, phoneCompact)}
         disabled={busy}
         onClick={() => run({ connection: "sent" }, () => actions.connect(profile.id), true)}
       >
@@ -106,7 +117,7 @@ export function ProfileHeader({ profile, own }: { profile: Profile; own: boolean
     received: (
       <button
         type="button"
-        className={`${btnPrimary} min-h-10 sm:min-h-0`}
+        className={cn(btnPrimary, phoneCompact)}
         disabled={busy}
         onClick={() => run({ connection: "connected", following: true }, () => actions.acceptInvite(profile.id), true)}
       >
@@ -117,7 +128,7 @@ export function ProfileHeader({ profile, own }: { profile: Profile; own: boolean
       <button
         type="button"
         title="Remove connection"
-        className={`${btnOutline} min-h-10 sm:min-h-0`}
+        className={cn(btnOutline, phoneCompact)}
         disabled={busy}
         onClick={async () =>
           (await ask({
@@ -155,12 +166,12 @@ export function ProfileHeader({ profile, own }: { profile: Profile; own: boolean
         <div className="px-4">
           <div className="flex items-end justify-between gap-3">
             {/* Phones: 80px avatar (the Avatar sets an inline size, so the child is sized here) */}
-            <div className="-mt-10 shrink-0 rounded-full border-4 border-background bg-background sm:-mt-12 [&>*]:size-20! sm:[&>*]:size-24!">
+            <div className="-mt-10 shrink-0 rounded-full border-4 border-background bg-background sm:-mt-12 [&>*]:size-18! sm:[&>*]:size-24!">
               <Avatar name={profile.name} src={profile.imageUrl ?? undefined} size={96} loading="eager" />
             </div>
             <div className="flex min-w-0 flex-wrap justify-end gap-2 pt-3">
               {own ? (
-                <Link href="/settings/profile" className={`${btnOutline} min-h-10 sm:min-h-0`}>
+                <Link href="/settings/profile" className={cn(btnOutline, phoneCompact)}>
                   <Icon d={icons.edit} size={14} />
                   Edit profile
                 </Link>
@@ -170,7 +181,7 @@ export function ProfileHeader({ profile, own }: { profile: Profile; own: boolean
                   <button
                     type="button"
                     aria-pressed={rel.following}
-                    className={`${btnOutline} min-h-10 sm:min-h-0`}
+                    className={cn(btnOutline, phoneCompact)}
                     disabled={busy}
                     onClick={follow}
                   >
@@ -271,6 +282,7 @@ export function ProfileHeader({ profile, own }: { profile: Profile; own: boolean
           highlight="bg-surface"
 
           aria-label="Profile sections"
+          data-profile-tabs
           className="mt-3 flex overflow-x-auto border-b border-border [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {tabs.map((t) => {
@@ -281,7 +293,7 @@ export function ProfileHeader({ profile, own }: { profile: Profile; own: boolean
                 href={t.href}
                 aria-current={active ? "page" : undefined}
                 data-tab
-                className={`relative flex h-12 flex-1 items-center justify-center whitespace-nowrap px-3 text-sm transition-colors sm:px-0 outline-none hover:text-foreground focus-visible:bg-surface ${active ? "font-medium text-foreground" : "text-muted"}`}
+                className={`relative flex h-12 flex-1 items-center justify-center whitespace-nowrap px-3 max-sm:flex-none max-sm:px-4 text-sm transition-colors sm:px-0 outline-none hover:text-foreground focus-visible:bg-surface ${active ? "font-medium text-foreground" : "text-muted"}`}
               >
                 <TabLabel on={active}>{t.label}</TabLabel>
               </Link>
@@ -773,7 +785,7 @@ export function FollowList({
                   aria-pressed={p.iFollow}
                   disabled={busy === p.id}
                   onClick={() => follow(p)}
-                  className={`${p.iFollow ? btnOutline : btnPrimary} min-h-10 sm:min-h-0`}
+                  className={cn(p.iFollow ? btnOutline : btnPrimary, phoneCompact)}
                 >
                   {p.iFollow ? "Following" : "Follow"}
                 </button>
