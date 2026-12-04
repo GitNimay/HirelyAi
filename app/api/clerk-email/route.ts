@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { layout, MONO, p } from "@/lib/email";
+import { esc, layout, MONO, p } from "@/lib/email";
 
 /**
  * Clerk `email.created` webhook: sends Clerk's emails through Resend in our own template instead of Clerk's default.
@@ -17,7 +17,9 @@ export async function POST(req: Request) {
   const code: string | undefined = data.data?.otp_code;
   const mail = code
     ? codeEmail(data.slug, code, data.to_email_address)
-    : { subject: data.subject, html: data.body, text: data.body_plain };
+    : data.body_plain
+      ? textEmail(data.slug, data.subject, data.body_plain, data.to_email_address)
+      : { subject: data.subject, html: data.body, text: data.body_plain };
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
@@ -50,6 +52,38 @@ function codeEmail(slug: string, code: string, to: string) {
     reason: "You're receiving it because someone used this address on Hirely AI.",
   });
   return { subject, html, text: `${heading}\n\n${intro}\n\n${digits}\n\n${note}` };
+}
+
+/** Clerk's account emails that touch the password or security, illustrated with the "reset" pair; the rest get "verify". */
+const SECURITY = /password|reset|security|new_device|sign_in_from|primary_email/;
+
+/**
+ * Every other Clerk email (magic links, invitations, password changed...) in our template too, with the illustrated
+ * pair on top like every other Hirely AI email. Built from Clerk's plain-text version: each paragraph becomes one of
+ * ours, and its links stay clickable. The plain text goes out unchanged.
+ */
+function textEmail(slug: string, subject: string, plain: string, to: string) {
+  const paras = plain
+    .replace(/\r\n?/g, "\n")
+    .split(/\n\s*\n/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+  const link = (t: string) =>
+    esc(t)
+      // Text is escaped first, so a URL's & is &#38; here; punctuation after a URL ends the sentence, not the link
+      .replace(/https?:\/\/[^\s<>"&#]+(?:&#38;[^\s<>"&#]+)*/g, (m) => {
+        const [, u, tail] = /^(.*?)([.,;:!?)]*)$/.exec(m)!;
+        return `<a href="${u}" style="color:#0068d6;text-decoration:underline;word-break:break-all">${u}</a>${tail}`;
+      })
+      .replace(/\n/g, "<br>");
+  const html = layout({
+    art: SECURITY.test(slug ?? "") ? "reset" : "verify",
+    heading: esc(subject),
+    body: paras.map((x, i) => p(link(x), i === paras.length - 1 ? 28 : 16)).join(""),
+    to,
+    reason: "You're receiving it because of your Hirely AI account.",
+  });
+  return { subject, html, text: plain };
 }
 
 /** Svix signature check (what Clerk signs webhooks with), on WebCrypto instead of the svix package. */

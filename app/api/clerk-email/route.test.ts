@@ -108,6 +108,46 @@ describe("POST /api/clerk-email: delivery", () => {
     expect(mail.html).toContain("Reset your password");
   });
 
+  it("puts Clerk's other emails in our template too, illustration and working links included", async () => {
+    const fetch = resend();
+    await webhook({
+      type: "email.created",
+      data: {
+        slug: "magic_link_sign_in",
+        subject: "Sign in to Hirely AI",
+        to_email_address: "ada@mail.test",
+        delivered_by_clerk: false,
+        body: "<html>Clerk's own</html>",
+        body_plain:
+          "Click to sign in:\nhttps://clerk.hire.test/v1/verify?token=a&redirect=b\n\nIt expires in 10 minutes <soon>. Help: https://hire.test/help.",
+      },
+    });
+    const mail = JSON.parse(String(fetch.mock.calls[0][1]?.body));
+    expect(mail.subject).toBe("Sign in to Hirely AI");
+    expect(mail.html).toContain('src="https://hire.test/email/verify.png"');
+    expect(mail.html).toContain('href="https://clerk.hire.test/v1/verify?token=a&#38;redirect=b"');
+    expect(mail.html).toContain("&#60;soon&#62;");
+    expect(mail.html).toContain('href="https://hire.test/help"');
+    expect(mail.html).toContain(">https://hire.test/help</a>.");
+    expect(mail.html).not.toContain("Clerk's own");
+    expect(mail.text).toContain("https://clerk.hire.test/v1/verify?token=a&redirect=b");
+  });
+
+  it("illustrates security emails with the reset pair", async () => {
+    const fetch = resend();
+    await webhook({
+      type: "email.created",
+      data: {
+        slug: "password_changed",
+        subject: "Your password was changed",
+        to_email_address: "ada@mail.test",
+        delivered_by_clerk: false,
+        body_plain: "Your password was changed.",
+      },
+    });
+    expect(JSON.parse(String(fetch.mock.calls[0][1]?.body)).html).toContain("/email/reset.png");
+  });
+
   it("asks Svix to retry when Resend is down or rate-limited, but not for a rejected address", async () => {
     resend(503);
     expect((await webhook(otp())).status).toBe(502);
