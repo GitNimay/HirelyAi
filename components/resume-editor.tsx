@@ -205,10 +205,10 @@ const ExperienceRow = memo(function ExperienceRow({
           className={`${input} ${ring(p.start)}`}
         />
       </F>
-      <F label="End" bad={p.end} hint={e.current ? "present" : undefined}>
+      <F label="End" bad={p.end}>
         <input
-          type="month"
-          value={e.current ? "" : e.end}
+          type={e.current ? "text" : "month"}
+          value={e.current ? "Present" : e.end}
           disabled={e.current}
           onChange={(ev) => onPatch(i, { end: ev.target.value })}
           className={`${input} ${ring(p.end)}`}
@@ -784,10 +784,10 @@ function ExperienceDialog({
             className={`${input} ${ring(p("start"))}`}
           />
         </F>
-        <F label="End" bad={p("end")} hint={e.current ? "present" : undefined}>
+        <F label="End" bad={p("end")}>
           <input
-            type="month"
-            value={e.current ? "" : e.end}
+            type={e.current ? "text" : "month"}
+            value={e.current ? "Present" : e.end}
             disabled={e.current}
             onChange={(ev) => set({ end: ev.target.value })}
             className={`${input} ${ring(p("end"))}`}

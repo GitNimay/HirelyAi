@@ -7,11 +7,11 @@ import type { Network as Net, Person } from "@/lib/network";
 import { FluidHoverHighlight, FluidList, fluidRow, useFluidHover } from "@/lib/fluid-hover";
 import { profileHref } from "@/lib/profile-fields";
 import type { NetEvent } from "@/lib/realtime";
-import { ask, Menu, setParam, Tabs, toast } from "./kit";
+import { Arrivals, ask, Menu, setParam, Tabs, toast, useArrival } from "./kit";
 import { Loading, PersonRowSkeleton, times } from "./skeleton";
 import { Ago, useHourStart } from "./clock";
 import { cn } from "@/lib/utils";
-import { Avatar, btn, btnGhost, btnOutline, btnPrimary, Icon, icons, menuItem, phoneCompact } from "./ui";
+import { Avatar, btn, btnGhost, btnOutline, btnPrimary, fmt, Icon, icons, menuItem, phoneCompact } from "./ui";
 import { useRealtime } from "./use-realtime";
 
 export type NetworkTab = "grow" | "connections" | "invitations";
@@ -254,7 +254,7 @@ export function Network({ initial, initialTab = "grow" }: { initial: Net; initia
   );
 
   return (
-    <>
+    <Arrivals>
       {/* The intro scrolls away; the tabs stay */}
       <header className="flex items-start justify-between gap-4 px-4 pb-4 pt-5">
         <div className="min-w-0">
@@ -264,7 +264,7 @@ export function Network({ initial, initialTab = "grow" }: { initial: Net; initia
             {(["connections", "followers", "following"] as const).map((k) => (
               <div key={k} className="flex flex-row-reverse gap-1">
                 <dt>{k}</dt>
-                <dd className="font-medium tabular-nums text-foreground">{counts[k]}</dd>
+                <dd className="font-medium tabular-nums text-foreground">{fmt(counts[k])}</dd>
               </div>
             ))}
           </dl>
@@ -284,7 +284,7 @@ export function Network({ initial, initialTab = "grow" }: { initial: Net; initia
             ))}
             {counts.connections > 3 && (
               <span className="-ml-1.5 flex h-8 items-center rounded-full bg-surface-hover px-2.5 text-xs tabular-nums text-muted ring-2 ring-background">
-                +{counts.connections - 3}
+                +{fmt(counts.connections - 3)}
               </span>
             )}
           </button>
@@ -382,7 +382,7 @@ export function Network({ initial, initialTab = "grow" }: { initial: Net; initia
             <SearchField
               value={query}
               onChange={setQuery}
-              placeholder={`Search ${counts.connections} connection${counts.connections === 1 ? "" : "s"}`}
+              placeholder={`Search ${fmt(counts.connections)} connection${counts.connections === 1 ? "" : "s"}`}
             />
             <div
               role="group"
@@ -472,7 +472,7 @@ export function Network({ initial, initialTab = "grow" }: { initial: Net; initia
           </Section>
         </>
       )}
-    </>
+    </Arrivals>
   );
 }
 
@@ -537,9 +537,10 @@ function People({ children }: { children: React.ReactNode }) {
 
 function Row({ person: p, meta, children }: { person: Person; meta: ReactNode; children: React.ReactNode }) {
   const blurb = p.headline || p.bio?.replace(/\s+/g, " ");
+  const arrival = useArrival();
   return (
     // Dashed separators run edge to edge between rows; none after the last, and none touching a hovered row
-    <li data-person className={`${fluidRow} flex items-center gap-3 px-4 py-3`}>
+    <li data-person className={`${fluidRow} flex items-center gap-3 px-4 py-3 ${arrival}`}>
       <Link
         href={profileHref(p)}
         aria-label={p.name}
@@ -585,10 +586,11 @@ function SuggestionCard({
   children: React.ReactNode;
 }) {
   const reason = why(p);
+  const arrival = useArrival();
   return (
     <li
       data-card
-      className="relative flex min-w-0 flex-col items-center overflow-hidden rounded-lg bg-surface px-4 pb-4 text-center light:ring-1 light:ring-border"
+      className={`relative flex min-w-0 flex-col items-center overflow-hidden rounded-lg bg-surface px-4 pb-4 text-center light:ring-1 light:ring-border ${arrival}`}
     >
       {/* Their profile banner, or the same hatch the profile page uses when they have none */}
       <div className={`-mx-4 h-16 self-stretch ${p.coverUrl ? "" : "cover-hatch"}`}>

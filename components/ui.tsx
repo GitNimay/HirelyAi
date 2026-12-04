@@ -80,6 +80,11 @@ export const backBtn =
 export const menuItem =
   "dd-item relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 max-sm:py-2.5 text-left outline-none";
 
+// Fixed locale, so the server's render and the browser's hydration agree on the separator
+const grouped = new Intl.NumberFormat("en-US");
+/** A count with thousands separators, as LinkedIn and X print them: 18,234. */
+export const fmt = (n: number) => grouped.format(n);
+
 /** Compact relative time: now, 5m, 3h, 2d, then a date. */
 export function ago(ms: number) {
   const m = (Date.now() - ms) / 60_000;
@@ -145,7 +150,8 @@ export function Avatar({
       height={size}
       loading={loading}
       decoding="async"
-      className="shrink-0 rounded-full object-cover"
+      // a soft disc while the photo loads, so the row doesn't show a hole
+      className="img-outline shrink-0 rounded-full bg-surface-hover object-cover"
       style={{ width: size, height: size }}
     />
   ) : (

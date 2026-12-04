@@ -14,7 +14,7 @@ import { moveReaction, type Reaction } from "@/lib/reactions";
 import { playLike } from "@/lib/sfx";
 import { cn } from "@/lib/utils";
 import { Composer, MediaButtons, MediaPreviews, useMediaDraft, type AsCompany } from "./composer";
-import { ask, Clamp, Menu, Modal, scrollToTop, setParam, Tabs, toast } from "./kit";
+import { ask, Clamp, Count, Menu, Modal, scrollToTop, setParam, Tabs, toast } from "./kit";
 import { FeedVideo } from "./feed-video";
 import { ReactionButton } from "./reaction-button";
 import { CommentsSkeleton, PostsSkeleton } from "./skeleton";
@@ -73,28 +73,45 @@ export function Feed({
   const [fresh, setFresh] = useState(0);
   const [loading, setLoading] = useState(false);
   const [following, setFollowing] = useState(() => new Set(followingIds));
+  // Posts that arrived while the page was open (your own, or "Show new posts"): they rise in instead of popping
+  const [arrived, setArrived] = useState<ReadonlySet<string>>(() => new Set());
   const sentinel = useRef<HTMLDivElement>(null);
+  // Newest request wins: a slow For you response must not land after you switched to Following
+  const request = useRef(0);
+  // Each tab's last page, so switching back shows it at once and refreshes underneath (X keeps its tabs warm)
+  const tabCache = useRef<Partial<Record<FeedTab, Page>>>({ [initialTab]: initial });
 
   // Untouched posts keep their object identity so a memoized card can skip the render
   const patch = (id: string, fn: (p: FeedPost) => Partial<FeedPost>) =>
     setPage((pg) => ({ ...pg, posts: pg.posts.map((p) => (p.id === id ? { ...p, ...fn(p) } : p)) }));
 
-  async function load(t: FeedTab, append = false) {
-    setLoading(true);
+  /** `quiet`: refresh what's already on screen without the loading placeholders. `fresh`: mark new posts at the top as arrived. */
+  async function load(t: FeedTab, { append = false, quiet = false, fresh = false } = {}) {
+    const n = ++request.current;
+    if (!quiet) setLoading(true);
     try {
       const cursor = append ? (page.next ?? undefined) : undefined;
       const res = list ? await loadUserPosts(list.userId, list.tab, cursor) : await actions.loadFeed(t, cursor);
-      setPage((pg) =>
-        append
+      if (n !== request.current) return;
+      if (fresh) {
+        const shown = new Set(page.posts.map((p) => p.entryId));
+        setArrived(new Set(res.posts.filter((p) => !shown.has(p.entryId)).map((p) => p.entryId)));
+      }
+      setPage((pg) => {
+        const next = append
           ? {
               posts: [...pg.posts, ...res.posts.filter((p) => !pg.posts.some((q) => q.entryId === p.entryId))],
               next: res.next,
             }
-          : res,
-      );
+          : res;
+        if (!list) tabCache.current[t] = next;
+        return next;
+      });
       if (!append) setFresh(0);
+    } catch {
+      // keep what's on screen; a quiet refresh failing is invisible, and the next resync retries
     } finally {
-      setLoading(false);
+      if (n === request.current) setLoading(false);
     }
   }
 
@@ -126,17 +143,26 @@ export function Feed({
       setFresh((n) => n + 1);
   });
 
+  /** Your own new post, on top at once. */
+  const prepend = (p: FeedPost) => {
+    setArrived(new Set([p.entryId]));
+    setPage((pg) => ({ ...pg, posts: [p, ...pg.posts] }));
+  };
+
   // Posts made from the sidebar's Post button (PostButton) land at the top of the home timeline
   useEffect(() => {
     if (single || list) return;
-    const onPost = (e: Event) =>
-      setPage((pg) => ({ ...pg, posts: [(e as CustomEvent<FeedPost>).detail, ...pg.posts] }));
+    const onPost = (e: Event) => {
+      const p = (e as CustomEvent<FeedPost>).detail;
+      setArrived(new Set([p.entryId]));
+      setPage((pg) => ({ ...pg, posts: [p, ...pg.posts] }));
+    };
     window.addEventListener("posted", onPost);
     return () => window.removeEventListener("posted", onPost);
   }, [single, list]);
 
   const loadMore = useEffectEvent(() => {
-    if (page.next && !loading) load(tab, true);
+    if (page.next && !loading) load(tab, { append: true });
   });
   useEffect(() => {
     if (!sentinel.current) return;
@@ -186,19 +212,27 @@ export function Feed({
       }
     },
     async follow(authorId: string) {
+      // Optimistic, like X: the button flips now, the server confirms (or we flip back)
+      const set = (now: boolean) => {
+        setFollowing((s) => {
+          const n = new Set(s);
+          if (now) n.add(authorId);
+          else n.delete(authorId);
+          return n;
+        });
+        setPage((pg) => ({
+          ...pg,
+          posts: pg.posts.map((p) => (p.author.id === authorId && p.following !== now ? { ...p, following: now } : p)),
+        }));
+      };
+      const was = page.posts.find((p) => p.author.id === authorId)?.following ?? following.has(authorId);
+      set(!was);
       const res = await actions.toggleFollow(authorId).catch(() => null);
-      if (!res) return toast("Couldn't update. Try again.", "error");
-      const now = res.following;
-      setFollowing((s) => {
-        const n = new Set(s);
-        if (now) n.add(authorId);
-        else n.delete(authorId);
-        return n;
-      });
-      setPage((pg) => ({
-        ...pg,
-        posts: pg.posts.map((p) => (p.author.id === authorId ? { ...p, following: now } : p)),
-      }));
+      if (!res) {
+        set(was);
+        return toast("Couldn't update. Try again.", "error");
+      }
+      if (res.following === was) set(res.following);
     },
     async edit(p: FeedPost, body: string, media: MediaInput[]) {
       const res = await actions.editPost(p.id, { body, media });
@@ -246,36 +280,34 @@ export function Feed({
                 if (t === tab) return;
                 setTab(t);
                 setParam("tab", t === "for-you" ? null : t);
-                setPage({ posts: [], next: null }); // placeholders, not the other tab's posts, until it loads
-                load(t);
+                setArrived(new Set());
+                const cached = tabCache.current[t];
+                // Seen this tab already: show it now and refresh underneath. Otherwise placeholders, never the other tab's posts.
+                setPage(cached ?? { posts: [], next: null });
+                load(t, { quiet: !!cached });
               }}
             />
           </header>
           {/* Phones post from the floating compose button instead (one entry point, more feed above the fold) */}
           <div className="max-sm:hidden">
-            <Composer viewer={viewer} onPosted={(p) => setPage((pg) => ({ ...pg, posts: [p, ...pg.posts] }))} />
+            <Composer viewer={viewer} onPosted={prepend} />
           </div>
         </>
       )}
 
-      {list?.compose && (
-        <Composer
-          viewer={viewer}
-          company={list.compose}
-          onPosted={(p) => setPage((pg) => ({ ...pg, posts: [p, ...pg.posts] }))}
-        />
-      )}
+      {list?.compose && <Composer viewer={viewer} company={list.compose} onPosted={prepend} />}
 
       {fresh > 0 && (
         <div className="sticky top-28 z-10 flex justify-center sm:top-16" aria-live="polite">
           <button
             type="button"
             onClick={() => {
-              load(tab);
+              load(tab, { quiet: true, fresh: true });
               scrollToTop();
             }}
-            className="mt-2 h-8 min-h-10 rounded-full bg-link px-4 text-sm font-medium text-background shadow-lg sm:min-h-0"
+            className="enter-drop mt-2 flex h-8 min-h-10 items-center gap-1.5 rounded-full bg-link pl-3 pr-4 text-sm font-medium text-white shadow-(--shadow-pop) ring-1 ring-white/10 transition-[scale,filter] duration-150 ease-out hover:brightness-110 motion-safe:active:scale-[0.97] sm:min-h-0"
           >
+            <Icon d="M12 19V5M5 12l7-7 7 7" size={14} className="stroke-[2.25]" />
             Show {fresh} new {fresh === 1 ? "post" : "posts"}
           </button>
         </div>
@@ -283,7 +315,14 @@ export function Feed({
 
       <FluidList as="div" selector="article.feed-card">
         {page.posts.map((p) => (
-          <PostCard key={p.entryId} post={p} viewer={viewer} detail={single} {...cardHandlers} />
+          <PostCard
+            key={p.entryId}
+            post={p}
+            viewer={viewer}
+            detail={single}
+            arrived={arrived.has(p.entryId)}
+            {...cardHandlers}
+          />
         ))}
       </FluidList>
 
@@ -386,7 +425,6 @@ const act =
   "flex h-9 items-center gap-1.5 rounded-full px-2 text-[13px] text-muted outline-none transition-[background-color,color,scale] duration-150 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 motion-safe:active:scale-[0.94] max-sm:relative max-sm:before:absolute max-sm:before:-inset-1 max-sm:before:content-['']";
 const moreBtn =
   "flex size-9 items-center justify-center rounded-full text-muted outline-none transition-colors hover:bg-link/10 hover:text-link focus-visible:ring-2 focus-visible:ring-ring max-sm:relative max-sm:before:absolute max-sm:before:-inset-0.5 max-sm:before:content-['']";
-const num = (n: number) => (n > 0 ? <span className="tabular-nums">{n}</span> : null);
 const named = (label: string, n: number) => (n > 0 ? `${label}, ${n}` : label);
 
 /** A timeline card, or the post page's focused post (`detail`): author on top, full-width text, stats, comments. */
@@ -394,12 +432,13 @@ const PostCard = memo(function PostCard({
   post: p,
   viewer,
   detail,
+  arrived,
   react,
   repost,
   follow,
   edit,
   remove,
-}: { post: FeedPost; viewer: Viewer; detail?: boolean } & Handlers) {
+}: { post: FeedPost; viewer: Viewer; detail?: boolean; arrived?: boolean } & Handlers) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const mine = p.author.id === viewer.id;
@@ -499,7 +538,7 @@ const PostCard = memo(function PostCard({
         className={cn(act, "hover:bg-link/10 hover:text-link")}
       >
         <Icon d={icons.comment} size={size} />
-        {!detail && num(p.comments)}
+        {!detail && <Count n={p.comments} />}
       </button>
       <button
         type="button"
@@ -511,14 +550,14 @@ const PostCard = memo(function PostCard({
         className={cn(act, !mine && "hover:bg-success/10 hover:text-success", p.reposted && "text-success")}
       >
         <Icon d={icons.repost} size={size} />
-        {!detail && num(p.reposts)}
+        {!detail && <Count n={p.reposts} />}
       </button>
       <ReactionButton
         reaction={p.reaction}
         onReact={(k) => react(p, k)}
         className={cn(act, "hover:bg-link/10 hover:text-link")}
       >
-        {!detail && num(p.likes)}
+        {!detail && <Count n={p.likes} />}
       </ReactionButton>
       <button type="button" aria-label="Share" onClick={share} className={cn(act, "hover:bg-link/10 hover:text-link")}>
         <Icon d={icons.share} size={size} />
@@ -565,7 +604,7 @@ const PostCard = memo(function PostCard({
             <p className="flex flex-wrap gap-x-5 gap-y-1 pt-1.5 pb-4 text-sm text-muted">
               {stats.map(([n, w]) => (
                 <span key={w}>
-                  <span className="font-medium tabular-nums text-foreground">{n}</span> {w}
+                  <Count n={n} className="font-medium text-foreground" /> {w}
                   {n === 1 ? "" : "s"}
                 </span>
               ))}
@@ -584,6 +623,7 @@ const PostCard = memo(function PostCard({
       className={cn(
         "feed-card relative cursor-pointer border-b border-border px-4 pb-1",
         p.repostedBy ? "pt-2" : "pt-3",
+        arrived && "enter-up",
       )}
     >
       {p.repostedBy && (
@@ -733,35 +773,65 @@ function Comments({
   viewer: Viewer;
 }) {
   const [items, setItems] = useState<Comment[] | null>(null);
+  // Your reply, shown at once while it saves (X and LinkedIn don't wait for the round trip). `id` is a local placeholder.
+  const [pending, setPending] = useState<Comment | null>(null);
+  // Replies that arrived while you watched: they rise in
+  const [arrived, setArrived] = useState<ReadonlySet<string>>(() => new Set());
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  const me = viewer.id;
   // (Re)load when opened and whenever the live count changes, so others' comments appear in realtime
   useEffect(() => {
     let live = true;
     actions.loadComments(postId).then(
-      (c) => live && setItems(c),
+      (c) =>
+        live &&
+        setItems((old) => {
+          // First load shows as is; later loads (someone replied) mark what's new. Yours rose in when you sent it.
+          if (old)
+            setArrived(
+              new Set(c.filter((x) => x.author.id !== me && !old.some((o) => o.id === x.id)).map((x) => x.id)),
+            );
+          return c;
+        }),
       () => live && setError("Couldn't load comments"),
     );
     return () => {
       live = false;
     };
-  }, [postId, count]);
+  }, [postId, count, me]);
 
   async function submit(e?: React.FormEvent) {
     e?.preventDefault();
     if (!body.trim() || busy) return;
+    const text = body;
     setBusy(true);
     setError("");
+    setPending({
+      id: "pending",
+      body: text.trim(),
+      createdAt: Date.now(),
+      editedAt: null,
+      author: { id: viewer.id, name: viewer.name, imageUrl: viewer.imageUrl ?? null, handle: null, headline: null },
+    });
+    setBody(""); // the box clears now, like a sent message
     try {
-      const res = await actions.addComment(postId, body);
+      const res = await actions.addComment(postId, text);
       if ("error" in res) throw new Error(res.error);
+      // Your own reply already rose in as the placeholder: it swaps in place; only others' new replies animate
+      setArrived(
+        new Set(
+          res.comments.filter((x) => x.author.id !== viewer.id && !items?.some((o) => o.id === x.id)).map((x) => x.id),
+        ),
+      );
       setItems(res.comments);
-      setBody("");
     } catch (err) {
+      setBody((b) => b || text); // give the words back so nothing is lost
       setError(errMsg(err));
     } finally {
+      setPending(null);
       setBusy(false);
     }
   }
@@ -800,9 +870,9 @@ function Comments({
           aria-label="Post your comment"
           className="max-h-60 min-w-0 flex-1 resize-none bg-transparent py-2 text-[17px] leading-6 outline-none placeholder:text-muted [field-sizing:content]"
         />
+        {/* No spinner: the reply itself shows below as "Sending…" */}
         <button
           type="submit"
-          aria-busy={busy}
           disabled={busy || !body.trim()}
           className={cn(btnPrimary, "mt-1 max-sm:mt-0 rounded-full px-4")}
         >
@@ -818,7 +888,7 @@ function Comments({
         <div className="p-4">
           <CommentsSkeleton />
         </div>
-      ) : items.length === 0 ? (
+      ) : items.length === 0 && !pending ? (
         <p className="px-4 py-10 text-center text-sm text-muted">No comments yet. Start the conversation.</p>
       ) : (
         <ul>
@@ -828,10 +898,21 @@ function Comments({
               c={c}
               own={c.author.id === viewer.id}
               byAuthor={c.author.id === authorId}
+              arrived={arrived.has(c.id)}
               save={save}
               remove={remove}
             />
           ))}
+          {pending && (
+            <CommentRow
+              c={pending}
+              own={false}
+              byAuthor={pending.author.id === authorId}
+              pending
+              save={save}
+              remove={remove}
+            />
+          )}
         </ul>
       )}
     </section>
@@ -842,12 +923,17 @@ function CommentRow({
   c,
   own,
   byAuthor,
+  arrived,
+  pending,
   save,
   remove,
 }: {
   c: Comment;
   own: boolean;
   byAuthor: boolean;
+  arrived?: boolean;
+  /** Still saving: dimmed, no menu, and announced as sending. */
+  pending?: boolean;
   save: (c: Comment, text: string) => Promise<string | null>;
   remove: (c: Comment) => void;
 }) {
@@ -866,7 +952,14 @@ function CommentRow({
   }
 
   return (
-    <li className="flex gap-3 border-b border-border px-4 py-3 last:border-b-0">
+    <li
+      aria-busy={pending || undefined}
+      className={cn(
+        "flex gap-3 border-b border-border px-4 py-3 last:border-b-0",
+        (arrived || pending) && "enter-up",
+        pending && "pending",
+      )}
+    >
       <Link href={profileHref(c.author)} aria-label={c.author.name} className="shrink-0 self-start rounded-full">
         <Avatar name={c.author.name} src={c.author.imageUrl ?? undefined} />
       </Link>
@@ -878,7 +971,7 @@ function CommentRow({
                 {c.author.name}
               </Link>
               <span className="shrink-0 text-muted">
-                · <Time ms={c.createdAt} />
+                · {pending ? "Sending…" : <Time ms={c.createdAt} />}
                 {c.editedAt && " · Edited"}
               </span>
               {byAuthor && (

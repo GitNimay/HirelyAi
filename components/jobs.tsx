@@ -74,6 +74,8 @@ function posted(ms: number) {
   return a === "now" ? "Just now" : /^\d/.test(a) ? `${a} ago` : a;
 }
 const where = (j: Job) => (j.location ? `${j.location} (${WORKPLACES[j.workplace]})` : WORKPLACES[j.workplace]);
+/** Cache key for a tab's list: Search depends on its filters, the others don't. */
+const listKey = (t: Tab, f: JobFilters) => (t === "search" ? `search:${JSON.stringify(f)}` : t);
 const applicantsText = (n: number) => (n === 0 ? "Be an early applicant" : `${n} applicant${n === 1 ? "" : "s"}`);
 
 /**
@@ -112,6 +114,10 @@ export function Jobs({
   const sentinel = useRef<HTMLDivElement>(null);
   const request = useRef(0);
   const listScroll = useRef(0);
+  // Each tab's last list (Search: per filter set), so going back to a tab is instant and refreshes underneath
+  const lists = useRef<Record<string, { ids: string[]; next: string | null }>>({
+    [listKey(initialTab, initialFilters)]: { ids: initial.jobs.map((j) => j.id), next: initial.next },
+  });
 
   const merge = (jobs: Job[]) => setById((m) => ({ ...m, ...Object.fromEntries(jobs.map((j) => [j.id, j])) }));
   const patch = (id: string, fn: (j: Job) => Partial<Job>) =>
@@ -125,9 +131,9 @@ export function Jobs({
   }
 
   /** Newest request wins, so fast filter changes never show stale results. */
-  async function load(t: Tab, f: JobFilters, append = false) {
+  async function load(t: Tab, f: JobFilters, append = false, quiet = false) {
     const n = ++request.current;
-    setLoading(true);
+    if (!quiet) setLoading(true);
     try {
       const res =
         t === "search"
@@ -135,12 +141,16 @@ export function Jobs({
           : { jobs: await actions.loadMyJobs(t), next: null };
       if (n !== request.current) return;
       merge(res.jobs);
-      setList((l) => ({
-        ids: append
-          ? [...l.ids, ...res.jobs.map((j) => j.id).filter((id) => !l.ids.includes(id))]
-          : res.jobs.map((j) => j.id),
-        next: res.next,
-      }));
+      setList((l) => {
+        const next = {
+          ids: append
+            ? [...l.ids, ...res.jobs.map((j) => j.id).filter((id) => !l.ids.includes(id))]
+            : res.jobs.map((j) => j.id),
+          next: res.next,
+        };
+        lists.current[listKey(t, f)] = next;
+        return next;
+      });
       if (!append && t === "search") setFresh(0);
     } catch {
       // keep what's on screen; the next visibility resync retries
@@ -152,9 +162,10 @@ export function Jobs({
   function switchTab(t: Tab) {
     setTab(t);
     setSelectedId(null);
-    setList({ ids: [], next: null });
+    const cached = lists.current[listKey(t, filters)];
+    setList(cached ?? { ids: [], next: null });
     syncUrl(t, filters, null);
-    load(t, filters);
+    load(t, filters, false, !!cached);
   }
 
   function applyFilters(f: JobFilters) {

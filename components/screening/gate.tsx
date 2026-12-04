@@ -157,7 +157,7 @@ export function Gate({
       {/* Voice/MCQ invites from before candidate IDs used the application email (see legacySignIn); AI ones had a link */}
       <F
         label="Candidate ID"
-        hint={view.kind === "ai" ? undefined : "invited before 4 Nov? the email you applied with"}
+        hint={view.kind === "ai" ? undefined : "invited before 4 Nov? use your application email"}
       >
         <input
           name="login"
