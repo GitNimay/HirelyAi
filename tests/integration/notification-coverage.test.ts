@@ -15,13 +15,14 @@ import {
   toggleRepost,
 } from "@/app/dashboard/actions";
 import { sendMail } from "@/lib/mailer";
-import { deliverNotifications, listNotifications, sendNotificationEmail } from "@/lib/notifications";
+import { listNotifications, queueDigests } from "@/lib/notifications";
 import type { Task } from "@/lib/tasks";
 import { company, companyAdmin, follow, job, post, uid, user } from "./factories";
 import { rateLimit, signIn } from "./helpers";
+import { runTask } from "@/worker/run-task";
 
-// End to end: the real server actions, their queued messages run through the same handlers the queue consumer uses
-// (worker/index.ts runTask), and what each member ends up with. Only the outside world is faked: who is signed in
+// End to end: the real server actions, their queued messages run through the queue consumer's own dispatch
+// (worker/run-task.ts), and what each member ends up with. Only the outside world is faked: who is signed in
 // (Clerk), live pushes, analytics, and the email address + send.
 vi.mock("@clerk/nextjs/server", () => ({ auth: vi.fn() }));
 vi.mock("@/lib/realtime", () => ({ sendEach: vi.fn(), sendTo: vi.fn(), broadcast: vi.fn() }));
@@ -43,10 +44,8 @@ function queue() {
   /** Runs everything queued, including what handlers queue themselves (a delivery queues its email). */
   return async function drain() {
     while (pending.length) {
-      const t = pending.shift()!;
-      if (t.t === "notify") await deliverNotifications(t.to, t.spec);
-      // The delay only matters for "seen meanwhile"; nobody here opens Notifications
-      else if (t.t === "email") await sendNotificationEmail(t.id, t.at);
+      // Serialized like the real queue (contentType "json"), then the Worker's own consumer dispatch
+      await runTask(JSON.parse(JSON.stringify(pending.shift())), 1);
     }
   };
 }
@@ -131,6 +130,24 @@ describe("every event reaches the right member", () => {
     expect(emails().get(mentioned.id)).toEqual(["mention", "mention"]);
     expect(emails().get(author.id)).toBeUndefined();
     expect(emails().get(follower.id)).toBeUndefined();
+
+    // A day later, still unread: the cron's summary carries the rest, once, to each member it concerns
+    vi.useFakeTimers({ toFake: ["Date"] });
+    onTestFinished(() => void vi.useRealTimers());
+    vi.setSystemTime(Date.now() + 25 * 3_600_000);
+    vi.mocked(sendMail).mockClear();
+    await queueDigests();
+    await drain();
+    expect(emails().get(author.id)).toEqual(["digest"]);
+    expect(emails().get(commenter.id)).toEqual(["digest"]);
+    expect(emails().get(follower.id)).toEqual(["digest"]);
+    // Mentions were already emailed, so there's nothing new to summarize for them
+    expect(emails().get(mentioned.id)).toBeUndefined();
+    expect(emails().get(bystander.id)).toBeUndefined();
+    const summary = vi.mocked(sendMail).mock.calls.find(([m]) => m.to === `${author.id}@mail.test`)![0];
+    expect(summary.html).toMatch(/reacted to your post|liked your post/);
+    expect(summary.html).toContain("reposted your post");
+    expect(summary.html).toContain("commented on your post");
   });
 
   it("network: follows, invitations and accepted invitations", async () => {

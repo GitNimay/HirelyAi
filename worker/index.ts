@@ -4,17 +4,18 @@ import app from "vinext/server/app-router-entry";
 import { capture } from "../lib/analytics";
 import { writePendingReleases } from "../lib/changelog";
 import { hasPass, needsCheck, passCookie, safeNext, verifyTurnstile } from "../lib/human";
-import { aiSessionFor, enterLegacy, planSession, sweepRecordings } from "../lib/ai-interview/session";
+import { aiSessionFor, enterLegacy, sweepRecordings } from "../lib/ai-interview/session";
 import { mobileRequest } from "../lib/ai-interview/workspace";
-import { acceptTranscript, closeExpired, evaluate, same, sendInvite } from "../lib/screening/interview";
+import { acceptTranscript, closeExpired, same } from "../lib/screening/interview";
 import { cleanTranscript } from "../lib/screening/fields";
 import { syncDirectory } from "../lib/network";
 import { checkAll } from "../lib/status";
-import { deliverNotifications, queueDigests, sendDigest, sendNotificationEmail } from "../lib/notifications";
+import { queueDigests } from "../lib/notifications";
 import { remindScreenings } from "../lib/notification-events";
 import { hubFor } from "../lib/realtime";
 import { enqueue, type Task } from "../lib/tasks";
 import { anonymousLanding } from "./landing-cache";
+import { runTask } from "./run-task";
 
 // Baseline for every app response; a route's own value (e.g. the media route's CSP) wins.
 // Microphone, camera, screen capture and full screen stay allowed (same origin) for the interview pages.
@@ -51,24 +52,6 @@ const SECURITY_HEADERS: Record<string, string> = {
 const LANDING_TTL = 300;
 const landingKey = (url: URL, env: Env, theme: string) =>
   `${url.origin}/?__landing=${env.CF_VERSION_METADATA.id}&theme=${theme}`;
-
-/** Retries only transient failures; `attempts` starts at 1. The last tries of a grading store "failed" instead of throwing. */
-async function runTask(task: Task, attempts: number) {
-  switch (task.t) {
-    case "evaluate":
-      return evaluate(task.sessionId, attempts >= 4);
-    case "plan":
-      return planSession(task.sessionId, attempts >= 4);
-    case "invite":
-      return sendInvite(task.jobId, task.to, task.applicantId);
-    case "notify":
-      return deliverNotifications(task.to, task.spec);
-    case "email":
-      return sendNotificationEmail(task.id, task.at);
-    case "digest":
-      return sendDigest(task.userId, task.since);
-  }
-}
 
 /** Holds feed WebSockets (hibernatable, so idle sockets cost nothing) and fans out FeedEvents. */
 export { InterviewRoom } from "./ai-interview-room";
