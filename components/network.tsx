@@ -10,7 +10,7 @@ import type { NetEvent } from "@/lib/realtime";
 import { ask, Menu, setParam, Tabs, toast } from "./kit";
 import { Loading, PersonRowSkeleton, times } from "./skeleton";
 import { Ago, useHourStart } from "./clock";
-import { Avatar, btn, btnGhost, btnOutline, btnPrimary, Icon, icons, menuItem } from "./ui";
+import { Avatar, btn, btnGhost, btnOutline, btnPrimary, fmt, Icon, icons, menuItem } from "./ui";
 import { useRealtime } from "./use-realtime";
 
 export type NetworkTab = "grow" | "connections" | "invitations";
@@ -258,7 +258,7 @@ export function Network({ initial, initialTab = "grow" }: { initial: Net; initia
             {(["connections", "followers", "following"] as const).map((k) => (
               <div key={k} className="flex flex-row-reverse gap-1">
                 <dt>{k}</dt>
-                <dd className="font-medium tabular-nums text-foreground">{counts[k]}</dd>
+                <dd className="font-medium tabular-nums text-foreground">{fmt(counts[k])}</dd>
               </div>
             ))}
           </dl>
@@ -278,7 +278,7 @@ export function Network({ initial, initialTab = "grow" }: { initial: Net; initia
             ))}
             {counts.connections > 3 && (
               <span className="-ml-1.5 flex h-8 items-center rounded-full bg-surface-hover px-2.5 text-xs tabular-nums text-muted ring-2 ring-background">
-                +{counts.connections - 3}
+                +{fmt(counts.connections - 3)}
               </span>
             )}
           </button>
@@ -376,7 +376,7 @@ export function Network({ initial, initialTab = "grow" }: { initial: Net; initia
             <SearchField
               value={query}
               onChange={setQuery}
-              placeholder={`Search ${counts.connections} connection${counts.connections === 1 ? "" : "s"}`}
+              placeholder={`Search ${fmt(counts.connections)} connection${counts.connections === 1 ? "" : "s"}`}
             />
             <div
               role="group"

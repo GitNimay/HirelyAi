@@ -94,7 +94,11 @@ export function Nav({ unseen, me }: { unseen: number; me: string }) {
               <span className="relative flex shrink-0">
                 <Icon d={icon} />
                 {badge > 0 && (
-                  <span className="absolute -right-2.5 -top-2 h-[18px] min-w-[18px] rounded-full bg-danger px-1 text-center text-xs font-medium leading-[18px] tabular-nums text-background">
+                  // keyed on the number: a new notification pops the badge instead of silently changing a digit
+                  <span
+                    key={badge}
+                    className="badge-pop absolute -right-2.5 -top-2 h-[18px] min-w-[18px] rounded-full bg-danger px-1 text-center text-xs font-medium leading-[18px] tabular-nums text-background ring-2 ring-background"
+                  >
                     {badge > 99 ? "99+" : badge}
                     <span className="sr-only"> unread</span>
                   </span>

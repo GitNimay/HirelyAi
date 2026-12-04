@@ -22,10 +22,10 @@ import {
 } from "@/lib/profile-fields";
 import { field, Field } from "./form-field";
 import { uploadImage } from "./upload-image";
-import { ask, BackButton, leaveIfClean, TabLabel, toast, useUnsavedGuard } from "./kit";
+import { ask, BackButton, Count, leaveIfClean, TabLabel, toast, useUnsavedGuard } from "./kit";
 import { PendingButton } from "./network";
 import { MediaTilesSkeleton, RepliesSkeleton } from "./skeleton";
-import { ago, Avatar, backBtn, btn, btnGhost, btnOutline, btnPrimary, Icon, icons } from "./ui";
+import { ago, Avatar, backBtn, btn, btnGhost, btnOutline, btnPrimary, fmt, Icon, icons } from "./ui";
 import { useRealtime } from "./use-realtime";
 
 const errMsg = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong");
@@ -141,7 +141,7 @@ export function ProfileHeader({ profile, own }: { profile: Profile; own: boolean
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-sm font-medium leading-tight">{profile.name}</h1>
           <p className="text-xs text-muted">
-            {profile.counts.posts} {profile.counts.posts === 1 ? "post" : "posts"}
+            {fmt(profile.counts.posts)} {profile.counts.posts === 1 ? "post" : "posts"}
           </p>
         </div>
       </header>
@@ -244,12 +244,13 @@ export function ProfileHeader({ profile, own }: { profile: Profile; own: boolean
                 <dd>
                   {href ? (
                     <Link href={href} className="group flex gap-1 hover:underline">
-                      <span className="font-medium tabular-nums">{n}</span>
+                      {/* rolls when you follow or unfollow, since the count moves optimistically */}
+                      <Count n={n} zero className="font-medium" />
                       <span className="capitalize text-muted">{k}</span>
                     </Link>
                   ) : (
                     <span className="flex gap-1">
-                      <span className="font-medium tabular-nums">{n}</span>
+                      <Count n={n} zero className="font-medium" />
                       <span className="capitalize text-muted">{k}</span>
                     </span>
                   )}
