@@ -4,6 +4,7 @@ import { Evaluation } from "./evaluation";
 import { Faq } from "./faq";
 import { Features } from "./features";
 import { Footer } from "./footer";
+import { Signature } from "./signature";
 import { Header } from "./header";
 import { Hero } from "./hero";
 import { Interview } from "./interview";
@@ -81,6 +82,7 @@ export function Landing({ signedIn }: { signedIn: boolean }) {
         <Faq />
       </main>
       <Footer cta={cta} />
+      <Signature />
     </div>
   );
 }

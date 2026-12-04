@@ -40,7 +40,7 @@ export function Footer({ cta }: { cta: { href: string; label: string } }) {
             Start hiring on signal
           </h2>
         </div>
-        <div className="flex flex-wrap gap-2.5">
+        <div className="grid grid-cols-2 gap-2.5 self-start md:self-auto">
           <DemoButton className={pillSecondary} />
           <Link href={cta.href} className={pillPrimary}>
             {cta.label}
