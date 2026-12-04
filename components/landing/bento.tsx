@@ -1,5 +1,6 @@
 import { BadgeCheck, Briefcase, Building2, FileDown, FileText, Search, Settings, Users } from "lucide-react";
 import type { ReactNode } from "react";
+import { Fit } from "./fit";
 import { lede, panel, strong, wrap } from "./ui";
 
 /* 2x2 bento after Rex: each cell is its own panel, a product window (or the 3D app icon) on top, two-tone copy below.
@@ -78,12 +79,24 @@ function Row({
 }
 
 /* jobs.tsx pipeline (left) + applicant-review.tsx (right). Wider than the cell and faded out on the right, like
-   Rex's sessions window */
+   Rex's sessions window. From lg it bleeds off the cell's edge; below, the same picture (a 750px window cut at 640)
+   is scaled down to fit, so phones see what the desktop shows. */
 function BothSides() {
+  return (
+    <>
+      <Fit width={640} height={374} className="overflow-x-clip lg:hidden">
+        <BothSidesWin className="w-[750px]" />
+      </Fit>
+      <BothSidesWin className="hidden w-[clamp(560px,52vw,760px)] shrink-0 lg:block" />
+    </>
+  );
+}
+
+function BothSidesWin({ className }: { className: string }) {
   return (
     <Win
       title="Senior Backend Engineer · 24 applicants"
-      className="w-[clamp(560px,52vw,760px)] shrink-0 [mask-image:linear-gradient(to_right,#000_50%,transparent_88%)]"
+      className={`${className} [mask-image:linear-gradient(to_right,#000_50%,transparent_88%)]`}
     >
       <div className="grid h-[340px] grid-cols-[minmax(0,42%)_minmax(0,1fr)]">
         <div className={`border-r ${hair} p-2`}>
@@ -149,60 +162,63 @@ const resumeLines = [
   ["w-2/3", ""],
 ] as const;
 
-/* Resume upload: the PDF on the left, the profile it filled on the right, export at the bottom */
+/* Resume upload: the PDF on the left, the profile it filled on the right, export at the bottom. Drawn at 560px
+   and scaled down in narrower cells (354 = 32 title bar + 320 + borders) */
 function Resume() {
   return (
-    <Win
-      title={
-        <>
-          <FileText strokeWidth={1.5} aria-hidden className="size-3.5" /> aarav-mehta-resume.pdf
-        </>
-      }
-      className="w-full max-w-[560px]"
-    >
-      <div className="grid h-[320px] grid-cols-2 gap-2 p-2">
-        <div className={`${pane} flex flex-col p-3`}>
-          <p className="mb-2 text-muted">resume.pdf</p>
-          <div className="flex flex-1 flex-col gap-1.5 rounded-sm bg-foreground/[0.04] p-3">
-            {resumeLines.map(([w, c], k) => (
-              <span key={k} className={`h-1 rounded-full ${c || "bg-foreground/15"} ${w}`} />
-            ))}
+    <Fit width={560} height={354}>
+      <Win
+        title={
+          <>
+            <FileText strokeWidth={1.5} aria-hidden className="size-3.5" /> aarav-mehta-resume.pdf
+          </>
+        }
+        className="w-[560px]"
+      >
+        <div className="grid h-[320px] grid-cols-2 gap-2 p-2">
+          <div className={`${pane} flex flex-col p-3`}>
+            <p className="mb-2 text-muted">resume.pdf</p>
+            <div className="flex flex-1 flex-col gap-1.5 rounded-sm bg-foreground/[0.04] p-3">
+              {resumeLines.map(([w, c], k) => (
+                <span key={k} className={`h-1 rounded-full ${c || "bg-foreground/15"} ${w}`} />
+              ))}
+            </div>
           </div>
-        </div>
-        <div className="grid grid-rows-[1fr_auto] gap-2">
-          <div className={`${pane} p-3`}>
-            <p className="mb-2 flex justify-between text-muted">
-              Profile <span className="text-success">14 fields filled</span>
-            </p>
-            <div className="flex items-center gap-2">
-              <Avatar i="AM" c="bg-emerald-600" size="size-7 text-[10px]" />
-              <span className="min-w-0">
-                <span className="block truncate text-[12px] text-foreground">Aarav Mehta</span>
-                <span className="block truncate text-muted">Product Designer · 6 years</span>
+          <div className="grid grid-rows-[1fr_auto] gap-2">
+            <div className={`${pane} p-3`}>
+              <p className="mb-2 flex justify-between text-muted">
+                Profile <span className="text-success">14 fields filled</span>
+              </p>
+              <div className="flex items-center gap-2">
+                <Avatar i="AM" c="bg-emerald-600" size="size-7 text-[10px]" />
+                <span className="min-w-0">
+                  <span className="block truncate text-[12px] text-foreground">Aarav Mehta</span>
+                  <span className="block truncate text-muted">Product Designer · 6 years</span>
+                </span>
+              </div>
+              <div className={`mt-2.5 border-t border-dashed ${hair} pt-2`}>
+                <p className="truncate text-foreground">Senior Product Designer</p>
+                <p className="truncate text-muted">Razorpay, 2022 to now</p>
+                <p className="mt-1.5 truncate text-foreground">Product Designer</p>
+                <p className="truncate text-muted">Swiggy, 2019 to 2022</p>
+              </div>
+              <div className="mt-2.5 flex flex-wrap gap-1">
+                <span className={chip}>Figma</span>
+                <span className={chip}>Design systems</span>
+                <span className={chip}>Prototyping</span>
+              </div>
+            </div>
+            <div className={`${pane} flex items-center justify-between gap-2 px-3 py-2`}>
+              <span className="truncate text-muted">ATS-friendly PDF</span>
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-foreground px-2 py-1 text-[10px] font-medium text-background">
+                <FileDown strokeWidth={1.75} aria-hidden className="size-3" />
+                Export PDF
               </span>
             </div>
-            <div className={`mt-2.5 border-t border-dashed ${hair} pt-2`}>
-              <p className="truncate text-foreground">Senior Product Designer</p>
-              <p className="truncate text-muted">Razorpay, 2022 to now</p>
-              <p className="mt-1.5 truncate text-foreground">Product Designer</p>
-              <p className="truncate text-muted">Swiggy, 2019 to 2022</p>
-            </div>
-            <div className="mt-2.5 flex flex-wrap gap-1">
-              <span className={chip}>Figma</span>
-              <span className={chip}>Design systems</span>
-              <span className={chip}>Prototyping</span>
-            </div>
-          </div>
-          <div className={`${pane} flex items-center justify-between gap-2 px-3 py-2`}>
-            <span className="truncate text-muted">ATS-friendly PDF</span>
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-foreground px-2 py-1 text-[10px] font-medium text-background">
-              <FileDown strokeWidth={1.75} aria-hidden className="size-3" />
-              Export PDF
-            </span>
           </div>
         </div>
-      </div>
-    </Win>
+      </Win>
+    </Fit>
   );
 }
 
@@ -212,7 +228,7 @@ const roles = [
   ["Data Analyst", "Bengaluru", "1w", 38],
 ] as const;
 
-/* company.tsx: nav rail, the page with its verified badge, open roles */
+/* company.tsx: nav rail, the page with its verified badge, open roles. Drawn at 600px, scaled like Resume */
 function Company() {
   const nav = [
     [Building2, "Overview", true],
@@ -221,57 +237,59 @@ function Company() {
     [Settings, "Settings", false],
   ] as const;
   return (
-    <Win
-      title={
-        <>
-          <Search strokeWidth={1.5} aria-hidden className="size-3.5" /> hirely.ai/company/northwind-labs
-        </>
-      }
-      className="w-full max-w-[600px]"
-    >
-      <div className="grid h-[320px] grid-cols-[110px_minmax(0,1fr)]">
-        <nav className={`flex flex-col gap-0.5 border-r ${hair} p-2`}>
-          {nav.map(([I, label, on]) => (
-            <span
-              key={label}
-              className={`flex items-center gap-1.5 rounded-md px-2 py-1.5 ${on ? "bg-foreground/[0.06] text-foreground" : "text-muted"}`}
-            >
-              <I strokeWidth={1.5} aria-hidden className="size-3.5 shrink-0" />
-              {label}
-            </span>
-          ))}
-        </nav>
-        <div className="min-w-0">
-          <div className="h-14 bg-[#2a3644] light:bg-[#dfe7ef]" />
-          <div className="px-3">
-            <span className="-mt-5 grid size-10 place-items-center rounded-lg border-2 border-[#141414] bg-[#0f766e] text-[13px] font-medium text-white light:border-white">
-              N
-            </span>
-            <p className="mt-1.5 flex items-center gap-1 text-[13px] text-foreground">
-              Northwind Labs
-              <BadgeCheck strokeWidth={1.75} aria-hidden className="size-3.5 shrink-0 text-link" />
-            </p>
-            <p className="text-muted">Verified by work email · northwindlabs.com</p>
-          </div>
-          <div className={`mx-3 mt-3 ${pane}`}>
-            <p className={`border-b ${hair} px-2.5 py-1.5 text-muted`}>3 open roles</p>
-            {roles.map(([role, place, age, n]) => (
-              <div
-                key={role}
-                className={`flex items-center gap-3 border-b border-dashed ${hair} px-2.5 py-1.5 last:border-0`}
+    <Fit width={600} height={354}>
+      <Win
+        title={
+          <>
+            <Search strokeWidth={1.5} aria-hidden className="size-3.5" /> hirely.ai/company/northwind-labs
+          </>
+        }
+        className="w-[600px]"
+      >
+        <div className="grid h-[320px] grid-cols-[110px_minmax(0,1fr)]">
+          <nav className={`flex flex-col gap-0.5 border-r ${hair} p-2`}>
+            {nav.map(([I, label, on]) => (
+              <span
+                key={label}
+                className={`flex items-center gap-1.5 rounded-md px-2 py-1.5 ${on ? "bg-foreground/[0.06] text-foreground" : "text-muted"}`}
               >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-foreground">{role}</span>
-                  <span className="block truncate text-muted">{place}</span>
-                </span>
-                <span className="shrink-0 text-muted tabular-nums">{n} applied</span>
-                <span className="w-5 shrink-0 text-right text-muted">{age}</span>
-              </div>
+                <I strokeWidth={1.5} aria-hidden className="size-3.5 shrink-0" />
+                {label}
+              </span>
             ))}
+          </nav>
+          <div className="min-w-0">
+            <div className="h-14 bg-[#2a3644] light:bg-[#dfe7ef]" />
+            <div className="px-3">
+              <span className="-mt-5 grid size-10 place-items-center rounded-lg border-2 border-[#141414] bg-[#0f766e] text-[13px] font-medium text-white light:border-white">
+                N
+              </span>
+              <p className="mt-1.5 flex items-center gap-1 text-[13px] text-foreground">
+                Northwind Labs
+                <BadgeCheck strokeWidth={1.75} aria-hidden className="size-3.5 shrink-0 text-link" />
+              </p>
+              <p className="text-muted">Verified by work email · northwindlabs.com</p>
+            </div>
+            <div className={`mx-3 mt-3 ${pane}`}>
+              <p className={`border-b ${hair} px-2.5 py-1.5 text-muted`}>3 open roles</p>
+              {roles.map(([role, place, age, n]) => (
+                <div
+                  key={role}
+                  className={`flex items-center gap-3 border-b border-dashed ${hair} px-2.5 py-1.5 last:border-0`}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-foreground">{role}</span>
+                    <span className="block truncate text-muted">{place}</span>
+                  </span>
+                  <span className="shrink-0 text-muted tabular-nums">{n} applied</span>
+                  <span className="w-5 shrink-0 text-right text-muted">{age}</span>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
-      </div>
-    </Win>
+      </Win>
+    </Fit>
   );
 }
 
@@ -285,7 +303,7 @@ function AppIcon() {
       alt=""
       loading="lazy"
       decoding="async"
-      className="size-[clamp(220px,24vw,340px)]"
+      className="size-[clamp(180px,24vw,340px)]"
     />
   );
 }
@@ -295,7 +313,7 @@ function Cell({ title, body, visual, bleed }: { title: string; body: string; vis
     <article className={`${panel} row-span-2 grid grid-cols-1 grid-rows-subgrid gap-0`}>
       <div
         aria-hidden
-        className={`flex min-h-[clamp(340px,36vw,560px)] items-center py-[clamp(40px,6vw,96px)] select-none ${bleed ? "pl-[clamp(20px,5vw,72px)]" : "justify-center px-[clamp(20px,5vw,72px)]"}`}
+        className={`flex min-h-[clamp(260px,36vw,560px)] items-center justify-center px-[clamp(20px,5vw,72px)] py-[clamp(32px,6vw,96px)] select-none ${bleed ? "lg:justify-start lg:pr-0" : ""}`}
       >
         {visual}
       </div>
