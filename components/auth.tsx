@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { errorText, providerIcons, providers } from "./auth-shared";
 import { LogoMark } from "./hero-logo";
+import { MadeBy } from "./made-by";
 import { CodeField } from "./input-otp";
 import { useClientValue } from "./kit";
 import { Loading, Skeleton, times } from "./skeleton";
@@ -117,6 +118,7 @@ export function Shell({
           )}
           {busy && children}
           {footer && <p className="mt-8 text-center text-sm text-muted">{footer}</p>}
+          <MadeBy className="mt-8 text-center" />
         </div>
       </div>
     </main>

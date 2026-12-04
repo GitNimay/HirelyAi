@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { DemoButton } from "@/components/demo-button";
 import { LogoMark } from "@/components/hero-logo";
+import { MadeBy } from "@/components/made-by";
 import { LEGAL_EMAIL } from "@/components/public-shell";
 import { ThemePicker } from "@/components/theme-picker";
 import { pillPrimary, pillSecondary, wrap } from "./ui";
@@ -89,6 +90,7 @@ export function Footer({ cta }: { cta: { href: string; label: string } }) {
           </span>
           <ThemePicker />
           <span>© 2026</span>
+          <MadeBy size="" />
         </nav>
       </div>
     </footer>
