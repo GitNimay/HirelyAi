@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { esc, layout, MUTED, p, SANS } from "./email";
+import { esc, layout, MUTED, p, SANS, type Art } from "./email";
 import {
   categoryOf,
   hasPreview,
@@ -12,6 +12,16 @@ import {
   type NotificationType,
 } from "./notification-format";
 import { groupOf } from "./notification-prefs";
+
+/**
+ * The illustrated pair at the top (public/email, the same art as the interview emails), by mood: the cheering pair for
+ * good news, the calm pair for hiring and screening updates, the playful pair for social activity and the summary.
+ */
+export function artOf(type: NotificationType): Art {
+  if (["app_shortlisted", "invite", "accept", "company_admin"].includes(type)) return "verify";
+  if (categoryOf(type) === "jobs") return "voice";
+  return "mcq";
+}
 
 /** What an email needs to know about a notification (a subset of lib/notifications.ts Notification). */
 export type MailItem = {
@@ -124,6 +134,7 @@ export function notificationEmail(n: MailItem, to: string, unsub: string) {
   return {
     subject,
     html: layout({
+      art: artOf(n.type),
       heading: esc(headingOf(n)),
       body,
       to,
@@ -211,6 +222,7 @@ export function digestEmail(items: MailItem[], total: number, to: string, unsub:
   return {
     subject,
     html: layout({
+      art: "mcq",
       heading: esc(heading),
       body:
         p("Here's what happened while you were away.", 28, `color:${MUTED}`) +

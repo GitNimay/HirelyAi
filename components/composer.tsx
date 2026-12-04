@@ -299,7 +299,7 @@ export function Composer({
             {media.error}
           </p>
         )}
-        <div className="mt-2 flex items-center justify-between max-sm:-ml-2">
+        <div className="-ml-2 mt-2 flex items-center justify-between">
           <MediaButtons draft={media} disabled={busy} />
           <div className="flex items-center gap-3">
             {focused && canPost && (

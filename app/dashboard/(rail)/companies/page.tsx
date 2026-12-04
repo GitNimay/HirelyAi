@@ -1,7 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import Link from "next/link";
 import { FluidList, fluidRow } from "@/lib/fluid-hover";
-import { btnOutline, CompanyLogo, Icon, icons, phoneIconAction } from "@/components/ui";
+import { btnOutline, CompanyLogo, fmt, Icon, icons, phoneIconAction } from "@/components/ui";
 import { myCompanies, searchCompanies, type CompanyCard } from "@/lib/companies";
 
 export const metadata = { title: "Companies | Hirely AI" };
@@ -68,7 +68,7 @@ function List({ title, items, empty }: { title: string; items: (CompanyCard & { 
                   <p className="truncate text-sm font-medium">{c.name}</p>
                   {c.tagline && <p className="truncate text-xs">{c.tagline}</p>}
                   <p className="truncate text-xs text-muted">
-                    {[c.industry, `${c.followers} ${c.followers === 1 ? "follower" : "followers"}`]
+                    {[c.industry, `${fmt(c.followers)} ${c.followers === 1 ? "follower" : "followers"}`]
                       .filter(Boolean)
                       .join(" · ")}
                   </p>

@@ -6,7 +6,7 @@ import { cache } from "react";
 import { AboutCompany, JobFacts, Prose } from "@/components/job-present";
 import { PublicShell, publicDate } from "@/components/public-shell";
 import { btnLg, btnPrimary } from "@/components/ui";
-import { JOB_TYPES, WORKPLACES } from "@/lib/job-fields";
+import { JOB_TYPES, jobWhere, WORKPLACES } from "@/lib/job-fields";
 import { getPublicJob } from "@/lib/jobs";
 
 type Props = { params: Promise<{ id: string }> };
@@ -31,7 +31,7 @@ export default async function PublicJobPage({ params }: Props) {
   const j = await load(id);
   if (!j) notFound();
 
-  const where = j.location ? `${j.location} (${WORKPLACES[j.workplace]})` : WORKPLACES[j.workplace];
+  const where = jobWhere(j.location, j.workplace);
   return (
     <PublicShell cta={j.closedAt ? "Find more jobs like this" : "Join to apply with your profile"}>
       <article>

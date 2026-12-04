@@ -333,9 +333,10 @@ button[aria-busy="true"] {
   grid-template-rows: 0fr;
   opacity: 0;
   pointer-events: none;
+  /* Under 250ms with a strong ease-out: a dropdown answers a click, so it should land before the eye settles on it */
   transition:
-    grid-template-rows 320ms cubic-bezier(0.4, 0, 0.2, 1),
-    opacity 240ms cubic-bezier(0.4, 0, 0.2, 1);
+    grid-template-rows 220ms cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 160ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 .dd[data-open] {
   grid-template-rows: 1fr;
@@ -350,17 +351,17 @@ button[aria-busy="true"] {
   opacity: 0;
   translate: 0 8px;
   transition:
-    opacity 320ms cubic-bezier(0.4, 0, 0.2, 1),
-    translate 320ms cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 200ms cubic-bezier(0.23, 1, 0.32, 1),
+    translate 200ms cubic-bezier(0.23, 1, 0.32, 1),
     background-color 120ms ease-out;
 }
 .dd[data-open] .dd-item {
   opacity: 1;
   translate: 0 0;
-  transition-delay: calc(var(--i, 0) * 40ms), calc(var(--i, 0) * 40ms), 0s;
+  transition-delay: calc(var(--i, 0) * 25ms), calc(var(--i, 0) * 25ms), 0s;
 }
 .menu-chevron {
-  transition: rotate 320ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition: rotate 200ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 [aria-expanded="true"] .menu-chevron {
   rotate: 180deg;
@@ -412,10 +413,15 @@ select option {
   }
 }
 
-/* Placeholder for a missing cover photo: fine diagonal lines, one direction, in the border color */
+/* Placeholder for a missing cover photo: fine diagonal lines, one direction, a shade under the border color so the
+   texture reads as paper rather than pattern */
 @utility cover-hatch {
   background-color: var(--background);
-  background-image: repeating-linear-gradient(45deg, var(--border) 0 1px, transparent 1px 12px);
+  background-image: repeating-linear-gradient(
+    45deg,
+    color-mix(in oklab, var(--border) 70%, transparent) 0 1px,
+    transparent 1px 12px
+  );
 }
 
 /* Toast action ("See it", "Again"): a glint sweeps across the label while the icon nudges or spins in step.
@@ -670,6 +676,118 @@ article.feed-card {
 }
 article.feed-card:has([aria-expanded="true"]) {
   content-visibility: visible;
+}
+
+/* Selected text in the link blue, softened so text stays readable in both themes */
+::selection {
+  background-color: color-mix(in oklab, var(--link) 30%, transparent);
+}
+
+/* Scrollbars: thin and in the border color, so the right rail and long menus don't show a heavy grey bar */
+html {
+  scrollbar-color: color-mix(in oklab, var(--muted) 45%, transparent) transparent;
+}
+:where(body *) {
+  scrollbar-width: thin;
+}
+
+/* Motion for things that change while you watch (components/kit.tsx Count, the feed, the nav badge).
+   One strong ease-out (enter fast, settle softly), all under 300ms so nothing waits on it. Reduced motion keeps the
+   fades and drops the travel: --rise goes to 0 rather than switching the animation off. */
+:root {
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --rise: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --rise: 0;
+  }
+}
+/* A counter rolls up when it grows and down when it shrinks (X-style); its wrapper clips it */
+.count-up {
+  animation: count-up 240ms var(--ease-out) both;
+}
+.count-down {
+  animation: count-down 240ms var(--ease-out) both;
+}
+/* A post, reply or row that just arrived: a short rise and fade, noticed without a jump */
+.enter-up {
+  animation: enter-up 260ms var(--ease-out) both;
+}
+/* Floating pills ("Show 3 new posts") drop in from where they'll sit */
+.enter-drop {
+  animation: enter-drop 280ms var(--ease-out) both;
+}
+/* An unread badge pops when its number changes */
+.badge-pop {
+  animation: badge-pop 280ms var(--ease-pop) both;
+}
+@keyframes count-up {
+  from {
+    opacity: 0;
+    translate: 0 calc(var(--rise) * 70%);
+  }
+}
+@keyframes count-down {
+  from {
+    opacity: 0;
+    translate: 0 calc(var(--rise) * -70%);
+  }
+}
+@keyframes enter-up {
+  from {
+    opacity: 0;
+    translate: 0 calc(var(--rise) * 6px);
+  }
+}
+@keyframes enter-drop {
+  from {
+    opacity: 0;
+    translate: 0 calc(var(--rise) * -8px);
+    scale: calc(1 - var(--rise) * 0.04);
+  }
+}
+@keyframes badge-pop {
+  from {
+    opacity: 0;
+    scale: calc(1 - var(--rise) * 0.5);
+  }
+}
+
+/* Something you just did, still on its way to the server (an optimistic reply): readable, but visibly not settled */
+.pending {
+  opacity: 0.6;
+  transition: opacity 200ms ease-out;
+}
+
+/* Photos get a hairline edge so they don't bleed into the page: pure black or white at 10%, never a tinted grey,
+   which would read as dirt on the edge. Inset, so it costs no space. */
+@utility img-outline {
+  outline: 1px solid light-dark(oklch(0 0 0 / 0.1), oklch(1 0 0 / 0.1));
+  outline-offset: -1px;
+}
+
+/* Headings balance their lines; paragraphs avoid a lone last word. Longhands, so `truncate` (nowrap) still wins. */
+@layer base {
+  :where(h1, h2, h3) {
+    text-wrap-style: balance;
+  }
+  :where(p, li, dd, blockquote) {
+    text-wrap-style: pretty;
+  }
+}
+
+/* Text fields: the focus border gains a soft halo in the same blue (Vercel, Linear), and both ease in rather than snap.
+   Keyed to the focus utilities every field already uses, so there's one rule instead of fourteen class lists.
+   Unlayered, so it beats `transition-colors` on the same element; fields that draw their own ring keep it. */
+:is(.focus\:border-ring, .focus-within\:border-ring):not(.focus\:ring-1) {
+  transition-property: border-color, box-shadow, background-color, color;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+}
+.focus\:border-ring:not(.focus\:ring-1):focus,
+.focus-within\:border-ring:focus-within {
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 18%, transparent);
 }
 
 /* ---------- Phones (< 40rem). Tablets and desktops never match these rules. ---------- */

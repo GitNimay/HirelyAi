@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/react";
 import {
+  createContext,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -15,7 +17,7 @@ import {
 import { FluidHoverHighlight, spring, useFluidHover } from "@/lib/fluid-hover";
 import { cn } from "@/lib/utils";
 import { useAgoTick } from "./clock";
-import { backBtn, btnDanger, btnGhost, btnLg, btnPrimary, Icon, icons } from "./ui";
+import { backBtn, btnDanger, btnGhost, btnLg, btnPrimary, fmt, Icon, icons } from "./ui";
 
 /** Shared client pieces: dialog, confirm, toasts, menu, tabs, back button, clamped text. */
 
@@ -771,6 +773,43 @@ export function Clamp({ lines = 5, className, children }: { lines?: number; clas
       )}
     </>
   );
+}
+
+/**
+ * A count that rolls up when it grows and down when it shrinks, like X's like and repost counters. Still on first
+ * render (a server-rendered number never animates in). Zero shows nothing by default, but the component stays
+ * mounted, so the first like still rolls in.
+ */
+export function Count({ n, zero = false, className }: { n: number; zero?: boolean; className?: string }) {
+  const [seen, setSeen] = useState({ n, dir: 0 });
+  // Derive the direction during render (React's "adjust state when a prop changes"), so the new digits mount already animating
+  if (seen.n !== n) setSeen({ n, dir: n > seen.n ? 1 : -1 });
+  if (n === 0 && !zero) return null;
+  return (
+    <span className={cn("inline-flex overflow-hidden tabular-nums", className)}>
+      <span key={n} className={seen.dir > 0 ? "count-up" : seen.dir < 0 ? "count-down" : undefined}>
+        {fmt(n)}
+      </span>
+    </span>
+  );
+}
+
+const Arriving = createContext(false);
+
+/** Wrap a live list: rows that mount after it did (pushed in realtime, or a switched tab) can rise in with
+ *  useArrival; the first paint stays still, so a server-rendered page never animates in. */
+export function Arrivals({ children }: { children: ReactNode }) {
+  const [on, setOn] = useState(false);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the point is to flip after the first commit
+  useEffect(() => setOn(true), []);
+  return <Arriving value={on}>{children}</Arriving>;
+}
+
+/** "enter-up" for a row that mounted inside <Arrivals> after the list itself, else "". Fixed at mount. */
+export function useArrival() {
+  const on = useContext(Arriving);
+  const [late] = useState(on);
+  return late ? "enter-up" : "";
 }
 
 /** Warn before a full page unload (refresh, close tab) while a form has unsaved changes. */

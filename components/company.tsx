@@ -30,7 +30,19 @@ import { field, Field } from "./form-field";
 import { ask, BackButton, leaveIfClean, Select, TabLabel, toast, useUnsavedGuard } from "./kit";
 import { uploadImage } from "./upload-image";
 import { cn } from "@/lib/utils";
-import { Avatar, backBtn, btnGhost, btnLg, btnOutline, btnPrimary, CompanyLogo, Icon, icons, phoneCompact } from "./ui";
+import {
+  Avatar,
+  backBtn,
+  btnGhost,
+  btnLg,
+  btnOutline,
+  btnPrimary,
+  CompanyLogo,
+  fmt,
+  Icon,
+  icons,
+  phoneCompact,
+} from "./ui";
 
 const errMsg = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong");
 const camera =
@@ -237,8 +249,8 @@ export function CompanyHeader({ company: c }: { company: Company }) {
               {[
                 c.industry,
                 c.hq,
-                `${followers} ${followers === 1 ? "follower" : "followers"}`,
-                c.counts.people > 0 && `${c.counts.people} on Hirely AI`,
+                `${fmt(followers)} ${followers === 1 ? "follower" : "followers"}`,
+                c.counts.people > 0 && `${fmt(c.counts.people)} on Hirely AI`,
               ]
                 .filter(Boolean)
                 .join(" · ")}

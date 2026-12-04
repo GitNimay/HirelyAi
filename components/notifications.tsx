@@ -326,7 +326,9 @@ function Row({
       transition={reduce ? { duration: 0 } : spring.moderate}
       style={{ overflow: "hidden" }}
       data-notif
-      className="group relative after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-dashed after:border-border last:after:hidden hover:after:hidden has-[+li:hover]:after:hidden"
+      // Unread rows carry a faint wash of the link blue (LinkedIn's cue); it fades out as the row is read.
+      // Translucent, so the fluid hover fill still shows through. The rail lists only unread, so it skips the wash.
+      className={`${!n.read && !compact ? "bg-link/[0.03] light:bg-link/[0.045]" : ""} transition-[background-color] duration-300 ease-out group relative after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-dashed after:border-border last:after:hidden hover:after:hidden has-[+li:hover]:after:hidden`}
     >
       <Link
         href={n.link}
@@ -357,7 +359,7 @@ function Row({
             n.body &&
             (QUOTE.includes(n.type) ? (
               <span
-                className={`mt-2.5 block break-words rounded-lg bg-surface px-3 py-2.5 max-sm:pr-8 text-sm text-foreground transition-colors group-hover:bg-surface-hover light:bg-surface-hover light:group-hover:bg-surface ${compact ? "truncate" : "line-clamp-3"}`}
+                className={`mt-2.5 block break-words rounded-lg bg-surface px-3 py-2.5 max-sm:mr-8 text-sm text-foreground transition-colors group-hover:bg-surface-hover light:bg-surface-hover light:group-hover:bg-surface ${compact ? "truncate" : "line-clamp-3"}`}
               >
                 {n.body}
               </span>
@@ -368,12 +370,18 @@ function Row({
           {n.type === "invite" && <span aria-hidden className="block h-11 max-sm:h-[52px]" />}
         </span>
         <span
-          className={`absolute right-4 flex flex-col items-end text-xs tabular-nums text-muted ${compact ? "top-3.5" : "top-4"}`}
+          // Unread is a quiet dot beside the time (one line, so the phones' always-visible clear button never meets it)
+          className={`absolute right-4 flex flex-row-reverse items-center gap-1.5 text-xs tabular-nums text-muted ${compact ? "top-3.5" : "top-4"}`}
         >
           <span className="whitespace-nowrap">
             <Ago at={n.at} />
           </span>
-          {!n.read && <span className="font-medium text-link">New</span>}
+          {!n.read && (
+            <>
+              <span className="sr-only">New</span>
+              <span aria-hidden className="size-1.5 rounded-full bg-link" />
+            </>
+          )}
         </span>
       </Link>
       {n.type === "invite" && first && (

@@ -23,7 +23,9 @@ export const p = (html: string, mb = 28, style = "") =>
   `<p style="margin:0 0 ${mb}px;font-family:${SANS};font-size:16px;line-height:26px;color:${INK};${style}">${html}</p>`;
 
 /** `reason` is HTML (it may carry unsubscribe links): escape anything user-supplied in it. No `art`: no illustration. */
-export function layout(o: { art?: keyof typeof ART; heading: string; body: string; to: string; reason: string }) {
+export type Art = keyof typeof ART;
+
+export function layout(o: { art?: Art; heading: string; body: string; to: string; reason: string }) {
   const url = env.APP_URL;
   const art = o.art
     ? `<img src="${url}/email/${o.art}.png" width="${ART[o.art][0]}" height="${ART[o.art][1]}" alt="" style="display:block;border:0;margin:0 0 28px -4px">\n`

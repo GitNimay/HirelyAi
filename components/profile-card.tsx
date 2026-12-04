@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Summary, Viewer } from "@/lib/profile";
 import { FluidList } from "@/lib/fluid-hover";
-import { Avatar, CompanyLogo } from "./ui";
+import { Avatar, CompanyLogo, fmt } from "./ui";
 
 /** The feed identity card, on the right: cover, photo, name, headline, current company, then network counts. */
 export function ProfileCard({ me, summary: s }: { me: Viewer; summary: Summary }) {
@@ -42,7 +42,7 @@ export function ProfileCard({ me, summary: s }: { me: Viewer; summary: Summary }
               data-stat
               className="relative block px-4 py-3 outline-none focus-visible:bg-surface light:focus-visible:bg-surface-hover"
             >
-              <span className="block text-base font-semibold tabular-nums">{n}</span>
+              <span className="block text-base font-semibold tabular-nums">{fmt(n)}</span>
               <span className="block text-xs text-muted">{label}</span>
             </Link>
           </li>

@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
-import { DIGEST_MAX, digestEmail, notificationEmail, subjectOf, type MailItem } from "./notification-email";
+import { artOf, DIGEST_MAX, digestEmail, notificationEmail, subjectOf, type MailItem } from "./notification-email";
 
 beforeEach(() => {
   env.APP_URL = "https://hire.test";
@@ -91,5 +91,27 @@ describe("digestEmail", () => {
 
   it("uses the notification's own subject when there's just one", () => {
     expect(digestEmail([item()], 1, "a@b.c", unsub, "daily").subject).toBe("Ada commented on your post");
+  });
+});
+
+describe("artOf", () => {
+  it.each([
+    ["app_shortlisted", "verify"],
+    ["invite", "verify"],
+    ["app_rejected", "voice"],
+    ["applicant", "voice"],
+    ["interview_due", "voice"],
+    ["mention", "mcq"],
+    ["follow", "mcq"],
+  ] as const)("illustrates %s with the %s pair", (type, art) => {
+    expect(artOf(type)).toBe(art);
+  });
+
+  it("puts the illustration at the top of every notification email and the summary", () => {
+    const m = notificationEmail(item({ type: "app_shortlisted", body: "Designer" }), "a@b.c", "https://hire.test/u");
+    expect(m.html).toContain('src="https://hire.test/email/verify.png"');
+    expect(digestEmail([item()], 1, "a@b.c", "https://hire.test/u", "daily").html).toContain(
+      'src="https://hire.test/email/mcq.png"',
+    );
   });
 });
