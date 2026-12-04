@@ -3,8 +3,8 @@ import { btnLg, btnOutline, btnPrimary } from "@/components/ui";
 /* Landing page building blocks. The page is a stack of rounded panels on the page colour, 8px apart
    (after superlogical.com's Rex page). Every section imports its type and buttons from here so they stay in step. */
 
-/** Content column inside a panel: same left edge as the header logo at every width */
-export const wrap = "mx-auto w-full max-w-[1320px] px-[clamp(20px,5vw,72px)]";
+/** Content column inside a panel: same left edge as the header logo at every width. The page itself is capped (index.tsx), so panels never outgrow it. */
+export const wrap = "w-full px-[clamp(20px,5vw,72px)]";
 /** One rounded panel. Sections set their own vertical padding (usually `pad`). */
 export const panel = "overflow-hidden rounded-[clamp(14px,1.1vw,20px)] bg-surface";
 /** Vertical rhythm inside a panel */
