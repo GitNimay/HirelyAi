@@ -25,7 +25,8 @@ import { uploadImage } from "./upload-image";
 import { ask, BackButton, leaveIfClean, TabLabel, toast, useUnsavedGuard } from "./kit";
 import { PendingButton } from "./network";
 import { MediaTilesSkeleton, RepliesSkeleton } from "./skeleton";
-import { ago, Avatar, backBtn, btn, btnGhost, btnOutline, btnPrimary, Icon, icons } from "./ui";
+import { cn } from "@/lib/utils";
+import { ago, Avatar, backBtn, btn, btnGhost, btnOutline, btnPrimary, Icon, icons, phoneCompact } from "./ui";
 import { useRealtime } from "./use-realtime";
 
 const errMsg = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong");
@@ -99,7 +100,7 @@ export function ProfileHeader({ profile, own }: { profile: Profile; own: boolean
     none: (
       <button
         type="button"
-        className={`${btnPrimary} min-h-10 sm:min-h-0`}
+        className={cn(btnPrimary, phoneCompact)}
         disabled={busy}
         onClick={() => run({ connection: "sent" }, () => actions.connect(profile.id), true)}
       >
@@ -116,7 +117,7 @@ export function ProfileHeader({ profile, own }: { profile: Profile; own: boolean
     received: (
       <button
         type="button"
-        className={`${btnPrimary} min-h-10 sm:min-h-0`}
+        className={cn(btnPrimary, phoneCompact)}
         disabled={busy}
         onClick={() => run({ connection: "connected", following: true }, () => actions.acceptInvite(profile.id), true)}
       >
@@ -127,7 +128,7 @@ export function ProfileHeader({ profile, own }: { profile: Profile; own: boolean
       <button
         type="button"
         title="Remove connection"
-        className={`${btnOutline} min-h-10 sm:min-h-0`}
+        className={cn(btnOutline, phoneCompact)}
         disabled={busy}
         onClick={async () =>
           (await ask({
@@ -170,7 +171,7 @@ export function ProfileHeader({ profile, own }: { profile: Profile; own: boolean
             </div>
             <div className="flex min-w-0 flex-wrap justify-end gap-2 pt-3">
               {own ? (
-                <Link href="/settings/profile" className={`${btnOutline} min-h-10 sm:min-h-0`}>
+                <Link href="/settings/profile" className={cn(btnOutline, phoneCompact)}>
                   <Icon d={icons.edit} size={14} />
                   Edit profile
                 </Link>
@@ -180,7 +181,7 @@ export function ProfileHeader({ profile, own }: { profile: Profile; own: boolean
                   <button
                     type="button"
                     aria-pressed={rel.following}
-                    className={`${btnOutline} min-h-10 sm:min-h-0`}
+                    className={cn(btnOutline, phoneCompact)}
                     disabled={busy}
                     onClick={follow}
                   >
@@ -784,7 +785,7 @@ export function FollowList({
                   aria-pressed={p.iFollow}
                   disabled={busy === p.id}
                   onClick={() => follow(p)}
-                  className={`${p.iFollow ? btnOutline : btnPrimary} min-h-10 sm:min-h-0`}
+                  className={cn(p.iFollow ? btnOutline : btnPrimary, phoneCompact)}
                 >
                   {p.iFollow ? "Following" : "Follow"}
                 </button>

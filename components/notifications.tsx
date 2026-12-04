@@ -10,7 +10,8 @@ import type { Notification } from "@/lib/notifications";
 import { ask, setParam, Tabs, toast, useClientValue } from "./kit";
 import { NotificationRowsSkeleton } from "./skeleton";
 import { Ago } from "./clock";
-import { Avatar, btnGhost, btnOutline, btnPrimary, Icon, icons, type IconDef } from "./ui";
+import { cn } from "@/lib/utils";
+import { Avatar, btnGhost, btnOutline, btnPrimary, Icon, type IconDef, icons, phoneCompact } from "./ui";
 import { useRealtime, type ClientEvent } from "./use-realtime";
 
 type Page = { items: Notification[]; next: string | null };
@@ -349,10 +350,10 @@ function Row({
       </Link>
       {n.type === "invite" && first && (
         <div className={`absolute ${compact ? "bottom-3.5" : "bottom-4"} ${indent} flex gap-2`}>
-          <button type="button" className={btnOutline} disabled={busy} onClick={() => answer(false)}>
+          <button type="button" className={cn(btnOutline, phoneCompact)} disabled={busy} onClick={() => answer(false)}>
             Ignore
           </button>
-          <button type="button" className={btnPrimary} disabled={busy} onClick={() => answer(true)}>
+          <button type="button" className={cn(btnPrimary, phoneCompact)} disabled={busy} onClick={() => answer(true)}>
             Accept
           </button>
         </div>

@@ -18,7 +18,7 @@ import { ask, Clamp, Menu, Modal, scrollToTop, setParam, Tabs, toast } from "./k
 import { FeedVideo } from "./feed-video";
 import { ReactionButton } from "./reaction-button";
 import { CommentsSkeleton, PostsSkeleton } from "./skeleton";
-import { ago, Avatar, btnGhost, btnOutline, btnPrimary, CompanyLogo, Icon, icons, menuItem } from "./ui";
+import { ago, Avatar, btnGhost, btnOutline, btnPrimary, CompanyLogo, Icon, icons, menuItem, phoneCompact } from "./ui";
 import { useRealtime } from "./use-realtime";
 
 type Viewer = { id: string; name: string; imageUrl?: string };
@@ -548,7 +548,7 @@ const PostCard = memo(function PostCard({
             <button
               type="button"
               onClick={() => follow(p.author.id)}
-              className={cn(p.following ? btnOutline : btnPrimary, "rounded-full px-4")}
+              className={cn(p.following ? btnOutline : btnPrimary, phoneCompact, "rounded-full px-4")}
             >
               {p.following ? "Following" : "Follow"}
             </button>

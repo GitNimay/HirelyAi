@@ -25,7 +25,8 @@ export function nextChrome(s: ChromeState, y: number, end: number, phone: boolea
 /**
  * Pages that show the floating compose button on phones: where posting is the natural next step. Jobs, companies and
  * settings have their own primary action, and a second floating "+" there would read as "post a job" or
- * "create a page" (or cover a form's submit button).
+ * "create a page" (or cover a form's submit button). On a profile it shows only over posts: on the follower lists and
+ * the resume tab it would sit on the Follow buttons and the visibility switches.
  */
 export const showsFab = (pathname: string) =>
-  /^\/dashboard(\/(network|notifications|post\/[^/]+))?$|^\/in\//.test(pathname);
+  /^\/dashboard(\/(network|notifications|post\/[^/]+))?$|^\/in\/[^/]+(\/(replies|media|likes))?$/.test(pathname);

@@ -54,7 +54,9 @@ describe("showsFab (floating compose button on phones)", () => {
     "/dashboard/notifications",
     "/dashboard/post/p_1",
     "/in/nimesh",
-    "/in/nimesh/resume",
+    "/in/nimesh/replies",
+    "/in/nimesh/media",
+    "/in/nimesh/likes",
   ])("shows on %s, where posting is the next step", (path) => expect(showsFab(path)).toBe(true));
 
   it.each([
@@ -67,5 +69,9 @@ describe("showsFab (floating compose button on phones)", () => {
     "/settings/profile",
     "/settings/account",
     "/dashboard/post/p_1/extra",
-  ])("stays off %s, which has its own primary action", (path) => expect(showsFab(path)).toBe(false));
+    "/in/nimesh/resume",
+    "/in/nimesh/about",
+    "/in/nimesh/followers",
+    "/in/nimesh/following",
+  ])("stays off %s, where it would cover the page's own actions", (path) => expect(showsFab(path)).toBe(false));
 });
