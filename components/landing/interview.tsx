@@ -1,134 +1,15 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Logo, Orb, cx, useReducedMotion } from "../hero-screens/shared";
+import { Doodle, type DoodleName } from "./doodles";
 import { fitScale, useFitOn } from "./fit";
 import { caption, featBody, featTitle, lede, pad, panel, strong, wrap } from "./ui";
 
-/* The AI first interview. Left: the copy and two feature icons, drawn here so their parts can move (evaluation.tsx
-   imports the other pair). Right: the real voice round, replicated. */
+/* The AI first interview. Left: the copy and two feature doodles (doodles.tsx). Right: the real voice round, replicated. */
 
-/* ---- Feature icons: one family. Line icons with one moving part each ---- */
-
-export const iconCss = `
-.fi{display:block;width:32px;height:32px;overflow:visible}
-.fi *{transform-box:view-box}
-.fi-bar{transform-box:fill-box;transform-origin:center;transform:scaleY(var(--h));animation:fi-bar 1.5s ease-in-out var(--d) infinite}
-.fi-hand{transform-origin:12px 13.5px;animation:fi-sweep 5s cubic-bezier(.65,0,.35,1) infinite}
-.fi-needle{transform-origin:12px 16px;transform:rotate(28deg);animation:fi-swing 6s ease-in-out infinite}
-.fi-beam{transform-origin:12px 7px;animation:fi-tip 5s ease-in-out infinite}
-.fi-pan-l{transform-origin:4px 7px;animation:fi-untip 5s ease-in-out infinite}
-.fi-pan-r{transform-origin:20px 7px;animation:fi-untip 5s ease-in-out infinite}
-.fi-off *{animation-play-state:paused!important}
-@media (hover:hover) and (pointer:fine){
-.fi-host:hover .fi-bar{animation-duration:.7s}
-.fi-host:hover .fi-hand{animation-duration:1.8s}
-.fi-host:hover .fi-needle{animation-duration:2.4s}
-.fi-host:hover :is(.fi-beam,.fi-pan-l,.fi-pan-r){animation-duration:2s}
-}
-@keyframes fi-bar{0%,100%{transform:scaleY(.3)}50%{transform:scaleY(1)}}
-@keyframes fi-sweep{0%{transform:rotate(0)}80%,100%{transform:rotate(360deg)}}
-@keyframes fi-swing{0%,100%{transform:rotate(-58deg)}30%{transform:rotate(38deg)}55%{transform:rotate(16deg)}80%{transform:rotate(52deg)}}
-@keyframes fi-tip{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(5deg)}}
-@keyframes fi-untip{0%,100%{transform:rotate(7deg)}50%{transform:rotate(-5deg)}}
-@media (prefers-reduced-motion:reduce){.fi *{animation:none!important}.fi-beam{transform:rotate(-4deg)}.fi-pan-l,.fi-pan-r{transform:rotate(4deg)}}
-`;
-
-/* Icons loop forever, so each pauses while off screen */
-function useOffscreenPause() {
-  const ref = useRef<SVGSVGElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const io = new IntersectionObserver(([e]) => el.classList.toggle("fi-off", !e.isIntersecting));
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
-  return ref;
-}
-
-const stroke = { fill: "none", strokeWidth: 1.25, strokeLinecap: "round", strokeLinejoin: "round" } as const;
-
-export function WaveIcon() {
-  const ref = useOffscreenPause();
-  const bars = [
-    [4, 0.3, "-0.9s"],
-    [8, 0.65, "-0.4s"],
-    [12, 1, "0s"],
-    [16, 0.55, "-0.7s"],
-    [20, 0.3, "-1.1s"],
-  ] as const;
-  return (
-    <svg ref={ref} viewBox="0 0 24 24" aria-hidden className="fi" {...stroke} strokeWidth={1.5}>
-      <g stroke="currentColor">
-        {bars.map(([x, h, d]) => (
-          <line
-            key={x}
-            x1={x}
-            x2={x}
-            y1="4"
-            y2="20"
-            className="fi-bar"
-            opacity={0.45 + h * 0.55}
-            style={{ "--h": h, "--d": d } as React.CSSProperties}
-          />
-        ))}
-      </g>
-    </svg>
-  );
-}
-
-export function StopwatchIcon() {
-  const ref = useOffscreenPause();
-  return (
-    <svg ref={ref} viewBox="0 0 24 24" aria-hidden className="fi" stroke="currentColor" {...stroke}>
-      <circle cx="12" cy="13.5" r="8" />
-      <path d="M10 2.5h4M12 2.5v3" />
-      <path d="m18.4 7.6 1.2-1.2" opacity={0.5} />
-      <g className="fi-hand">
-        <line x1="12" y1="13.5" x2="12" y2="8.5" strokeWidth="1.75" />
-      </g>
-      <circle cx="12" cy="13.5" r="1.1" fill="currentColor" stroke="none" />
-    </svg>
-  );
-}
-
-export function GaugeIcon() {
-  const ref = useOffscreenPause();
-  return (
-    <svg ref={ref} viewBox="0 0 24 24" aria-hidden className="fi" stroke="currentColor" {...stroke}>
-      <path d="M3 16a9 9 0 0 1 18 0" strokeWidth="1.75" opacity={0.4} />
-      <g className="fi-needle">
-        <line x1="12" y1="16" x2="12" y2="8.5" />
-      </g>
-      <circle cx="12" cy="16" r="1.3" fill="currentColor" stroke="none" />
-    </svg>
-  );
-}
-
-export function ScaleIcon() {
-  const ref = useOffscreenPause();
-  const pan = (x: number, o: number, cls: string) => (
-    <g className={cls} opacity={o} style={{ fill: "color-mix(in srgb, currentColor 20%, transparent)" }}>
-      <path d={`M${x} 7 ${x - 2.5} 14M${x} 7l2.5 7`} fill="none" />
-      <path d={`M${x - 2.5} 14a2.5 2.5 0 0 0 5 0z`} />
-    </g>
-  );
-  return (
-    <svg ref={ref} viewBox="0 0 24 24" aria-hidden className="fi" stroke="currentColor" {...stroke}>
-      <path d="M12 7v14M8 21h8" />
-      <g className="fi-beam">
-        <path d="M4 7h16" />
-        {pan(4, 1, "fi-pan-l")}
-        {pan(20, 0.55, "fi-pan-r")}
-      </g>
-      <circle cx="12" cy="7" r="1.1" fill="currentColor" stroke="none" />
-    </svg>
-  );
-}
-
-const FEATURES = [
-  { Icon: WaveIcon, title: "Voice interview", body: "A spoken first round. Nothing to schedule." },
-  { Icon: StopwatchIcon, title: "Timed assessment", body: "Or swap in a timed multiple-choice test." },
+const FEATURES: { doodle: DoodleName; title: string; body: string }[] = [
+  { doodle: "bubble", title: "Voice interview", body: "A spoken first round. Nothing to schedule." },
+  { doodle: "hourglass", title: "Timed assessment", body: "Or swap in a timed multiple-choice test." },
 ];
 
 /* ---- The voice round ---- */
@@ -306,7 +187,6 @@ function VoiceMock() {
 export function Interview() {
   return (
     <section aria-labelledby="interview-title" className="grid gap-2 lg:grid-cols-2">
-      <style>{iconCss}</style>
       <div className={`${panel} flex items-center`}>
         <div className={`${wrap} ${pad}`}>
           <h2 id="interview-title" className={`${lede} max-w-[34ch]`}>
@@ -316,9 +196,9 @@ export function Interview() {
             An AI voice agent talks to each applicant for about five minutes, any time before the closing date.
           </p>
           <div className="mt-[clamp(36px,5vw,64px)] grid grid-cols-2 gap-x-6 gap-y-10 sm:gap-8">
-            {FEATURES.map(({ Icon: FeatIcon, title, body }) => (
-              <div key={title} className="fi-host">
-                <FeatIcon />
+            {FEATURES.map(({ doodle, title, body }) => (
+              <div key={title} className="doodle-host">
+                <Doodle name={doodle} />
                 <h3 className={`${featTitle} mt-5`}>{title}</h3>
                 <p className={`${featBody} mt-1.5`}>{body}</p>
               </div>
