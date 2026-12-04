@@ -331,7 +331,7 @@ function Row({
             n.body &&
             (QUOTE.includes(n.type) ? (
               <span
-                className={`mt-2.5 block break-words rounded-lg bg-surface px-3 py-2.5 max-sm:pr-8 text-sm text-foreground transition-colors group-hover:bg-surface-hover light:bg-surface-hover light:group-hover:bg-surface ${compact ? "truncate" : "line-clamp-3"}`}
+                className={`mt-2.5 block break-words rounded-lg bg-surface px-3 py-2.5 max-sm:mr-8 text-sm text-foreground transition-colors group-hover:bg-surface-hover light:bg-surface-hover light:group-hover:bg-surface ${compact ? "truncate" : "line-clamp-3"}`}
               >
                 {n.body}
               </span>
@@ -342,16 +342,16 @@ function Row({
           {n.type === "invite" && <span aria-hidden className="block h-11 max-sm:h-[52px]" />}
         </span>
         <span
-          // Phones: unread is a dot beside the time, one line, so the always-visible clear button below never meets it
-          className={`absolute right-4 flex flex-col items-end text-xs tabular-nums text-muted max-sm:flex-row-reverse max-sm:items-center max-sm:gap-1.5 ${compact ? "top-3.5" : "top-4"}`}
+          // Unread is a quiet dot beside the time (one line, so the phones' always-visible clear button never meets it)
+          className={`absolute right-4 flex flex-row-reverse items-center gap-1.5 text-xs tabular-nums text-muted ${compact ? "top-3.5" : "top-4"}`}
         >
           <span className="whitespace-nowrap">
             <Ago at={n.at} />
           </span>
           {!n.read && (
             <>
-              <span className="font-medium text-link max-sm:sr-only">New</span>
-              <span aria-hidden className="size-2 rounded-full bg-link sm:hidden" />
+              <span className="sr-only">New</span>
+              <span aria-hidden className="size-1.5 rounded-full bg-link" />
             </>
           )}
         </span>

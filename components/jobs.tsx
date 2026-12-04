@@ -12,6 +12,7 @@ import {
   POSTED,
   RESUME_TYPE,
   STATUSES,
+  jobWhere,
   WORKPLACES,
   type AppStatus,
   type ExportFormat,
@@ -73,7 +74,7 @@ function posted(ms: number) {
   const a = ago(ms);
   return a === "now" ? "Just now" : /^\d/.test(a) ? `${a} ago` : a;
 }
-const where = (j: Job) => (j.location ? `${j.location} (${WORKPLACES[j.workplace]})` : WORKPLACES[j.workplace]);
+const where = (j: Job) => jobWhere(j.location, j.workplace);
 /** Cache key for a tab's list: Search depends on its filters, the others don't. */
 const listKey = (t: Tab, f: JobFilters) => (t === "search" ? `search:${JSON.stringify(f)}` : t);
 const applicantsText = (n: number) => (n === 0 ? "Be an early applicant" : `${n} applicant${n === 1 ? "" : "s"}`);
