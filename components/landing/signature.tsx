@@ -47,6 +47,7 @@ async function drawLockup() {
 
 // Lockup width / height in Geist, so the space is reserved before the image exists (no layout shift).
 const RATIO = 4.72;
+const SHOWN = 0.55; // only the top 55% shows: the lockup runs off the bottom of the page
 
 /* Closing brand signature under the footer: mark + name run through Paper's heatmap shader, edge to edge.
    Perf: nothing loads or runs until the footer is within ~1 screen; image prep waits for an idle frame;
@@ -78,8 +79,8 @@ export function Signature() {
       ref={ref}
       role="img"
       aria-label={NAME}
-      className="mt-[clamp(48px,8vw,128px)] px-[1vw]"
-      style={{ aspectRatio: ratio }}
+      className="mt-[clamp(48px,8vw,128px)] overflow-hidden px-[1vw]"
+      style={{ aspectRatio: ratio / SHOWN }}
     >
       {img && (
         <Suspense>
