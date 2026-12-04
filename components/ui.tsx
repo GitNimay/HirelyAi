@@ -61,6 +61,10 @@ export const btnPrimary = `${btn} tx-primary`;
 export const btnOutline = `${btn} tx-secondary`;
 export const btnGhost = `${btn} text-muted hover:bg-surface-hover hover:text-foreground active:bg-surface`;
 export const btnDanger = `${btn} tx-danger`;
+/** Phones: a header's labelled outline action ("+ Post a job") folds to a quiet round 40px icon button, flush with
+ *  the header's edge. Pair with a label wrapped in `<span className="max-sm:sr-only">`. Wider screens are untouched. */
+export const phoneIconAction =
+  "max-sm:-mr-2.5 max-sm:size-10 max-sm:rounded-full max-sm:px-0 max-sm:bg-none! max-sm:shadow-none! max-sm:hover:bg-surface-hover max-sm:[&_svg]:size-5";
 /** Form controls are 40px (Geist medium); toolbar and inline buttons stay 32px on desktop (`btn`, 40px on phones). */
 export const btnLg = "h-10 px-4";
 /** Icon-only back button in sticky page headers: 32px target, optically aligned to the header's padding. */

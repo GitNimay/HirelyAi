@@ -328,12 +328,12 @@ function Row({
             n.body &&
             (QUOTE.includes(n.type) ? (
               <span
-                className={`mt-2.5 block break-words rounded-lg bg-surface px-3 py-2.5 text-sm text-foreground transition-colors group-hover:bg-surface-hover light:bg-surface-hover light:group-hover:bg-surface ${compact ? "truncate" : "line-clamp-3"}`}
+                className={`mt-2.5 block break-words rounded-lg bg-surface px-3 py-2.5 max-sm:pr-8 text-sm text-foreground transition-colors group-hover:bg-surface-hover light:bg-surface-hover light:group-hover:bg-surface ${compact ? "truncate" : "line-clamp-3"}`}
               >
                 {n.body}
               </span>
             ) : (
-              <span className="mt-1 block truncate text-xs text-muted">{n.body}</span>
+              <span className="mt-1 block truncate text-xs text-muted max-sm:pr-8">{n.body}</span>
             ))}
           {/* Room for the invite buttons, which sit outside the link (no buttons inside an <a>) */}
           {n.type === "invite" && <span aria-hidden className="block h-11 max-sm:h-[52px]" />}
@@ -362,7 +362,7 @@ function Row({
         title="Clear notification"
         aria-label="Clear notification"
         onClick={() => onRemove(n)}
-        className={`${btnGhost} absolute ${compact ? "bottom-2" : "bottom-3"} right-2 min-h-10 min-w-10 px-2 sm:right-3 sm:min-h-0 sm:min-w-0 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100`}
+        className={`${btnGhost} absolute ${compact ? "bottom-2" : "bottom-3"} right-2 min-h-10 min-w-10 px-2 max-sm:bottom-0 sm:right-3 sm:min-h-0 sm:min-w-0 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100`}
       >
         <Icon d={icons.close} size={14} />
       </button>

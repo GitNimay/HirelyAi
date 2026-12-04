@@ -763,7 +763,8 @@ export function Clamp({ lines = 5, className, children }: { lines?: number; clas
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="mt-0.5 text-sm font-medium text-muted hover:text-foreground hover:underline"
+          // Phones: an invisible 44px-tall hit area around the short label
+          className="mt-0.5 text-sm font-medium text-muted hover:text-foreground hover:underline max-sm:relative max-sm:before:absolute max-sm:before:-inset-x-2 max-sm:before:-inset-y-3"
         >
           …more
         </button>
