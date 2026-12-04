@@ -17,24 +17,30 @@ export const spring = {
 };
 
 export type Rect = { top: number; left: number; width: number; height: number };
-type Span = { start: number; size: number };
+type Span = { start: number; size: number; cross?: Span }; // cross: the other axis, for grids
 type ItemCache = { items: HTMLElement[]; spans: Span[] };
 
-/** The item the pointer is inside wins; otherwise the one whose center is nearest along the axis. */
-function pickNearest(point: number, spans: readonly Span[]) {
+/** The item the pointer is inside wins; otherwise the one whose center is nearest (along the axis, or in the plane for a grid). */
+function pickNearest(point: number, spans: readonly Span[], cross?: number) {
   let nearest: number | null = null;
   let best = Infinity;
+  const off = (p: number, { start, size }: Span) => Math.abs(p - (start + size / 2));
+  const inside = (p: number, { start, size }: Span) => p >= start && p <= start + size;
   for (let i = 0; i < spans.length; i++) {
-    const { start, size } = spans[i];
-    if (point >= start && point <= start + size) return i;
-    const d = Math.abs(point - (start + size / 2));
+    const s = spans[i];
+    if (inside(point, s) && (cross === undefined || !s.cross || inside(cross, s.cross))) return i;
+    const d = Math.hypot(off(point, s), cross !== undefined && s.cross ? off(cross, s.cross) : 0);
     if (d < best) [best, nearest] = [d, i];
   }
   return nearest;
 }
 
 /** Viewport spans for hit-testing. Measured on pointer entry; dropped on scroll, resize, or a DOM edit while the pointer is inside. */
-function useHoverSpans<T extends HTMLElement>(container: RefObject<T | null>, selector: string, axis: "x" | "y") {
+function useHoverSpans<T extends HTMLElement>(
+  container: RefObject<T | null>,
+  selector: string,
+  axis: "x" | "y" | "xy",
+) {
   const cache = useRef<ItemCache | null>(null);
   const stop = useRef<(() => void) | null>(null);
   const read = () => {
@@ -48,7 +54,9 @@ function useHoverSpans<T extends HTMLElement>(container: RefObject<T | null>, se
       items,
       spans: items.map((el) => {
         const r = el.getBoundingClientRect();
-        return axis === "x" ? { start: r.left, size: r.width } : { start: r.top, size: r.height };
+        const y = { start: r.top, size: r.height };
+        if (axis === "xy") return { ...y, cross: { start: r.left, size: r.width } };
+        return axis === "x" ? { start: r.left, size: r.width } : y;
       }),
     };
     cache.current = next;
@@ -91,7 +99,7 @@ function useHoverSpans<T extends HTMLElement>(container: RefObject<T | null>, se
  */
 export function useFluidHover<T extends HTMLElement>(
   container: RefObject<T | null>,
-  { selector, axis = "y", gapClick = true }: { selector: string; axis?: "x" | "y"; gapClick?: boolean },
+  { selector, axis = "y", gapClick = true }: { selector: string; axis?: "x" | "y" | "xy"; gapClick?: boolean },
 ) {
   const [active, setActive] = useState<{ el: HTMLElement; rect: Rect } | null>(null);
   const [session, setSession] = useState(0); // bumps per pointer entry so the highlight fades in fresh instead of sliding from the last spot
@@ -151,7 +159,7 @@ export function useFluidHover<T extends HTMLElement>(
         frame.current = null;
         const cached = spans.cache.current ?? spans.read();
         if (!cached) return show(null);
-        const i = pickNearest(point, cached.spans);
+        const i = pickNearest(point, cached.spans, axis === "xy" ? e.clientX : undefined);
         show(i === null ? null : cached.items[i]);
       });
     },

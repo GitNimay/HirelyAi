@@ -344,13 +344,13 @@ export function Network({ initial, initialTab = "grow" }: { initial: Net; initia
                   <Empty>No suggestions right now. Check back as more people join.</Empty>
                 ) : (
                   <>
-                    <ul className="grid grid-cols-2 gap-2 px-4 sm:grid-cols-3">
+                    <Cards>
                       {net.suggestions.slice(0, shown).map((p) => (
                         <SuggestionCard key={p.id} person={p} onDismiss={() => dismiss(p)}>
                           {personAction(p)}
                         </SuggestionCard>
                       ))}
-                    </ul>
+                    </Cards>
                     {net.suggestions.length > shown && (
                       <div className="px-4 pt-2">
                         <button
@@ -558,6 +558,21 @@ function Row({ person: p, meta, children }: { person: Person; meta: ReactNode; c
   );
 }
 
+/** The suggestion grid: one outline springs from card to card under the cursor, painted over them so it shows on filled cards. */
+function Cards({ children }: { children: React.ReactNode }) {
+  const grid = useRef<HTMLUListElement>(null);
+  const hover = useFluidHover(grid, { selector: "[data-card]", axis: "xy", gapClick: false });
+  return (
+    <ul ref={grid} {...hover.handlers} className="relative grid grid-cols-2 gap-3 px-4 pt-1 sm:grid-cols-3">
+      {children}
+      <FluidHoverHighlight
+        hover={hover}
+        className="z-10 rounded-lg bg-foreground/[0.03] ring-1 ring-foreground/20 light:bg-foreground/[0.02]"
+      />
+    </ul>
+  );
+}
+
 /** People you may know: a filled card with the face first, why we suggest them, and the one action. */
 function SuggestionCard({
   person: p,
@@ -570,36 +585,41 @@ function SuggestionCard({
 }) {
   const reason = why(p);
   return (
-    <li className="relative flex min-w-0 flex-col items-center rounded-lg bg-surface px-3 pb-3 pt-5 text-center transition-colors hover:bg-surface-hover light:ring-1 light:ring-border">
+    <li
+      data-card
+      className="relative flex min-w-0 flex-col items-center overflow-hidden rounded-lg bg-surface px-4 pb-4 text-center light:ring-1 light:ring-border"
+    >
+      {/* Their profile banner, or the same hatch the profile page uses when they have none */}
+      <div className={`-mx-4 h-16 self-stretch ${p.coverUrl ? "" : "cover-hatch"}`}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- auth-gated R2 media, served by /api/media */}
+        {p.coverUrl && <img src={p.coverUrl} alt="" loading="lazy" className="size-full object-cover" />}
+      </div>
       <button
         type="button"
         title="Not interested"
         aria-label={`Dismiss ${p.name}`}
         onClick={onDismiss}
-        className={`${btnGhost} group absolute right-1.5 top-1.5 size-8 px-0 max-sm:size-10 hover:bg-background`}
+        className={`group absolute right-1 top-1 grid size-8 place-items-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring max-sm:size-10 ${
+          p.coverUrl
+            ? "text-white/85 drop-shadow-[0_1px_2px_rgb(0_0_0/0.6)] hover:text-white"
+            : "text-muted hover:text-foreground"
+        }`}
       >
-        <Icon d={icons.close} size={18} className="text-foreground/70 group-hover:text-foreground" />
+        <Icon d={icons.close} size={18} className="transition-transform duration-200 group-hover:rotate-90" />
       </button>
       <Link
         href={profileHref(p)}
         aria-label={p.name}
-        className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="-mt-8 rounded-full outline-none ring-[3px] ring-surface focus-visible:ring-ring"
       >
         <Avatar name={p.name} src={p.imageUrl ?? undefined} size={64} />
       </Link>
       <Link href={profileHref(p)} className="mt-3 block max-w-full truncate text-sm font-medium hover:underline">
         {p.name}
       </Link>
-      <p className="mt-0.5 line-clamp-2 min-h-10 text-sm text-muted">{p.headline || p.bio?.replace(/\s+/g, " ")}</p>
-      <p className="mt-2 flex h-4 items-center gap-1 text-xs text-muted">
-        {reason && (
-          <>
-            <Icon d={icons.network} size={12} />
-            {reason}
-          </>
-        )}
-      </p>
-      <div className="mt-3 flex w-full [&>*]:w-full">{children}</div>
+      <p className="mt-1 line-clamp-2 min-h-10 text-sm text-muted">{p.headline || p.bio?.replace(/\s+/g, " ")}</p>
+      <p className="mb-4 mt-2 h-4 text-xs tabular-nums text-muted">{reason}</p>
+      <div className="mt-auto flex w-full [&>*]:w-full">{children}</div>
     </li>
   );
 }
