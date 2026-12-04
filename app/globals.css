@@ -717,7 +717,7 @@ article.feed-card:has([aria-expanded="true"]) {
   }
 }
 /* Frosted bars fall back to solid where the OS asks for less transparency */
-@media (prefers-reduced-transparency: reduce) {
+@media (width < 40rem) and (prefers-reduced-transparency: reduce) {
   .app-bar,
   nav[aria-label="Main"] {
     background-color: var(--background);

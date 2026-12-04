@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { showsFab } from "@/lib/phone-chrome";
 import { Modal } from "./kit";
 import { btnLg, btnPrimary, Icon, icons } from "./ui";
 
@@ -42,9 +43,7 @@ export function PostButton({
 }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
-  // Only where posting is the page's natural next step. Jobs, companies and settings have their own primary action,
-  // and a second floating "+" there would read as "post a job" / "create a page" (or cover a form's submit button).
-  if (fab && !/^\/dashboard(\/(network|notifications|post\/[^/]+))?$|^\/in\//.test(pathname)) return null;
+  if (fab && !showsFab(pathname)) return null;
   return (
     <>
       {/* Like X / Threads: a label on the wide rail, a round + on the slim rail and floating above the phone tab bar */}
