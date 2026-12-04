@@ -47,7 +47,7 @@ async function drawLockup() {
 
 // Lockup width / height in Geist, so the space is reserved before the image exists (no layout shift).
 const RATIO = 4.72;
-const SHOWN = 0.55; // only the top 55% shows: the lockup runs off the bottom of the page
+const SHOWN = 0.48; // only the top 48% shows: the lockup runs off the bottom of the page
 
 /* Closing brand signature under the footer: mark + name run through Paper's heatmap shader, edge to edge.
    Perf: nothing loads or runs until the footer is within ~1 screen; image prep waits for an idle frame;
