@@ -122,14 +122,14 @@ export function Steps() {
         <div aria-hidden className="min-w-0 lg:row-span-2 lg:self-center">
           <style>{svStyles}</style>
           <Fit width={640} height={436} max={1.15} className="mx-auto">
-            <div className="overflow-hidden rounded-[10px] border border-[#404040] bg-background light:border-[#E5E5E5]">
-              <div className="flex h-[26px] items-center border-b border-[#404040] bg-[#262626] px-2.5 light:border-[#E5E5E5] light:bg-white">
+            <div className="overflow-hidden rounded-[10px] border border-border bg-background">
+              <div className="flex h-[26px] items-center border-b border-border bg-surface px-2.5">
                 <div className="flex flex-1 items-center gap-[4px]">
                   {[0, 1, 2].map((i) => (
-                    <span key={i} className="size-[6px] rounded-full bg-[#404040] light:bg-[#E5E5E5]" />
+                    <span key={i} className="size-[6px] rounded-full bg-border" />
                   ))}
                 </div>
-                <div className="grid h-[15px] w-[70%] max-w-[300px] items-center rounded-[3px] bg-[#404040] px-2 text-center text-[8px] leading-none text-[#A3A3A3] *:[grid-area:1/1] light:bg-[#E5E5E5]">
+                <div className="grid h-[15px] w-[70%] max-w-[300px] items-center rounded-[3px] bg-background px-2 text-center text-[8px] leading-none text-muted *:[grid-area:1/1]">
                   {VIEWS.map((v, i) => (
                     <span
                       key={i}

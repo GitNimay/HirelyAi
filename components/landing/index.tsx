@@ -68,7 +68,7 @@ export function Landing({ signedIn }: { signedIn: boolean }) {
   const cta = signedIn ? { href: "/dashboard", label: "Dashboard" } : { href: "/sign-up", label: "Get started" };
   return (
     <div
-      className={`${interTight.variable} flex min-h-dvh flex-col font-[family-name:var(--font-inter-tight),-apple-system,system-ui,sans-serif] text-foreground`}
+      className={`${interTight.variable} flex min-h-dvh flex-col bg-canvas font-[family-name:var(--font-inter-tight),-apple-system,system-ui,sans-serif] text-foreground`}
     >
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
       <DoodleDefs />
