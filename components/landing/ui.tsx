@@ -6,7 +6,7 @@ import { btnLg, btnOutline, btnPrimary } from "@/components/ui";
 /** Content column inside a panel: a fixed inset from the panel edge, so copy lines up with the header logo at every width */
 export const wrap = "w-full px-[clamp(20px,5vw,72px)]";
 /** One rounded panel. Sections set their own vertical padding (usually `pad`). */
-export const panel = "overflow-hidden rounded-[clamp(14px,1.1vw,20px)] bg-surface";
+export const panel = "overflow-hidden rounded-[clamp(14px,1.1vw,20px)] bg-background";
 /** Vertical rhythm inside a panel */
 export const pad = "py-[clamp(40px,5vw,80px)]";
 

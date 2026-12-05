@@ -12,7 +12,7 @@ const points: { doodle: DoodleName; title: string; body: string }[] = [
 ];
 
 /* After Rex's "deep integration" panel: copy bottom-left, generated art bleeding off the right and top edges.
-   The art's background is the surface colour, so it needs no mask. Below lg it sits above the copy. */
+   The art sits on #1c1c1c / white: dark dims it to the #161616 panel (22/28), light darkens white into the warm panel. Below lg it sits above the copy. */
 export function Evaluation() {
   // The tiles sit in the art's right two thirds; anchor there so cropping only ever eats the empty side
   const img = "absolute inset-0 size-full object-cover object-right";
@@ -26,7 +26,7 @@ export function Evaluation() {
           height={1200}
           loading="lazy"
           decoding="async"
-          className={`${img} light:hidden`}
+          className={`${img} brightness-[0.786] light:hidden`}
         />
         <img
           src="/landing/tiles-light.webp"
@@ -35,7 +35,7 @@ export function Evaluation() {
           height={1200}
           loading="lazy"
           decoding="async"
-          className={`${img} hidden light:block`}
+          className={`${img} hidden mix-blend-darken light:block`}
         />
       </div>
       <div className={`${wrap} ${pad} relative max-lg:pt-8 lg:flex lg:min-h-[clamp(520px,42vw,640px)] lg:items-end`}>

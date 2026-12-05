@@ -7,9 +7,9 @@ import { lede, panel, strong, wrap } from "./ui";
    Windows are dense, small-type copies of real screens, like Rex's terminal shots. Cells are row-span-2 subgrids so
    the copy lines up across a row whatever the art's height. */
 
-// App window: one step darker than the panel in dark, white with a soft lift in light
+// App window: the app's card surface, one step up from the panel, with a soft lift
 const win =
-  "overflow-hidden rounded-[10px] border border-white/[0.08] bg-[#141414] text-[11px] leading-[1.45] shadow-[0_1px_2px_rgb(0_0_0/0.3),0_24px_48px_-16px_rgb(0_0_0/0.7)] light:border-black/[0.08] light:bg-white light:shadow-[0_1px_2px_rgb(28_28_25/0.06),0_24px_48px_-18px_rgb(28_28_25/0.22)]";
+  "overflow-hidden rounded-[10px] border border-white/[0.08] bg-surface text-[11px] leading-[1.45] shadow-[0_1px_2px_rgb(0_0_0/0.3),0_24px_48px_-16px_rgb(0_0_0/0.7)] light:border-black/[0.08] light:shadow-[0_1px_2px_rgb(28_28_25/0.06),0_24px_48px_-18px_rgb(28_28_25/0.22)]";
 const hair = "border-foreground/[0.08]";
 const pane = `rounded-md border ${hair}`;
 const chip = "rounded-full bg-foreground/[0.07] px-2 py-0.5 text-[10px] text-foreground";
@@ -261,7 +261,7 @@ function Company() {
           <div className="min-w-0">
             <div className="h-14 bg-[#2a3644] light:bg-[#dfe7ef]" />
             <div className="px-3">
-              <span className="-mt-5 grid size-10 place-items-center rounded-lg border-2 border-[#141414] bg-[#0f766e] text-[13px] font-medium text-white light:border-white">
+              <span className="-mt-5 grid size-10 place-items-center rounded-lg border-2 border-surface bg-[#0f766e] text-[13px] font-medium text-white">
                 N
               </span>
               <p className="mt-1.5 flex items-center gap-1 text-[13px] text-foreground">

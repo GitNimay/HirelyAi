@@ -9,7 +9,7 @@ const navLink = `${focus} text-[14px] leading-5 tracking-[-0.01em] text-muted tr
    same edge as the content inside the panels below. */
 export function Header({ cta, signedIn }: { cta: { href: string; label: string }; signedIn: boolean }) {
   return (
-    <header className="sticky top-0 z-40 bg-background px-2">
+    <header className="sticky top-0 z-40 bg-canvas px-2">
       <div className={`${wrap} flex h-14 items-center justify-between gap-6`}>
         <Link
           href="/"

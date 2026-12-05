@@ -20,9 +20,7 @@ const subNav: Record<string, { label: string; href: string }[]> = {
     { label: "Create a page", href: "/dashboard/companies/new" },
   ],
   me: [
-    { label: "Edit profile", href: "/settings/profile" },
     { label: "Resume", href: "/settings/resume" },
-    { label: "Notifications", href: "/settings/notifications" },
     { label: "Account", href: "/settings/account" },
   ],
 };
