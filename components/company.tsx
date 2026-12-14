@@ -45,8 +45,7 @@ import {
 } from "./ui";
 
 const errMsg = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong");
-const camera =
-  "M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8";
+const camera = icons.camera;
 const control = `${field} max-sm:text-base`; // 16px on phones so iOS doesn't zoom on focus
 const select = `${control} bg-surface`;
 const overlay =

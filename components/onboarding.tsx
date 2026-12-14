@@ -40,7 +40,7 @@ const STEPS: { id: Step; label: string }[] = [
 const order = (s: Step) => (s === "reading" ? 1 : STEPS.findIndex((x) => x.id === s));
 
 const upload = icons.upload;
-const chevron = "m9 18 6-6-6-6";
+const chevron = icons.chevronRight;
 
 /** PDF → plain text here in the browser (unpdf, loaded only when someone uploads), so the server never parses PDFs. */
 async function pdfText(f: File) {

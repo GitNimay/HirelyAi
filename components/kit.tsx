@@ -14,6 +14,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { ArrowUpRight, RotateCcw, RotateCw } from "@keyline-icons/react";
 import { FluidHoverHighlight, spring, useFluidHover } from "@/lib/fluid-hover";
 import { cn } from "@/lib/utils";
 import { useAgoTick } from "./clock";
@@ -176,56 +177,18 @@ export function Feedback() {
                 >
                   {t.tone ? (
                     <>
-                      <svg
-                        className="toast-spin"
-                        width={14}
-                        height={14}
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth={2.2}
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden
-                      >
-                        <path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5" />
-                      </svg>
+                      <RotateCw size={14} strokeWidth={2.2} className="toast-spin" />
                       <span className="toast-shimmer">{t.action.label}</span>
                     </>
                   ) : t.action.undo ? (
                     <>
-                      <svg
-                        width={14}
-                        height={14}
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth={2.2}
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden
-                      >
-                        <path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5" />
-                      </svg>
+                      <RotateCcw size={14} strokeWidth={2.2} />
                       <span className="toast-shimmer">{t.action.label}</span>
                     </>
                   ) : (
                     <>
                       <span className="toast-shimmer">{t.action.label}</span>
-                      <svg
-                        className="toast-nudge"
-                        width={14}
-                        height={14}
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth={2.2}
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden
-                      >
-                        <path d="M7 17 17 7M8 7h9v9" />
-                      </svg>
+                      <ArrowUpRight size={14} strokeWidth={2.2} className="toast-nudge" />
                     </>
                   )}
                 </button>
@@ -457,7 +420,7 @@ export function Select({
         className={cn("flex items-center justify-between gap-2 text-left", className)}
       >
         <span className="truncate">{options[at]?.label}</span>
-        <Icon d="m6 9 6 6 6-6" size={16} className="menu-chevron shrink-0 text-muted" />
+        <Icon d="chevronDown" size={16} className="menu-chevron shrink-0 text-muted" />
       </button>
       {/* after the button: a wrapping <label> names (and clicks) its first labelable child */}
       <select

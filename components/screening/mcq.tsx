@@ -9,7 +9,7 @@ import { Alert, primary } from "../step-frame";
 import { ask } from "../kit";
 import { btnGhost, Icon, icons } from "../ui";
 
-const chevron = "m9 18 6-6-6-6";
+const chevron = icons.chevronRight;
 
 const LETTERS = "ABCDEF";
 const clock = (ms: number) => {

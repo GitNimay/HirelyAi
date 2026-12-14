@@ -8,9 +8,9 @@ import { TurnstileField } from "../human-check";
 import { F, input } from "../resume-fields-ui";
 import { Alert, Head, primary } from "../step-frame";
 import { Select } from "../kit";
-import { Icon } from "../ui";
+import { Icon, icons } from "../ui";
 
-const chevron = "m9 18 6-6-6-6";
+const chevron = icons.chevronRight;
 const field = (bad: boolean) => `${input} h-10 ${bad ? "border-danger" : "border-border"}`;
 const date = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 

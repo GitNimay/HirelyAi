@@ -415,7 +415,7 @@ export function AiConfigEditor({
             onClick={() => setShowRubric(!showRubric)}
             aria-expanded={showRubric}
           >
-            <Icon d={showRubric ? "m18 15-6-6-6 6" : "m6 9 6 6 6-6"} size={14} />
+            <Icon d={showRubric ? "chevronUp" : "chevronDown"} size={14} />
             Edit the rubric (what each score from 1 to 5 means)
           </button>
           {showRubric && <RubricEditor rubric={c.rubric} onChange={(rubric) => setC({ ...c, rubric })} />}

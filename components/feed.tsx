@@ -308,7 +308,7 @@ export function Feed({
             }}
             className="enter-drop mt-2 flex h-8 min-h-10 items-center gap-1.5 rounded-full bg-link pl-3 pr-4 text-sm font-medium text-white shadow-(--shadow-pop) ring-1 ring-white/10 transition-[scale,filter] duration-150 ease-out hover:brightness-110 motion-safe:active:scale-[0.97] sm:min-h-0"
           >
-            <Icon d="M12 19V5M5 12l7-7 7 7" size={14} className="stroke-[2.25]" />
+            <Icon d="arrowUp" size={14} className="stroke-[2.25]" />
             Show {fresh} new {fresh === 1 ? "post" : "posts"}
           </button>
         </div>

@@ -5,7 +5,7 @@
 // keyboard menu and floating-emoji burst. Changed for post reactions: the trigger is the Like button
 // (click = like / remove, hover or long-press = pick one), one burst per pick instead of hold-to-repeat, and
 // self-hosted Fluent emoji instead of hotlinked Apple ones (Apple's are licensed, and CSP allows only 'self').
-import { ThumbsUp } from "lucide-react";
+import { ThumbsUp } from "@keyline-icons/react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { memo, useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { REACTIONS, reactionOf, reactionSrc, type Reaction } from "@/lib/reactions";
