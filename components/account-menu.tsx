@@ -92,7 +92,7 @@ export function AccountMenu({
                   {email && maskEmail(email)}
                 </span>
               </span>
-              <Icon d="m18 15-6-6-6 6" size={16} className="menu-chevron hidden shrink-0 text-muted xl:block" />
+              <Icon d="chevronUp" size={16} className="menu-chevron hidden shrink-0 text-muted xl:block" />
             </>
           )
         }

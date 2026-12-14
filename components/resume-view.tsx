@@ -5,7 +5,7 @@ import { maskEmail, maskPhone } from "@/lib/profile-fields";
 import { fmtRange, STATUSES, type Experience, type Resume } from "@/lib/resume-fields";
 import { CompanyLogo, Icon, icons, type IconDef } from "./ui";
 
-const cap = "M22 10 12 5 2 10l10 5 10-5zM6 12v5c3 3 9 3 12 0v-5";
+const cap = icons.cap;
 
 /**
  * A resume as read-only sections. `own` is the private Resume tab (contact details, preferences, empty sections

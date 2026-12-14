@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
 import { applyTheme, themeOptions } from "./account-menu";
+import { icons } from "./ui";
 
 const savedTheme = () => document.cookie.split("; ").find((c) => c.startsWith("theme="));
 
@@ -34,6 +35,6 @@ describe("themeOptions", () => {
   it("covers every theme with a label and an icon", () => {
     expect(themeOptions.map((o) => o.value)).toEqual(["light", "dark", "system"]);
     expect(themeOptions.map((o) => o.label)).toEqual(["Light", "Dark", "System"]);
-    expect(themeOptions.every((o) => o.icon.startsWith("M"))).toBe(true); // SVG path data
+    expect(themeOptions.every((o) => o.icon in icons)).toBe(true); // a name in the shared icon set
   });
 });

@@ -30,7 +30,7 @@ const INDEX: Record<Step, number> = {
   done: 5,
   closed: 0,
 };
-const chevron = "m9 18 6-6-6-6";
+const chevron = icons.chevronRight;
 const date = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 // iOS Safari (17+) otherwise drops a call with the mic open to the earpiece; "play-and-record" defaults to the loudspeaker
 const audioSession = (type: "play-and-record" | "auto") => {
@@ -300,19 +300,21 @@ export function Interview({
       <div className="space-y-6">
         <Head title="Before you start" sub={`${view.title} at ${view.company}`} />
         <ul className="space-y-3 text-sm">
-          {[
-            [icons.file, screeningFacts("mcq", view.questions), "One correct answer per question."],
+          {(
             [
-              icons.clock,
-              "Timed, one attempt",
-              "The clock starts when you press Start and keeps running if you leave.",
-            ],
-            [
-              icons.check,
-              "Answers save as you go",
-              "Move between questions freely. The test submits itself when time runs out.",
-            ],
-          ].map(([d, title, sub]) => (
+              [icons.file, screeningFacts("mcq", view.questions), "One correct answer per question."],
+              [
+                icons.clock,
+                "Timed, one attempt",
+                "The clock starts when you press Start and keeps running if you leave.",
+              ],
+              [
+                icons.check,
+                "Answers save as you go",
+                "Move between questions freely. The test submits itself when time runs out.",
+              ],
+            ] as const
+          ).map(([d, title, sub]) => (
             <li key={title} className="flex gap-3">
               <span className="flex size-9 shrink-0 items-center justify-center rounded-md border border-border text-muted">
                 <Icon d={d} size={16} />

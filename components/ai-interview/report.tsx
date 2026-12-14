@@ -19,14 +19,6 @@ const BoardSnapshot = dynamic(() => import("./board-snapshot").then((m) => m.Boa
   loading: () => <div className="aspect-[16/9] w-full bg-white" />,
 });
 
-// Glyphs the shared icon set doesn't have (same 24-unit stroke style)
-const glyph = {
-  lock: "M7 11V7a5 5 0 0 1 10 0v4M5 11h14v10H5z",
-  alert: "M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z",
-  cross: "M18 6 6 18M6 6l12 12",
-  minus: "M5 12h14",
-};
-
 const mmss = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -55,9 +47,9 @@ const SIGNALS: Record<string, string> = {
 const ENDED = { completed: "Completed", candidate: "Ended by candidate", abandoned: "Abandoned" };
 const CLAIM = {
   verified: { label: "Verified", tone: "text-success", d: icons.check },
-  vague: { label: "Vague", tone: "text-foreground", d: glyph.minus },
-  contradicted: { label: "Contradicted", tone: "text-danger", d: glyph.cross },
-  not_reached: { label: "Not reached", tone: "text-muted", d: glyph.minus },
+  vague: { label: "Vague", tone: "text-foreground", d: icons.minus },
+  contradicted: { label: "Contradicted", tone: "text-danger", d: icons.close },
+  not_reached: { label: "Not reached", tone: "text-muted", d: icons.minus },
 } as const;
 const DIFFICULTY: Record<string, string> = { easy: "text-success", medium: "text-foreground", hard: "text-danger" };
 const DECISIONS = { advance: "Advance", hold: "Hold", reject: "Reject" } as const;
@@ -316,7 +308,7 @@ export function AiReportView({ data, shareKey }: { data: AiReportData; shareKey?
                   className={`inline-flex h-7 items-center gap-1.5 rounded-full border border-border px-3 text-sm font-medium ${REC_TONE[ai.recommendation]}`}
                 >
                   <Icon
-                    d={ai.recommendation === "strong_hire" || ai.recommendation === "hire" ? icons.check : glyph.cross}
+                    d={ai.recommendation === "strong_hire" || ai.recommendation === "hire" ? icons.check : icons.close}
                     size={14}
                   />
                   {RECOMMENDATIONS[ai.recommendation]}
@@ -399,7 +391,7 @@ export function AiReportView({ data, shareKey }: { data: AiReportData; shareKey?
                 {(
                   [
                     ["Strengths", rep.strengths, icons.check, "text-success"],
-                    ["Gaps", rep.concerns, glyph.alert, "text-danger"],
+                    ["Gaps", rep.concerns, icons.alert, "text-danger"],
                   ] as const
                 ).map(([title, list, d, cls]) => (
                   <div key={title}>
@@ -567,7 +559,7 @@ function TopBar({
           </button>
         ) : (
           <Link href={signIn} className={`${btnGhost} max-sm:w-10 max-sm:px-0`} title="Sign in to read the transcript">
-            <Icon d={glyph.lock} size={16} />
+            <Icon d={icons.lock} size={16} />
             <span className="max-sm:sr-only">Transcript</span>
           </Link>
         )}
@@ -797,7 +789,7 @@ function Recording({
       {!full ? (
         empty(
           <>
-            <Icon d={glyph.lock} size={20} />
+            <Icon d={icons.lock} size={20} />
             <p>Sign in to watch the recording and read the transcript.</p>
             <Link href={signIn} className={btnOutline}>
               Sign in
@@ -1008,7 +1000,7 @@ function Coding({ data, start }: { data: AiReportData; start: number }) {
                           key={r.suite}
                           className={`inline-flex h-7 items-center gap-1.5 rounded-full border border-border px-3 text-xs ${r.passed === r.total ? "text-success" : "text-danger"}`}
                         >
-                          <Icon d={r.passed === r.total ? icons.check : glyph.cross} size={13} />
+                          <Icon d={r.passed === r.total ? icons.check : icons.close} size={13} />
                           <span className="font-medium tabular-nums">
                             {r.passed}/{r.total}
                           </span>
@@ -1029,7 +1021,7 @@ function Coding({ data, start }: { data: AiReportData; start: number }) {
                         <span
                           className={`inline-flex w-16 items-center gap-1.5 text-xs font-medium ${c.passed ? "text-success" : "text-danger"}`}
                         >
-                          <Icon d={c.passed ? icons.check : glyph.cross} size={13} />
+                          <Icon d={c.passed ? icons.check : icons.close} size={13} />
                           {c.passed ? "Passed" : "Failed"}
                         </span>
                         <span>{c.name}</span>
@@ -1127,7 +1119,7 @@ function Integrity({
                 className={`flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 ${off ? "opacity-50" : ""}`}
               >
                 <span className="flex items-center gap-2.5">
-                  <Icon d={glyph.alert} size={15} className={s.hard && !off ? "text-danger" : "text-muted"} />
+                  <Icon d={icons.alert} size={15} className={s.hard && !off ? "text-danger" : "text-muted"} />
                   {onSeek ? (
                     <button type="button" className="text-left hover:underline" onClick={() => onSeek(s.first)}>
                       {label}

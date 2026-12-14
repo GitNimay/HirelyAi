@@ -797,7 +797,7 @@ function ApplicantList({
                 <>
                   <Icon d={icons.download} size={14} />
                   Export
-                  <Icon d="m6 9 6 6 6-6" size={14} className="menu-chevron text-muted" />
+                  <Icon d="chevronDown" size={14} className="menu-chevron text-muted" />
                 </>
               }
             >

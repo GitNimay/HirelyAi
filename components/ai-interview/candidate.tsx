@@ -49,7 +49,7 @@ const STATE_LABEL: Record<AgentState, string> = {
   thinking: "Thinking",
   speaking: "Speaking",
 };
-const chevron = "m9 18 6-6-6-6";
+const chevron = icons.chevronRight;
 const mmss = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.max(0, s) % 60).padStart(2, "0")}`;
 
 function stepOf(v: CandidateView): Step {
@@ -549,7 +549,7 @@ function UseComputer() {
     </div>
   );
 }
-const COPY = "M8 8h12v12H8zM16 8V4H4v12h4";
+const COPY = icons.copy;
 
 function supported() {
   const ua = navigator.userAgent;
@@ -1466,8 +1466,7 @@ function Joining({
   );
 }
 
-const MIC_OFF =
-  "M2 2l20 20M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V5a3 3 0 0 0-5.94-.6M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23M12 19v3";
+const MIC_OFF = icons.micOff;
 
 /** A clock that re-renders only itself (not the editor or whiteboard) every tick. */
 function useNow(ms: number) {

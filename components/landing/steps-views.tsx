@@ -106,7 +106,7 @@ const AppBar = ({ title }: { title: string }) => (
   </header>
 );
 
-const Chevron = () => <Icon d="m6 9 6 6 6-6" size={16} className="shrink-0 text-muted" />;
+const Chevron = () => <Icon d="chevronDown" size={16} className="shrink-0 text-muted" />;
 const Box = ({ children, className = "" }: { children: ReactNode; className?: string }) => (
   <div className={`${field} flex items-center gap-2 ${className}`}>{children}</div>
 );

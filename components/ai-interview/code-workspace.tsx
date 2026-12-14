@@ -162,7 +162,7 @@ export function CodeWorkspace({
             className={`${primary} h-8`}
             onClick={() => (clearTimeout(timer.current), push(language, codeRef.current), socket.send({ t: "run" }))}
           >
-            <Icon d="M6 4l14 8-14 8z" size={14} />
+            <Icon d="play" size={14} />
             {run.running ? (checks ? "Checking…" : "Running…") : checks ? "Check" : "Run"}
           </button>
         </div>

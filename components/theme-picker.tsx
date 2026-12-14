@@ -4,6 +4,7 @@ import { useState } from "react";
 import { applyTheme, themeOptions, type Theme } from "./account-menu";
 import { Menu } from "./kit";
 import { Icon, icons, menuItem } from "./ui";
+import { ChevronDown } from "@keyline-icons/react";
 
 /** The saved theme, read off <html data-theme> ("system" = no attribute, it follows the OS). */
 const currentTheme = () => (document.documentElement.dataset.theme as Theme | undefined) ?? "system";
@@ -25,20 +26,7 @@ export function ThemePicker() {
           <Icon d={icons.sun} size={14} className="light:hidden" />
           <Icon d={icons.moon} size={14} className="hidden light:block" />
           <span>Theme</span>
-          <svg
-            viewBox="0 0 24 24"
-            width={10}
-            height={10}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden
-            className="opacity-70"
-          >
-            <path d="m6 9 6 6 6-6" />
-          </svg>
+          <ChevronDown size={10} strokeWidth={2} className="opacity-70" />
         </>
       }
     >
