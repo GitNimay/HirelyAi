@@ -26,7 +26,7 @@ import { backBtn, btnDanger, btnGhost, btnPrimary, fmt, Icon, icons } from "./ui
  *  On phones it is a sheet that rises from the bottom edge (.sheet in globals.css); `full` makes that sheet nearly
  *  full height, so a text field at its top stays above the on-screen keyboard (the composer). `card` keeps the
  *  centred card on phones too (the landing page's demo video). No header bar or divider: a bold title and a quiet
- *  close button over the content, which pads itself `px-6 pb-6 pt-3`. `bare` drops the title row for confirms (ask). */
+ *  close button over the content, which pads itself `px-6 pb-6 pt-3`. `bare` drops the title row: confirms (ask) and the post dialog, whose composer heads itself. */
 export function Modal({
   title,
   onClose,
@@ -55,8 +55,8 @@ export function Modal({
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()}
       aria-label={title}
-      role={bare ? "alertdialog" : undefined}
-      className={`${card ? "max-sm:max-h-[85dvh] max-sm:overflow-y-auto" : full ? "sheet sheet-full" : "sheet"} m-auto w-[calc(100%-2rem)] rounded-xl border border-border bg-background p-0 text-foreground shadow-(--shadow-pop) backdrop:bg-black/60 light:backdrop:bg-black/30 transition-[opacity,scale] duration-150 ease-out starting:open:opacity-0 motion-safe:starting:open:scale-[0.98] ${wide ? "max-w-4xl" : bare ? "max-w-md" : "max-w-lg"}`}
+      role={bare && !full ? "alertdialog" : undefined}
+      className={`${card ? "max-sm:max-h-[85dvh] max-sm:overflow-y-auto" : full ? "sheet sheet-full" : "sheet"} m-auto w-[calc(100%-2rem)] rounded-xl border border-border bg-background p-0 text-foreground shadow-(--shadow-pop) backdrop:bg-black/60 light:backdrop:bg-black/30 transition-[opacity,scale] duration-150 ease-out starting:open:opacity-0 motion-safe:starting:open:scale-[0.98] ${wide ? "max-w-4xl" : full ? "max-w-[35rem]" : bare ? "max-w-md" : "max-w-lg"}`}
     >
       {!bare && (
         <div className="flex items-center justify-between gap-3 pb-1 pl-6 pr-4 pt-5">
