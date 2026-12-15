@@ -9,21 +9,21 @@ import { btnLg, btnPrimary, Icon, icons } from "./ui";
 
 const loadComposer = () => void import("./composer");
 
-/** Same box as the composer's resting state, so the dialog doesn't jump while the chunk loads. */
+/** Same box as the dialog composer's resting state, so the dialog doesn't jump while the chunk loads. */
 function ComposerSlot() {
   return (
-    <section aria-hidden className="flex gap-3 border-b border-border p-4 max-sm:px-4 max-sm:py-3">
-      <div className="size-10 shrink-0" />
-      <div className="min-w-0 flex-1">
+    <section aria-hidden>
+      <div className="h-[3.75rem]" />
+      <div className="px-6 pt-4 max-sm:px-4">
         <textarea
           readOnly
           tabIndex={-1}
-          rows={2}
+          rows={1}
           aria-hidden
-          className="pointer-events-none w-full resize-none bg-transparent pt-2 text-sm leading-relaxed outline-none max-sm:pt-2.5 max-sm:[field-sizing:content]"
+          className="pointer-events-none block min-h-37 w-full resize-none bg-transparent text-base leading-relaxed outline-none"
         />
-        <div className="mt-2 h-10 sm:h-8" />
       </div>
+      <div className="h-16" />
     </section>
   );
 }
@@ -64,9 +64,10 @@ export function PostButton({
         {!fab && <span className="hidden xl:inline">Write a post</span>}
       </button>
       {open && (
-        <Modal title="Create a post" full onClose={() => setOpen(false)}>
+        <Modal title="Create a post" full bare onClose={() => setOpen(false)}>
           <Composer
             viewer={viewer}
+            onClose={() => setOpen(false)}
             onPosted={(p) => {
               setOpen(false);
               window.dispatchEvent(new CustomEvent("posted", { detail: p }));
