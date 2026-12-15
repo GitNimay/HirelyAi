@@ -585,7 +585,7 @@ function DeleteAccount({ run }: { run: Run }) {
       </button>
       {open && (
         <Modal title="Delete account" onClose={() => !busy && (setOpen(false), setTyped(""))}>
-          <form onSubmit={confirm} className="space-y-4 p-5">
+          <form onSubmit={confirm} className="space-y-4 px-6 pb-6 pt-3">
             <p className="text-sm text-muted">
               Your profile, posts, comments, connections, job posts and applications will be deleted for good, and
               you&apos;ll be signed out everywhere.
@@ -672,7 +672,7 @@ function Reverify({ level, complete, cancel, onDone }: NeedsReverification & { o
   const close = () => (onDone(), cancel());
   return (
     <Modal title="Confirm it's you" onClose={close}>
-      <form onSubmit={submit} className="space-y-4 p-5">
+      <form onSubmit={submit} className="space-y-4 px-6 pb-6 pt-3">
         <p className="text-sm text-muted">
           {sentTo ? (
             <>

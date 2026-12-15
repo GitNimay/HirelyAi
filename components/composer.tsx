@@ -152,7 +152,7 @@ function AltDialog({
   return (
     <Modal title="Image description" onClose={onClose}>
       <form
-        className="space-y-4 p-5"
+        className="space-y-4 px-6 pb-6 pt-3"
         onSubmit={(e) => {
           e.preventDefault();
           onSave(alt.trim());

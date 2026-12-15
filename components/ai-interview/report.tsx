@@ -602,7 +602,7 @@ function ShareDialog({
   }
   return (
     <Modal title="Share report" onClose={onClose}>
-      <div className="space-y-4 p-5 text-sm">
+      <div className="space-y-4 px-6 pb-6 pt-3 text-sm">
         <p className="text-muted">
           Anyone with the link sees the scores, feedback and work. The recording and transcript ask them to sign in.
           Your decision and notes stay private.

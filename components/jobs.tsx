@@ -944,7 +944,7 @@ function ApplyDialog({
 
   return (
     <Modal title={`Apply to ${job.company}`} onClose={onClose}>
-      <form onSubmit={submit} className="space-y-4 p-5">
+      <form onSubmit={submit} className="space-y-4 px-6 pb-6 pt-3">
         <p className="text-sm text-muted">
           {job.title} · {where(job)}
         </p>

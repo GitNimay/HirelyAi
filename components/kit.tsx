@@ -18,20 +18,22 @@ import { ArrowUpRight, RotateCcw, RotateCw } from "@keyline-icons/react";
 import { FluidHoverHighlight, spring, useFluidHover } from "@/lib/fluid-hover";
 import { cn } from "@/lib/utils";
 import { useAgoTick } from "./clock";
-import { backBtn, btnDanger, btnGhost, btnLg, btnPrimary, fmt, Icon, icons } from "./ui";
+import { backBtn, btnDanger, btnGhost, btnPrimary, fmt, Icon, icons } from "./ui";
 
 /** Shared client pieces: dialog, confirm, toasts, menu, tabs, back button, clamped text. */
 
 /** Native <dialog>: focus trap, Escape and inert background for free. Focuses `[data-autofocus]` when present.
  *  On phones it is a sheet that rises from the bottom edge (.sheet in globals.css); `full` makes that sheet nearly
  *  full height, so a text field at its top stays above the on-screen keyboard (the composer). `card` keeps the
- *  centred card on phones too (the landing page's demo video). */
+ *  centred card on phones too (the landing page's demo video). No header bar or divider: a bold title and a quiet
+ *  close button over the content, which pads itself `px-6 pb-6 pt-3`. `bare` drops the title row for confirms (ask). */
 export function Modal({
   title,
   onClose,
   wide,
   full,
   card,
+  bare,
   children,
 }: {
   title: string;
@@ -39,6 +41,7 @@ export function Modal({
   wide?: boolean;
   full?: boolean;
   card?: boolean;
+  bare?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -52,14 +55,17 @@ export function Modal({
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()}
       aria-label={title}
-      className={`${card ? "max-sm:max-h-[85dvh] max-sm:overflow-y-auto" : full ? "sheet sheet-full" : "sheet"} m-auto w-[calc(100%-2rem)] rounded-xl border border-border bg-background p-0 text-foreground shadow-(--shadow-pop) backdrop:bg-black/60 light:backdrop:bg-black/30 transition-[opacity,scale] duration-150 ease-out starting:open:opacity-0 motion-safe:starting:open:scale-[0.98] ${wide ? "max-w-4xl" : "max-w-lg"}`}
+      role={bare ? "alertdialog" : undefined}
+      className={`${card ? "max-sm:max-h-[85dvh] max-sm:overflow-y-auto" : full ? "sheet sheet-full" : "sheet"} m-auto w-[calc(100%-2rem)] rounded-xl border border-border bg-background p-0 text-foreground shadow-(--shadow-pop) backdrop:bg-black/60 light:backdrop:bg-black/30 transition-[opacity,scale] duration-150 ease-out starting:open:opacity-0 motion-safe:starting:open:scale-[0.98] ${wide ? "max-w-4xl" : bare ? "max-w-md" : "max-w-lg"}`}
     >
-      <div className="flex h-14 items-center justify-between border-b border-border px-5">
-        <h2 className="text-sm font-medium">{title}</h2>
-        <button type="button" onClick={onClose} aria-label="Close" className={`${btnGhost} px-2 max-sm:w-10`}>
-          <Icon d={icons.close} size={16} />
-        </button>
-      </div>
+      {!bare && (
+        <div className="flex items-center justify-between gap-3 pb-1 pl-6 pr-4 pt-5">
+          <h2 className="min-w-0 truncate text-base font-semibold tracking-tight">{title}</h2>
+          <button type="button" onClick={onClose} aria-label="Close" className={`${btnGhost} px-2 max-sm:w-10`}>
+            <Icon d={icons.close} size={16} />
+          </button>
+        </div>
+      )}
       {children}
     </dialog>
   );
@@ -198,18 +204,18 @@ export function Feedback() {
         </AnimatePresence>
       </div>
       {q && (
-        <Modal title={q.title} onClose={() => answer(false)}>
-          <div className="space-y-4 p-5">
-            {q.body && <p className="text-sm text-muted">{q.body}</p>}
-            <div className="flex justify-end gap-2">
-              <button type="button" data-autofocus className={cn(btnGhost, btnLg)} onClick={() => answer(false)}>
+        <Modal title={q.title} bare onClose={() => answer(false)}>
+          <div className="p-6">
+            <h2 className="flex items-center gap-2.5 text-base font-semibold tracking-tight">
+              {q.danger && <Icon d={icons.diamondAlert} size={18} className="shrink-0 text-danger" />}
+              {q.title}
+            </h2>
+            {q.body && <p className="mt-2.5 text-sm/relaxed text-muted">{q.body}</p>}
+            <div className="mt-6 flex justify-end gap-2">
+              <button type="button" data-autofocus className={btnGhost} onClick={() => answer(false)}>
                 Cancel
               </button>
-              <button
-                type="button"
-                className={cn(q.danger ? btnDanger : btnPrimary, btnLg)}
-                onClick={() => answer(true)}
-              >
+              <button type="button" className={q.danger ? btnDanger : btnPrimary} onClick={() => answer(true)}>
                 {q.confirm}
               </button>
             </div>
