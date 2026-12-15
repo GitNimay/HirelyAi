@@ -747,7 +747,7 @@ function ExperienceDialog({
           setShow(true);
           if (!Object.values(bad).some(Boolean)) run(() => onSave(e));
         }}
-        className="grid gap-3 p-5 sm:grid-cols-2"
+        className="grid gap-3 px-6 pb-6 pt-3 sm:grid-cols-2"
       >
         <F label="Title" bad={p("title")} className="sm:col-span-2">
           <input
