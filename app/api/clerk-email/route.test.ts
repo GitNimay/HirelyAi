@@ -59,6 +59,22 @@ describe("POST /api/clerk-email: signature", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it("stops reading an oversized body that doesn't declare its length, even if it is signed", async () => {
+    const fetch = resend();
+    const payload = { ...otp(), padding: "x".repeat(300_000) };
+    const res = await webhook(payload); // no Content-Length header: the body is a plain string
+    expect(res.status).toBe(400);
+    expect(await res.text()).toBe("Bad request");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("still accepts a signed body just under the cap", async () => {
+    const fetch = resend();
+    const res = await webhook({ ...otp(), padding: "x".repeat(250_000) });
+    expect(res.status).toBe(204);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
   it("rejects a body changed after signing", async () => {
     const fetch = resend();
     const ts = String(Math.floor(Date.now() / 1000));

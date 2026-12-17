@@ -7,9 +7,11 @@ import { esc, layout, MONO, p } from "@/lib/email";
  */
 export async function POST(req: Request) {
   // Public endpoint: drop unsigned or oversized requests before buffering the body
-  if (!req.headers.get("svix-signature") || Number(req.headers.get("Content-Length") ?? 0) > 256_000)
+  if (!req.headers.get("svix-signature") || Number(req.headers.get("Content-Length") ?? 0) > MAX_BODY)
     return new Response("Bad request", { status: 400 });
-  const body = await req.text();
+  // Content-Length can be missing (chunked) or lie, so the cap is also enforced on the bytes actually read
+  const body = await readCapped(req, MAX_BODY);
+  if (body === null) return new Response("Bad request", { status: 400 });
   if (!(await verified(req.headers, body))) return new Response("Bad signature", { status: 400 });
   const { type, data } = JSON.parse(body);
   if (type !== "email.created" || data.delivered_by_clerk) return new Response(null, { status: 204 });
@@ -84,6 +86,27 @@ function textEmail(slug: string, subject: string, plain: string, to: string) {
     reason: "You're receiving it because of your Hirely AI account.",
   });
   return { subject, html, text: plain };
+}
+
+const MAX_BODY = 256_000;
+
+/** The body as text, or null once it passes `max` bytes (stops reading there instead of buffering the rest). */
+async function readCapped(req: Request, max: number) {
+  if (!req.body) return "";
+  const reader = req.body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  let read = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    read += value.byteLength;
+    if (read > max) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    text += decoder.decode(value, { stream: true });
+  }
 }
 
 /** Svix signature check (what Clerk signs webhooks with), on WebCrypto instead of the svix package. */
