@@ -4,7 +4,7 @@ import { GET as getJobExport } from "@/app/api/jobs/[id]/export/route";
 import { GET as getMedia } from "@/app/api/media/[...key]/route";
 import { GET as getResumePdf } from "@/app/api/resume/route";
 import { PUT as upload } from "@/app/api/uploads/route";
-import { newKey } from "@/lib/media";
+import { DAILY_UPLOAD_BYTES, newKey } from "@/lib/media";
 import { job, uid, user } from "./factories";
 import { putMedia, rateLimit, signIn } from "./helpers";
 
@@ -189,12 +189,67 @@ describe("GET /api/media", () => {
   });
 });
 
+describe("PUT /api/uploads: daily quota", () => {
+  const usage = (userId: string) =>
+    env.DB.prepare("SELECT bytes FROM upload_usage WHERE user_id = ?").bind(userId).first<{ bytes: number }>();
+
+  it("counts each upload's bytes against the member's day", async () => {
+    const me = uid("user");
+    signIn(me);
+    rateLimit("WRITE_LIMIT");
+    bufferUploads();
+    expect((await put(new Uint8Array(5), "image/png")).status).toBe(200);
+    expect((await put(new Uint8Array(7), "image/png")).status).toBe(200);
+    expect(await usage(me)).toEqual({ bytes: 12 });
+  });
+
+  it("refuses an upload that would pass the daily cap, without storing or counting it", async () => {
+    const me = uid("user");
+    const day = Math.floor(Date.now() / 86_400_000);
+    await env.DB.prepare("INSERT INTO upload_usage (user_id, day, bytes) VALUES (?, ?, ?)")
+      .bind(me, day, DAILY_UPLOAD_BYTES - 4)
+      .run();
+    signIn(me);
+    rateLimit("WRITE_LIMIT");
+    bufferUploads();
+
+    const res = await put(new Uint8Array(5), "image/png");
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({ error: "Daily upload limit reached. Try again tomorrow." });
+    expect(await usage(me)).toEqual({ bytes: DAILY_UPLOAD_BYTES - 4 });
+    expect((await env.MEDIA.list({ prefix: `posts/${me}/` })).objects).toHaveLength(0);
+
+    // What still fits goes through
+    expect((await put(new Uint8Array(4), "image/png")).status).toBe(200);
+    expect(await usage(me)).toEqual({ bytes: DAILY_UPLOAD_BYTES });
+  });
+
+  it("keeps each member's quota separate", async () => {
+    const [full, other] = [uid("user"), uid("user")];
+    const day = Math.floor(Date.now() / 86_400_000);
+    await env.DB.prepare("INSERT INTO upload_usage (user_id, day, bytes) VALUES (?, ?, ?)")
+      .bind(full, day, DAILY_UPLOAD_BYTES)
+      .run();
+    signIn(other);
+    rateLimit("WRITE_LIMIT");
+    bufferUploads();
+    expect((await put(new Uint8Array(4), "image/png")).status).toBe(200);
+  });
+});
+
 describe("GET /api/resume", () => {
   it("needs a signed-in member with a resume", async () => {
     signIn(null);
     expect((await getResumePdf()).status).toBe(401);
     signIn(await user());
+    rateLimit("WRITE_LIMIT");
     expect((await getResumePdf()).status).toBe(404);
+  });
+
+  it("refuses a rate-limited member", async () => {
+    signIn(await user());
+    rateLimit("WRITE_LIMIT", false);
+    expect((await getResumePdf()).status).toBe(429);
   });
 });
 
@@ -208,13 +263,23 @@ describe("GET /api/jobs/:id/export", () => {
     signIn(null);
     expect((await exportJob("j", "csv")).status).toBe(401);
     signIn(await user());
+    rateLimit("WRITE_LIMIT");
     expect((await exportJob("j", "xlsx")).status).toBe(400);
     expect((await exportJob("j", "toString")).status).toBe(400);
+  });
+
+  it("refuses a rate-limited member before building anything", async () => {
+    const poster = await user();
+    const j = await job(poster);
+    signIn(poster);
+    rateLimit("WRITE_LIMIT", false);
+    expect((await exportJob(j, "pdf")).status).toBe(429);
   });
 
   it("hides another poster's applicants", async () => {
     const j = await job(await user());
     signIn(await user());
+    rateLimit("WRITE_LIMIT");
     expect((await exportJob(j, "csv")).status).toBe(404);
   });
 });
