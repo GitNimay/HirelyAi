@@ -13,6 +13,9 @@ const TYPES: Record<Format, string> = {
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { userId } = await auth();
   if (!userId) return new Response("Unauthorized", { status: 401 });
+  // Building a PDF or Word file for up to 500 applicants is CPU-heavy: same per-member cap as writes
+  if (!(await env.WRITE_LIMIT.limit({ key: userId })).success)
+    return new Response("Too many requests", { status: 429 });
   const format = new URL(request.url).searchParams.get("format") ?? "";
   if (!Object.hasOwn(EXPORT_FORMATS, format)) return new Response("Unknown format", { status: 400 });
   const f = format as Format;

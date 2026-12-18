@@ -27,7 +27,7 @@ import { backBtn, btnDanger, btnGhost, btnOutline, btnPrimary, fmt, Icon, icons 
  *  centred card on phones too (the landing page's demo video). Quartz's shell: a grey frame holding the title and
  *  content on one paper card; `footer` (the confirm's buttons) sits on the grey below it. No header bar or divider:
  *  the title and a quiet close button over the content, which pads itself `px-6 pb-6 pt-3`. `bare` drops the title
- *  row for confirms (ask). */
+ *  row: confirms (ask) and the post dialog, whose composer heads itself. */
 export function Modal({
   title,
   onClose,
@@ -58,8 +58,8 @@ export function Modal({
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()}
       aria-label={title}
-      role={bare ? "alertdialog" : undefined}
-      className={`${card ? "max-sm:max-h-[85dvh] max-sm:overflow-y-auto" : full ? "sheet sheet-full" : "sheet"} m-auto w-[calc(100%-2rem)] rounded-xl border border-border bg-surface-frame p-1 text-foreground shadow-(--shadow-pop) backdrop:bg-black/60 light:backdrop:bg-black/30 transition-[opacity,scale] duration-150 ease-(--ease-step) starting:open:opacity-0 motion-safe:starting:open:scale-[0.98] ${wide ? "max-w-4xl" : bare ? "max-w-md" : "max-w-lg"}`}
+      role={bare && !full ? "alertdialog" : undefined}
+      className={`${card ? "max-sm:max-h-[85dvh] max-sm:overflow-y-auto" : full ? "sheet sheet-full" : "sheet"} m-auto w-[calc(100%-2rem)] rounded-xl border border-border bg-surface-frame p-1 text-foreground shadow-(--shadow-pop) backdrop:bg-black/60 light:backdrop:bg-black/30 transition-[opacity,scale] duration-150 ease-(--ease-step) starting:open:opacity-0 motion-safe:starting:open:scale-[0.98] ${wide ? "max-w-4xl" : full ? "max-w-[35rem]" : bare ? "max-w-md" : "max-w-lg"}`}
     >
       <div className="min-h-full rounded-md border border-border bg-background">
         {!bare && (
