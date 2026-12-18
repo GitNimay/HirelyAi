@@ -24,7 +24,7 @@ export default function JobsLoading() {
         </div>
         <div className="flex flex-wrap gap-2">
           {[104, 96, 84, 96].map((w, i) => (
-            <Skeleton key={i} className="h-10 rounded-full sm:h-8" style={{ width: w }} />
+            <Skeleton key={i} className="h-10 rounded-md sm:h-8" style={{ width: w }} />
           ))}
         </div>
       </div>

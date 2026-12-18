@@ -2,6 +2,7 @@
 
 import { clerkClient } from "@clerk/nextjs/server";
 import { env } from "cloudflare:workers";
+import { adminRemoved, madeAdmin } from "@/lib/notification-events";
 import { roleOf, searchCompanies } from "@/lib/companies";
 import { cleanCompany, onDomain, type CleanCompany, type CompanyInput } from "@/lib/company-fields";
 import { track } from "@/lib/analytics";
@@ -33,8 +34,15 @@ export async function createCompany(input: PageInput) {
   try {
     const me = await writer();
     const c = fields(input);
-    const logo = input?.logoKey ? await ownImage(me, input.logoKey, "companies") : null;
-    const cover = input?.coverKey ? await ownImage(me, input.coverKey, "companies") : null;
+    // Both checks at once. If both fail, the logo error still wins, same as awaiting it first.
+    const [logoRes, coverRes] = await Promise.allSettled([
+      input?.logoKey ? ownImage(me, input.logoKey, "companies") : null,
+      input?.coverKey ? ownImage(me, input.coverKey, "companies") : null,
+    ]);
+    if (logoRes.status === "rejected") throw logoRes.reason;
+    if (coverRes.status === "rejected") throw coverRes.reason;
+    const logo = logoRes.value;
+    const cover = coverRes.value;
     const id = crypto.randomUUID();
     const now = Date.now();
     await env.DB.batch([
@@ -87,12 +95,15 @@ export async function updateCompany(companyId: string, input: PageInput) {
       .bind(id)
       .first<{ domain: string | null; logo_key: string | null; cover_key: string | null }>();
     if (!old) throw new Fail("Page not found");
-    const logo = input?.logoKey ? await ownImage(me, input.logoKey, "companies") : old.logo_key;
-    const cover = input?.removeCover
-      ? null
-      : input?.coverKey
-        ? await ownImage(me, input.coverKey, "companies")
-        : old.cover_key;
+    // Both checks at once. If both fail, the logo error still wins, same as awaiting it first.
+    const [logoRes, coverRes] = await Promise.allSettled([
+      input?.logoKey ? ownImage(me, input.logoKey, "companies") : old.logo_key,
+      input?.removeCover ? null : input?.coverKey ? ownImage(me, input.coverKey, "companies") : old.cover_key,
+    ]);
+    if (logoRes.status === "rejected") throw logoRes.reason;
+    if (coverRes.status === "rejected") throw coverRes.reason;
+    const logo = logoRes.value;
+    const cover = coverRes.value;
     await env.DB.batch([
       env.DB.prepare(
         `UPDATE companies SET slug = ?2, name = ?3, tagline = ?4, about = ?5, website = ?6, domain = ?7, industry = ?8, size = ?9, type = ?10, hq = ?11,
@@ -187,12 +198,13 @@ export async function addAdmin(companyId: string, handle: string) {
     const me = await writer();
     const id = String(companyId);
     if ((await roleOf(me, id)) !== "owner") throw new Fail("Only page owners can add admins");
-    const ins = await env.DB.prepare(
-      "INSERT OR IGNORE INTO company_admins (company_id, user_id, role, created_at) SELECT ?1, id, 'admin', ?3 FROM users WHERE handle = ?2",
+    const added = await env.DB.prepare(
+      "INSERT OR IGNORE INTO company_admins (company_id, user_id, role, created_at) SELECT ?1, id, 'admin', ?3 FROM users WHERE handle = ?2 RETURNING user_id",
     )
       .bind(id, cleanHandle(String(handle ?? "")), Date.now())
-      .run();
-    if (!ins.meta.changes) throw new Fail("No member with that handle, or they're already an admin");
+      .first<string>("user_id");
+    if (!added) throw new Fail("No member with that handle, or they're already an admin");
+    await madeAdmin(me, added, id);
     return { ok: true as const };
   } catch (e) {
     return failed(e);
@@ -213,6 +225,7 @@ export async function removeAdmin(companyId: string, userId: string) {
       .bind(id, target)
       .run();
     if (!del.meta.changes) throw new Fail("A page needs at least one owner");
+    await adminRemoved(target, id);
     return { ok: true as const };
   } catch (e) {
     return failed(e);

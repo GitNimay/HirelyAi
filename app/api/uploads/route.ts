@@ -1,7 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { env } from "cloudflare:workers";
 import { MAX_RESUME_BYTES, RESUME_TYPE } from "@/lib/job-fields";
-import { maxBytes, MEDIA_TYPES, newKey } from "@/lib/media";
+import { DAILY_UPLOAD_BYTES, maxBytes, MEDIA_TYPES, newKey } from "@/lib/media";
 import { MAX_PROFILE_IMAGE_BYTES, PROFILE_IMAGE_TYPES } from "@/lib/profile-fields";
 
 /**
@@ -28,6 +28,8 @@ export async function PUT(request: Request) {
   if (!size || size > max)
     return Response.json({ error: `File too large (max ${max / 1024 / 1024} MB)` }, { status: 413 });
   if (!request.body) return Response.json({ error: "Empty body" }, { status: 400 });
+  if (!(await claimUploadBytes(userId, size)))
+    return Response.json({ error: "Daily upload limit reached. Try again tomorrow." }, { status: 429 });
 
   const key = newKey(
     target === "company" ? "companies" : profile ? "profiles" : type === RESUME_TYPE ? "resumes" : "posts",
@@ -37,4 +39,20 @@ export async function PUT(request: Request) {
   // Stream straight into R2. The runtime rejects bodies longer than the declared Content-Length.
   await env.MEDIA.put(key, request.body, { httpMetadata: { contentType: type }, customMetadata: { owner: userId } });
   return Response.json({ key, type });
+}
+
+/**
+ * Adds `bytes` to the member's total for today unless that would pass DAILY_UPLOAD_BYTES. One statement, so parallel
+ * uploads can't both squeeze under the cap. Counted before the upload: a failed one still uses up its share.
+ */
+async function claimUploadBytes(userId: string, bytes: number) {
+  const day = Math.floor(Date.now() / 86_400_000);
+  const row = await env.DB.prepare(
+    `INSERT INTO upload_usage (user_id, day, bytes) VALUES (?1, ?2, ?3)
+     ON CONFLICT (user_id, day) DO UPDATE SET bytes = bytes + ?3 WHERE bytes + ?3 <= ?4
+     RETURNING bytes`,
+  )
+    .bind(userId, day, bytes, DAILY_UPLOAD_BYTES)
+    .first();
+  return row !== null;
 }

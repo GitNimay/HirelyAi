@@ -123,23 +123,44 @@ export function Tour({ auto }: { auto: boolean }) {
   const last = step === steps.length;
   const go = (d: number) => (step + d > steps.length ? close(false) : setStep(Math.max(1, step + d)));
 
-  // Follow the target (and the note's real size) every frame: scrolling, resizing and late layout all just work.
-  // ponytail: a rAF poll while the tour is open (seconds), not observers per element
+  // Measure on the step, and again on scroll or resize. A short rAF covers the note's entrance and the smooth
+  // scroll settling: stop once two frames match after something moved, or after ~500ms. Not every frame the tour is open.
   useEffect(() => {
     if (step < 0) return;
     const el = current && find(current.target);
     el?.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
     let raf = 0;
-    const tick = () => {
+    const sample = () => {
       const t = el ? box(el.getBoundingClientRect(), PAD) : null;
       setTarget((p) => (t && same(p, t) ? p : t));
       const n = noteRef.current && box(noteRef.current.getBoundingClientRect());
       if (n) setNote((p) => (same(p, n) ? p : n));
+      return `${t ? `${t.x},${t.y},${t.w},${t.h}` : ""}|${n ? `${n.x},${n.y},${n.w},${n.h}` : ""}`;
+    };
+    const started = performance.now();
+    let prev = "";
+    let moved = false;
+    let stable = 0;
+    const tick = () => {
+      const sig = sample();
+      if (sig !== prev) {
+        if (prev) moved = true;
+        stable = 0;
+      } else if (moved) stable += 1;
+      prev = sig;
+      if (stable >= 2 || performance.now() - started >= 500) return;
       raf = requestAnimationFrame(tick);
     };
+    const onScroll = () => sample();
     tick();
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
     nextRef.current?.focus({ preventScroll: true });
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", onScroll, { capture: true });
+      window.removeEventListener("resize", onScroll);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run per step only
   }, [step, current]);
 
@@ -271,7 +292,7 @@ export function Tour({ auto }: { auto: boolean }) {
                   <button
                     type="button"
                     onClick={() => close(true)}
-                    className="h-8 rounded-full px-3 text-white/70 transition-colors hover:text-white focus-visible:ring-2 focus-visible:ring-white/60 outline-none"
+                    className="h-8 rounded-md px-3 text-white/70 transition-colors hover:text-white focus-visible:ring-2 focus-visible:ring-white/60 outline-none"
                   >
                     Skip
                   </button>
@@ -280,7 +301,7 @@ export function Tour({ auto }: { auto: boolean }) {
                   <button
                     type="button"
                     onClick={() => go(-1)}
-                    className="h-8 rounded-full border border-white/30 px-3 transition-colors hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white/60 outline-none"
+                    className="h-8 rounded-md border border-white/30 px-3 transition-colors hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white/60 outline-none"
                   >
                     Back
                   </button>
@@ -289,7 +310,7 @@ export function Tour({ auto }: { auto: boolean }) {
                   ref={nextRef}
                   type="button"
                   onClick={() => go(1)}
-                  className="h-8 rounded-full bg-white px-4 font-medium text-black transition-transform active:scale-95 focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:ring-offset-2 focus-visible:ring-offset-black outline-none"
+                  className="h-8 rounded-md bg-white px-4 font-medium text-black transition-transform active:scale-95 focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:ring-offset-2 focus-visible:ring-offset-black outline-none"
                 >
                   {last ? "Got it" : "Next"}
                 </button>
@@ -307,7 +328,7 @@ export function Tour({ auto }: { auto: boolean }) {
                 <button
                   type="button"
                   onClick={() => close(true)}
-                  className="h-10 rounded-full border border-white/30 px-5 transition-colors hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white/60 outline-none"
+                  className="h-10 rounded-md border border-white/30 px-5 transition-colors hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white/60 outline-none"
                 >
                   Maybe later
                 </button>
@@ -315,7 +336,7 @@ export function Tour({ auto }: { auto: boolean }) {
                   ref={nextRef}
                   type="button"
                   onClick={() => setStep(1)}
-                  className="h-10 rounded-full bg-white px-5 font-medium text-black transition-transform active:scale-95 focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:ring-offset-2 focus-visible:ring-offset-black outline-none"
+                  className="h-10 rounded-md bg-white px-5 font-medium text-black transition-transform active:scale-95 focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:ring-offset-2 focus-visible:ring-offset-black outline-none"
                 >
                   Show me around
                 </button>

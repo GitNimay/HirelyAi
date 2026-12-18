@@ -44,6 +44,9 @@ function open() {
       if (opened) emit({ t: "resync" });
       opened = true;
       ping = window.setInterval(() => {
+        // Hidden tabs throttle timers, so a quiet minute there is not a dead socket. Closing it from
+        // the background made every hidden tab reconnect and refetch. The visibility probe below does that on show.
+        if (document.visibilityState !== "visible") return;
         // After sleep or a network switch a socket can be dead without ever firing close: no pong in 60 s, reconnect
         if (Date.now() - heard > 60_000) socket.close();
         else socket.send("ping");
@@ -57,12 +60,13 @@ function open() {
     socket.onclose = () => {
       if (socket !== ws) return;
       clearInterval(ping);
-      // Jitter: after a deploy or outage, every tab shouldn't reconnect in the same instant
-      if (!stopped)
+      // Jitter: after a deploy or outage, every tab shouldn't reconnect in the same instant.
+      // While hidden, leave it down: scheduling here refetches in the background. probe() reconnects on show.
+      if (!stopped && document.visibilityState === "visible")
         timer = window.setTimeout(connect, Math.min(30_000, 1000 * 2 ** retry++) * (0.5 + Math.random() / 2));
     };
   };
-  // Back on screen or back online: background tabs throttle timers, so a dead socket may not have been noticed yet.
+  // Back on screen or back online. We skip ping and reconnect while hidden, so a socket that died there is still down.
   // Reconnect now if it's down; if it's quiet, ping and reconnect unless something comes back within 5 s.
   const probe = () => {
     if (document.visibilityState !== "visible" || stopped) return;

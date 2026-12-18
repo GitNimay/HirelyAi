@@ -1,18 +1,18 @@
 import Link from "next/link";
 import type { ReactElement, ReactNode } from "react";
 import { ThemeToggle } from "./account-menu";
-import { Logo } from "./auth";
+import { Logo } from "./hero-logo";
 import { btnGhost, btnLg, btnPrimary } from "./ui";
 
 /** Frame for pages people open from a shared link without an account: brand bar, the centred column, a join prompt. */
 export function PublicShell({ cta, children }: { cta: string; children: ReactNode }) {
   return (
     <div className="flex min-h-screen flex-1 flex-col">
-      <header className="sticky top-0 z-10 border-b border-border bg-background/80 backdrop-blur">
+      <header className="sticky top-0 z-10 border-b border-border bg-background">
         <div className="mx-auto flex h-14 w-full max-w-[640px] items-center justify-between px-4">
           <Link href="/" className="flex min-w-0 items-center gap-2">
-            <Logo size={24} faint={false} />
-            <span className="truncate text-sm font-medium tracking-tight">Hire Excellence</span>
+            <Logo size={20} faint={false} />
+            <span className="truncate text-sm font-medium tracking-tight">Hirely AI</span>
           </Link>
           <div className="flex shrink-0 gap-2">
             {/* 40px tap targets on phones; the 32px desktop buttons are unchanged from sm up */}
@@ -29,7 +29,7 @@ export function PublicShell({ cta, children }: { cta: string; children: ReactNod
         {children}
         <section className="border-t border-border px-4 py-8 text-center">
           <p className="text-balance text-sm font-medium">{cta}</p>
-          <p className="mt-1 text-pretty text-sm text-muted">Hire Excellence is where people connect, hire and grow.</p>
+          <p className="mt-1 text-pretty text-sm text-muted">Hirely AI is where people connect, hire and grow.</p>
           <div className="mt-4 flex justify-center gap-2">
             <Link href="/sign-up" className={`${btnPrimary} ${btnLg}`}>
               Create an account
@@ -55,8 +55,8 @@ export function InfoHeader({ width = "max-w-[720px]" }: { width?: string }) {
   return (
     <header className={`mx-auto flex h-16 w-full ${width} items-center px-4`}>
       <Link href="/" className="mr-auto flex items-center gap-2">
-        <Logo size={24} faint={false} />
-        <span className="text-sm font-medium tracking-tight">Hire Excellence</span>
+        <Logo size={20} faint={false} />
+        <span className="text-sm font-medium tracking-tight">Hirely AI</span>
       </Link>
       <nav className="flex items-center gap-5 text-sm text-muted">
         <Link href="/changelog" className="transition-colors hover:text-foreground">
@@ -130,8 +130,8 @@ export function LegalPage({
         )}
         <main id="main" className="max-w-[688px]">
           <p className="text-sm text-muted">Last updated {updated}</p>
-          <h1 className="mt-3 font-display text-4xl font-normal">{title}</h1>
-          <div className="mt-5 text-[15px] leading-7 text-pretty text-muted [&_strong]:font-medium [&_strong]:text-foreground">
+          <h1 className="mt-3 font-display text-xl font-normal">{title}</h1>
+          <div className="mt-5 text-sm leading-7 text-pretty text-muted [&_strong]:font-medium [&_strong]:text-foreground">
             {lead}
           </div>
           <div className="mt-12 space-y-10 border-t border-border pt-12">{children}</div>
@@ -152,8 +152,8 @@ export function LegalPage({
 export function Clause({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section id={slug(title)} className="scroll-mt-8">
-      <h2 className="text-lg font-medium tracking-tight text-balance">{title}</h2>
-      <div className="mt-3 space-y-3 text-[15px] leading-7 text-pretty text-muted [&_a]:text-link [&_a:hover]:underline [&_a]:underline-offset-2 [&_li]:relative [&_li]:pl-4 [&_li]:before:absolute [&_li]:before:left-0 [&_li]:before:text-muted/60 [&_li]:before:content-['–'] [&_strong]:font-medium [&_strong]:text-foreground [&_ul]:space-y-2">
+      <h2 className="text-xl font-medium tracking-tight text-balance">{title}</h2>
+      <div className="mt-3 space-y-3 text-sm leading-7 text-pretty text-muted [&_a]:text-link [&_a:hover]:underline [&_a]:underline-offset-2 [&_li]:relative [&_li]:pl-4 [&_li]:before:absolute [&_li]:before:left-0 [&_li]:before:text-muted/60 [&_li]:before:content-['–'] [&_strong]:font-medium [&_strong]:text-foreground [&_ul]:space-y-2">
         {children}
       </div>
     </section>

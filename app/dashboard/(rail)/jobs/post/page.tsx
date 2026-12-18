@@ -1,10 +1,10 @@
 import { auth } from "@clerk/nextjs/server";
 import Link from "next/link";
-import { PostJobForm } from "@/components/jobs";
+import { PostJobForm } from "@/components/post-job-form";
 import { backBtn, btnPrimary, Icon, icons } from "@/components/ui";
 import { myCompanies } from "@/lib/companies";
 
-export const metadata = { title: "Post a job | Hire Excellence" };
+export const metadata = { title: "Post a job | Hirely AI" };
 
 /** Only members who verified a work email on a company page can post that company's jobs (LinkedIn's verified job posts). */
 export default async function PostJobPage({ searchParams }: { searchParams: Promise<{ company?: string }> }) {
@@ -13,7 +13,7 @@ export default async function PostJobPage({ searchParams }: { searchParams: Prom
   if (companies.length) return <PostJobForm companies={companies} initialCompany={(await searchParams).company} />;
   return (
     <>
-      <header className="sticky top-14 z-10 flex h-14 items-center gap-4 border-b border-border bg-background/80 px-4 backdrop-blur sm:top-0">
+      <header className="sticky top-14 z-10 flex h-14 items-center gap-4 border-b border-border bg-background px-4 sm:top-0">
         <Link href="/dashboard/jobs" aria-label="Back to jobs" className={backBtn}>
           <Icon d={icons.back} size={18} />
         </Link>

@@ -12,9 +12,9 @@ const load = cache(async (id: string) => getPublicPost(id));
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const p = await load((await params).id);
-  if (!p) return { title: "Post not found | Hire Excellence" };
+  if (!p) return { title: "Post not found | Hirely AI" };
   const text = p.body.replace(/\s+/g, " ").slice(0, 160);
-  const title = `${p.author.name} on Hire Excellence`;
+  const title = `${p.author.name} on Hirely AI`;
   return {
     title: `${title}${text ? `: "${text.slice(0, 60)}${text.length > 60 ? "…" : ""}"` : ""}`,
     description: text,
@@ -61,7 +61,7 @@ export default async function PublicPostPage({ params }: Props) {
         </div>
         {p.body && <p className="mt-3 whitespace-pre-wrap break-words text-pretty text-sm leading-relaxed">{p.body}</p>}
         {media && (
-          <p className="mt-3 flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2.5 text-sm text-muted">
+          <p className="mt-3 flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2.5 text-sm text-muted">
             <Icon d={isVideo(p.media[0].type) ? icons.video : icons.photo} size={16} />
             This post includes {media}. Log in to see it.
           </p>

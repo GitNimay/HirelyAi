@@ -53,13 +53,17 @@ export async function getProfile(viewerId: string, ref: string): Promise<Profile
     `SELECT u.id, u.handle, u.name, u.headline, u.bio, u.location, u.website, u.image_url, u.cover_key, u.joined_at, u.resume_public, u.open_to_work,
        (SELECT COUNT(*) FROM posts WHERE author_id = u.id AND company_id IS NULL) AS posts,
        u.connection_count AS connections, u.following_count AS following, u.follower_count AS followers,
-       EXISTS (SELECT 1 FROM follows WHERE follower_id = ?1 AND followee_id = u.id) AS i_follow,
-       EXISTS (SELECT 1 FROM follows WHERE follower_id = u.id AND followee_id = ?1) AS follows_me,
-       CASE WHEN EXISTS (SELECT 1 FROM connections WHERE user_id = ?1 AND peer_id = u.id) THEN 'connected'
+       -- Own profile: a self follow/invite/connection is impossible (CHECK), so those are 0/'none' without the lookup.
+       -- Mutual with yourself is that self-join, which equals connection_count, so use the counter instead of joining.
+       CASE WHEN u.id = ?1 THEN 0 ELSE EXISTS (SELECT 1 FROM follows WHERE follower_id = ?1 AND followee_id = u.id) END AS i_follow,
+       CASE WHEN u.id = ?1 THEN 0 ELSE EXISTS (SELECT 1 FROM follows WHERE follower_id = u.id AND followee_id = ?1) END AS follows_me,
+       CASE WHEN u.id = ?1 THEN 'none'
+            WHEN EXISTS (SELECT 1 FROM connections WHERE user_id = ?1 AND peer_id = u.id) THEN 'connected'
             WHEN EXISTS (SELECT 1 FROM invitations WHERE from_id = ?1 AND to_id = u.id) THEN 'sent'
             WHEN EXISTS (SELECT 1 FROM invitations WHERE from_id = u.id AND to_id = ?1) THEN 'received'
             ELSE 'none' END AS conn,
-       (SELECT COUNT(*) FROM connections a JOIN connections b ON b.user_id = u.id AND b.peer_id = a.peer_id WHERE a.user_id = ?1) AS mutual
+       CASE WHEN u.id = ?1 THEN u.connection_count
+            ELSE (SELECT COUNT(*) FROM connections a JOIN connections b ON b.user_id = u.id AND b.peer_id = a.peer_id WHERE a.user_id = ?1) END AS mutual
      FROM users u WHERE u.handle = ?2 OR u.id = ?2 ORDER BY u.handle = ?2 DESC LIMIT 1`,
   )
     .bind(viewerId, ref)

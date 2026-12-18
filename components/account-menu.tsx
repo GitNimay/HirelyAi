@@ -7,12 +7,14 @@ import { maskEmail } from "@/lib/profile-fields";
 import { Menu } from "./kit";
 import { Avatar, Icon, icons, menuItem, type IconDef } from "./ui";
 
-export const gear = icons.gear;
+const gear = icons.gear;
 
-type Theme = "light" | "dark" | "system";
-const themes: { value: Theme; label: string; icon: IconDef }[] = [
-  { value: "light", label: "Light mode", icon: icons.sun },
-  { value: "dark", label: "Dark mode", icon: icons.moon },
+export type Theme = "light" | "dark" | "system";
+/** Shared by every theme UI (account menu, landing picker), labels included, so the pickers can't drift.
+    `label` is the short form; the account menu spells light/dark out as "Light mode" / "Dark mode". */
+export const themeOptions: { value: Theme; label: string; icon: IconDef }[] = [
+  { value: "light", label: "Light", icon: icons.sun },
+  { value: "dark", label: "Dark", icon: icons.moon },
   { value: "system", label: "System", icon: icons.laptop },
 ];
 
@@ -51,7 +53,7 @@ export function ThemeToggle({
 
 /**
  * Account settings, theme and log out. In the sidebar it's a drop-up under your name; `compact` is your
- * avatar as a button that drops down, for phones (where the sidebar is hidden) in the top bar or a profile's header.
+ * avatar as a button that drops down from the left of the phone app bar (where the sidebar is hidden).
  */
 export function AccountMenu({
   name,
@@ -68,27 +70,29 @@ export function AccountMenu({
   const pickTheme = (t: Theme) => (applyTheme(t), setTheme(t));
 
   return (
-    <div className={compact ? "" : "mt-auto"}>
+    <div className={compact ? "justify-self-start" : "mt-auto"}>
       <Menu
         label="Account"
         onOpen={() => setTheme((document.documentElement.dataset.theme as Theme | undefined) ?? "system")}
         className={
           compact
-            ? "flex size-9 items-center justify-center rounded-full outline-none transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring"
-            : "flex w-full items-center justify-center gap-3 rounded-md p-2 text-left transition-colors outline-none hover:bg-surface light:hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-ring xl:justify-start xl:px-3"
+            ? "-ml-1.5 flex size-11 items-center justify-center rounded-full outline-none transition-[opacity,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-80 motion-safe:active:scale-[0.94] focus-visible:ring-2 focus-visible:ring-ring"
+            : "flex w-full items-center justify-center gap-2.5 rounded-md p-2 text-left transition-colors outline-none hover:bg-surface light:hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-ring xl:justify-start"
         }
-        panelClassName={compact ? "right-0 top-full mt-2 w-60" : "bottom-full left-0 mb-2 w-60"}
+        panelClassName={compact ? "left-0 top-full mt-1 w-64 origin-top-left" : "bottom-full left-0 mb-2 w-60"}
         button={
           compact ? (
             <Avatar name={name} src={imageUrl} size={32} />
           ) : (
             <>
-              <Avatar name={name} src={imageUrl} size={32} />
+              <Avatar name={name} src={imageUrl} size={36} />
               <span className="hidden min-w-0 flex-1 xl:block">
-                <span className="block truncate text-sm font-medium">{name}</span>
-                <span className="block truncate text-xs text-muted">{email && maskEmail(email)}</span>
+                <span className="block truncate text-sm font-medium leading-[18px]">{name}</span>
+                <span className="block truncate text-[13px] leading-[17px] text-muted">
+                  {email && maskEmail(email)}
+                </span>
               </span>
-              <Icon d="m18 15-6-6-6 6" size={16} className="menu-chevron hidden text-muted xl:block" />
+              <Icon d="chevronUp" size={16} className="menu-chevron hidden shrink-0 text-muted xl:block" />
             </>
           )
         }
@@ -97,8 +101,12 @@ export function AccountMenu({
           <Icon d={gear} size={16} className="text-muted" />
           Account settings
         </Link>
+        <Link href="/settings/notifications" role="menuitem" className={menuItem}>
+          <Icon d={icons.notifications} size={16} className="text-muted" />
+          Notification settings
+        </Link>
         <div className="my-1 h-px bg-border" />
-        {themes.map(({ value, label, icon }) => (
+        {themeOptions.map(({ value, label, icon }) => (
           <button
             key={value}
             type="button"
@@ -108,7 +116,7 @@ export function AccountMenu({
             className={menuItem}
           >
             <Icon d={icon} size={16} className="text-muted" />
-            {label}
+            {value === "system" ? label : `${label} mode`}
             {theme === value && <Icon d={icons.check} size={14} className="ml-auto" />}
           </button>
         ))}

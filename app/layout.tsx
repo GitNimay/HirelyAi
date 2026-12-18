@@ -1,6 +1,7 @@
 import { ClerkProvider } from "@clerk/nextjs";
+import { Agentation } from "agentation";
 import type { Metadata, Viewport } from "next";
-import { Caveat, Geist, Geist_Mono, Newsreader } from "next/font/google";
+import { Caveat, Geist, Geist_Mono } from "next/font/google";
 import { cookies } from "next/headers";
 import { preconnect } from "react-dom";
 import { Analytics } from "@/components/analytics";
@@ -12,15 +13,11 @@ const geistSans = Geist({
   subsets: ["latin"],
 });
 
+// Only a few pages use font-mono, so it isn't preloaded on every route
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
-});
-
-// Serif for large headings only (`font-display`); small UI headings stay Geist
-const newsreader = Newsreader({
-  variable: "--font-newsreader",
-  subsets: ["latin"],
+  preload: false,
 });
 
 // Handwritten notes in the product tour (`font-hand`). Only the tour uses it, so it isn't preloaded
@@ -31,18 +28,25 @@ const caveat = Caveat({
 });
 
 export const metadata: Metadata = {
-  title: "Hire Excellence: AI-first hiring network",
+  title: "Hirely AI: AI-first hiring network",
   description:
     "Free hiring network where an AI runs a five-minute voice interview for every applicant and gives recruiters a ranked shortlist scored against the job description.",
   alternates: { types: { "text/plain": "/llms.txt" } },
   metadataBase: new URL("https://hire-excellence.n1m35h.in"),
   // 1200x630 JPG under 300 KB: WhatsApp drops larger or webp previews
   openGraph: {
-    title: "Hire Excellence",
+    title: "Hirely AI",
     description: "Hire on signal, not on resumes. An AI runs the first interview for every applicant.",
     type: "website",
-    siteName: "Hire Excellence",
-    images: [{ url: "/og.jpg", width: 1200, height: 630, alt: "Hire Excellence feed" }],
+    siteName: "Hirely AI",
+    images: [
+      {
+        url: "/og.jpg",
+        width: 1200,
+        height: 630,
+        alt: "Hirely AI",
+      },
+    ],
   },
   twitter: { card: "summary_large_image", images: ["/og.jpg"] },
   icons: {
@@ -61,23 +65,25 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, view
 const fapi = atob(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY?.split("_")[2] ?? "").replace(/\$$/, "");
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  // Saved by the account menu / theme toggle. No cookie = light; "system" = follow the OS, see globals.css
+  // Saved by the theme picker. No cookie = system (follow the OS); see globals.css
   if (fapi) {
     preconnect(`https://${fapi}`); // credentialed FAPI calls
     preconnect(`https://${fapi}`, { crossOrigin: "anonymous" }); // the clerk-js script
   }
-  const theme = (await cookies()).get("theme")?.value ?? "light";
+  const theme = (await cookies()).get("theme")?.value;
   return (
     <html
       lang="en"
       data-theme={theme === "light" || theme === "dark" ? theme : undefined}
-      className={`${geistSans.variable} ${geistMono.variable} ${newsreader.variable} ${caveat.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${caveat.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
         <ClerkProvider>
           {children}
           <Feedback />
           <Analytics />
+          {/* Agentation: click-to-annotate toolbar for handing UI feedback to coding agents. Dev only (devDependency) */}
+          {process.env.NODE_ENV === "development" && <Agentation appName="Hirely AI" />}
         </ClerkProvider>
       </body>
     </html>

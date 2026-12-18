@@ -1,5 +1,6 @@
 import { auth } from "@clerk/nextjs/server";
 import Link from "next/link";
+import { FluidList, fluidRow } from "@/lib/fluid-hover";
 import { notFound } from "next/navigation";
 import { btnOutline, CompanyLogo, Icon, icons } from "@/components/ui";
 import { WORKPLACES } from "@/lib/job-fields";
@@ -27,13 +28,10 @@ export default async function JobsTab({ params }: { params: Promise<{ slug: stri
       {jobs.length === 0 ? (
         <p className="px-4 py-12 text-center text-sm text-muted">No open jobs right now.</p>
       ) : (
-        <ul className="divide-y divide-border">
+        <FluidList selector="[data-row]">
           {jobs.map((j) => (
-            <li key={j.id}>
-              <Link
-                href={`/dashboard/jobs?id=${j.id}`}
-                className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-surface-hover"
-              >
+            <li key={j.id} data-row className={fluidRow}>
+              <Link href={`/dashboard/jobs?id=${j.id}`} className="flex items-start gap-3 px-4 py-3">
                 <CompanyLogo name={c.name} src={c.logoUrl} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-link">{j.title}</p>
@@ -50,7 +48,7 @@ export default async function JobsTab({ params }: { params: Promise<{ slug: stri
               </Link>
             </li>
           ))}
-        </ul>
+        </FluidList>
       )}
     </>
   );

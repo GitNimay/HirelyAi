@@ -1,11 +1,12 @@
 @import "tailwindcss";
 
-/* Dark theme, matched to the auth reference; Geist + Vercel-style sizing.
+/* Dark theme, matched to the auth reference; Geist + Vercel-style sizing: three sizes (text-xs 12 / text-sm 14 / text-xl 20), two weights (400 / 500).
    Light applies when <html data-theme="light">, or with no data-theme ("System") when the OS is light. */
 :root {
   --background: #161616;
   --foreground: #ededed;
   --muted: #a1a1a1;
+  --canvas: #0f0f0f; /* landing: the gutter between panels, one step behind the page */
   --surface: #1c1c1c;
   --surface-hover: #242424;
   --border: #262626;
@@ -14,7 +15,7 @@
   --danger: #ff6166;
   --success: #34d399;
   --primary-hover: #ffffff;
-  --shadow-pop: 0 12px 32px rgb(0 0 0 / 0.35);
+  --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23161616' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8.5 6.75 11 12 5'/%3E%3C/svg%3E"); /* Quartz checkbox tick, in the paper color */
   color-scheme: dark;
 }
 
@@ -23,6 +24,7 @@
   --background: #f7f7f4;
   --foreground: #1c1c19;
   --muted: #65655f;
+  --canvas: #ecece6;
   --surface: #ffffff;
   --surface-hover: #efefea;
   --border: #e4e4de;
@@ -31,7 +33,7 @@
   --danger: #d93036;
   --success: #059669;
   --primary-hover: #3a3a36;
-  --shadow-pop: 0 8px 24px rgb(28 28 25 / 0.08), 0 1px 3px rgb(28 28 25 / 0.06);
+  --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23f7f7f4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8.5 6.75 11 12 5'/%3E%3C/svg%3E");
   color-scheme: light;
 }
 @media (prefers-color-scheme: light) {
@@ -39,6 +41,7 @@
     --background: #f7f7f4;
     --foreground: #1c1c19;
     --muted: #65655f;
+    --canvas: #ecece6;
     --surface: #ffffff;
     --surface-hover: #efefea;
     --border: #e4e4de;
@@ -47,9 +50,25 @@
     --danger: #d93036;
     --success: #059669;
     --primary-hover: #3a3a36;
-    --shadow-pop: 0 8px 24px rgb(28 28 25 / 0.08), 0 1px 3px rgb(28 28 25 / 0.06);
+    --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23f7f7f4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8.5 6.75 11 12 5'/%3E%3C/svg%3E");
     color-scheme: light;
   }
+}
+
+/* Quartz treatments (design.how/systems/quartz), built from the palette above so both themes keep their colors.
+   Controls get a stronger edge than rows, sit a pixel above the page, and overlays lift with one short shadow.
+   light-dark() follows the color-scheme each theme block sets. */
+:root {
+  --line-control: color-mix(in oklab, var(--foreground) 16%, transparent);
+  --line-control-hover: color-mix(in oklab, var(--foreground) 32%, transparent);
+  --surface-pressed: color-mix(in oklab, var(--foreground) 8%, transparent);
+  --surface-frame: color-mix(in oklab, var(--surface) 55%, var(--background)); /* dialog shell */
+  --elev-control: 0 1px 2px -1px light-dark(rgb(28 28 25 / 0.12), rgb(0 0 0 / 0.36));
+  --elev-thumb:
+    0 0 0 1px light-dark(transparent, color-mix(in oklab, var(--foreground) 16%, transparent)),
+    0 1px 2px light-dark(rgb(28 28 25 / 0.1), rgb(0 0 0 / 0.3));
+  --shadow-pop: 0 12px 24px -12px light-dark(rgb(28 28 25 / 0.2), rgb(0 0 0 / 0.6));
+  --ease-step: cubic-bezier(0.2, 0, 0, 1);
 }
 
 /* `light:` utilities, for the few things that aren't a color token (the logo image) */
@@ -64,10 +83,23 @@
   }
 }
 
+/* Landing type scale (after the Rex terminal page). Display sizes and nav shrink on small screens; body stays fixed. */
+:root {
+  --fs-display: clamp(24px, 3.4vw, 30px); /* hero h1, footer CTA heading */
+  --fs-h2: clamp(18px, 2.5vw, 22px); /* section titles */
+  --fs-nav: clamp(14px, 0.7vw + 9px, 19px); /* nav links, primary buttons */
+  --fs-body-lg: 17.5px; /* intro paragraphs, platform labels */
+  --fs-body: 14.5px; /* section body copy */
+  --fs-small: 13px; /* card titles and body */
+  --fs-caption: 12px; /* captions, small print, code */
+  --fs-micro: 11px; /* code tags and labels */
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
+  --color-canvas: var(--canvas);
   --color-surface: var(--surface);
   --color-surface-hover: var(--surface-hover);
   --color-border: var(--border);
@@ -76,9 +108,19 @@
   --color-danger: var(--danger);
   --color-success: var(--success);
   --color-primary-hover: var(--primary-hover);
+  --color-line-control: var(--line-control);
+  --color-line-control-hover: var(--line-control-hover);
+  --color-surface-pressed: var(--surface-pressed);
+  --color-surface-frame: var(--surface-frame);
+  /* Quartz weights: body 340, medium 400, strong 500 (Geist is variable, so these render exactly) */
+  --font-weight-normal: 340;
+  --font-weight-medium: 400;
+  --font-weight-semibold: 500;
+  /* Quartz corners: 4px marks (rounded-sm), 6px controls (rounded-md), 10px frames (rounded-xl) */
+  --radius-xl: 10px;
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-  --font-display: var(--font-newsreader);
+  --font-display: var(--font-geist-sans); /* one family everywhere; kept as an alias for existing classes */
   --font-hand: var(--font-caveat);
 }
 
@@ -86,6 +128,17 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans), system-ui, sans-serif;
+}
+/* In the base layer so a font-* utility on the element still wins */
+@layer base {
+  body {
+    font-weight: var(--font-weight-normal);
+  }
+  /* `bolder` from a 340 body only reaches 400; Quartz's strong weight is 500 */
+  b,
+  strong {
+    font-weight: var(--font-weight-semibold);
+  }
 }
 
 /* Mobile: no text inflation when a phone rotates, and no grey flash on tap (buttons draw their own feedback) */
@@ -106,58 +159,150 @@ body {
   }
 }
 
-/* Texture buttons: the look of cult-ui's texture-button (a dark rim, a vertical gradient face and a lit top edge),
-   as single-element utilities so they work on <button>, <Link> and <label> alike. light-dark() follows the
-   color-scheme each theme block sets above, so they track data-theme, not just the OS. */
+/* Quartz checkbox and radio on the native inputs: a paper box with a half-ink edge, a 6px checkbox and a round radio,
+   full ink when checked. Sizes still come from the size-4 on each input. Visually hidden inputs (sr-only) and anything
+   inside the Excalidraw board keep their own look. */
+@layer base {
+  input:is([type="checkbox"], [type="radio"]):not(.sr-only, .excalidraw *) {
+    appearance: none;
+    width: 1rem;
+    height: 1rem;
+    border-radius: 6px;
+    background-color: var(--background);
+    background-position: center;
+    background-repeat: no-repeat;
+    box-shadow:
+      inset 0 0 0 1px color-mix(in oklab, var(--foreground) 50%, transparent),
+      var(--elev-control);
+    cursor: pointer;
+    transition:
+      background-color 120ms var(--ease-step),
+      box-shadow 120ms var(--ease-step);
+    &[type="radio"] {
+      border-radius: 9999px;
+    }
+    &:hover:not(:checked, :disabled) {
+      box-shadow:
+        inset 0 0 0 1px var(--foreground),
+        var(--elev-control);
+    }
+    &:active:not(:disabled, :checked) {
+      background-color: var(--surface-pressed);
+    }
+    &:checked {
+      background-color: var(--foreground);
+    }
+    &[type="checkbox"]:checked {
+      background-image: var(--check-mark);
+      background-size: 12px;
+    }
+    &[type="radio"]:checked {
+      background-image: radial-gradient(circle, var(--background) 3px, transparent 3.5px);
+    }
+    &:disabled {
+      cursor: not-allowed;
+      opacity: 0.4;
+      box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 50%, transparent);
+    }
+  }
+}
+
+/* Buttons as Quartz keys, as single-element utilities so they work on <button>, <Link> and <label> alike, and never
+   set position (the compose button is `fixed`). Ink is --foreground and paper is --background, so the primary key is
+   dark on light and light on dark. Hover swaps the face; a press sinks the edge and dims the sheen. */
 @utility tx-primary {
-  color: light-dark(rgb(255 255 255 / 0.92), rgb(0 0 0 / 0.82));
-  background-image: linear-gradient(light-dark(#2a2a2a, #fafafa), light-dark(#000, #e5e5e5));
+  --key-sheen-line: linear-gradient(90deg, transparent 14%, rgb(255 255 255 / 0.42) 50%, transparent 86%);
+  --key-sheen-gloss: linear-gradient(180deg, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0) 55%);
+  --key-face: linear-gradient(
+    180deg,
+    color-mix(in oklch, var(--foreground) 84%, white),
+    color-mix(in oklch, var(--foreground) 94%, black)
+  );
+  --key-rim: color-mix(in oklch, var(--foreground) 88%, black);
+  color: var(--background);
+  background-image: var(--key-sheen-line), var(--key-sheen-gloss), var(--key-face);
+  background-size:
+    100% 1px,
+    100% 100%,
+    100% 100%;
+  background-position: top;
+  background-repeat: no-repeat;
   box-shadow:
-    0 0 0 1px light-dark(rgb(0 0 0 / 0.14), #0a0a0a),
-    inset 0 1px 0 light-dark(rgb(255 255 255 / 0.16), #fff),
-    0 1px 2px rgb(0 0 0 / 0.25);
+    inset 0 2px 0 -1px rgb(255 255 255 / 0.2),
+    inset 0 -2px 0 -1px rgb(0 0 0 / 0.3),
+    inset 0 0 0 1px var(--key-rim),
+    0 1px 1px light-dark(rgb(28 28 25 / 0.22), rgb(0 0 0 / 0.66)),
+    0 2px 5px -2px light-dark(rgb(28 28 25 / 0.3), rgb(0 0 0 / 0.9));
   &:hover {
-    background-image: linear-gradient(light-dark(#3a3a3a, #f5f5f4), light-dark(#1a1a1a, #d6d3d1));
+    --key-face: linear-gradient(
+      180deg,
+      color-mix(in oklch, var(--foreground) 76%, white),
+      color-mix(in oklch, var(--foreground) 90%, white)
+    );
   }
   &:active {
-    background-image: linear-gradient(light-dark(#000, #d6d3d1), light-dark(#000, #d4d4d4));
+    --key-sheen-line: linear-gradient(90deg, transparent 14%, rgb(255 255 255 / 0.17) 50%, transparent 86%);
+    --key-sheen-gloss: linear-gradient(180deg, rgb(255 255 255 / 0.04), rgb(255 255 255 / 0) 55%);
     box-shadow:
-      0 0 0 1px light-dark(rgb(0 0 0 / 0.14), #0a0a0a),
-      inset 0 1px 2px rgb(0 0 0 / 0.3);
+      inset 0 0 0 1px var(--key-rim),
+      inset 0 1px 2px rgb(0 0 0 / 0.42);
   }
 }
+/* Secondary: a paper key with the control edge, one pixel above the page */
 @utility tx-secondary {
+  --key-edge: var(--line-control);
   color: var(--foreground);
-  background-image: linear-gradient(light-dark(#fff, #2a2a2a), light-dark(#f7f7f7, #1f1f1f));
+  background-color: var(--background);
   box-shadow:
-    0 0 0 1px light-dark(rgb(0 0 0 / 0.14), #0a0a0a),
-    inset 0 1px 0 light-dark(#fff, rgb(255 255 255 / 0.08)),
-    0 1px 2px rgb(0 0 0 / 0.15);
+    inset 0 0 0 1px var(--key-edge),
+    var(--elev-control);
   &:hover {
-    background-image: linear-gradient(light-dark(#fafafa, #363636), light-dark(#efefef, #262626));
+    --key-edge: var(--line-control-hover);
+    background-image: linear-gradient(
+      color-mix(in oklab, var(--foreground) 3%, transparent),
+      color-mix(in oklab, var(--foreground) 3%, transparent)
+    );
   }
   &:active {
-    background-image: linear-gradient(light-dark(#ececec, #1f1f1f), light-dark(#f2f2f2, #222));
     box-shadow:
-      0 0 0 1px light-dark(rgb(0 0 0 / 0.14), #0a0a0a),
-      inset 0 1px 2px rgb(0 0 0 / 0.2);
+      inset 0 0 0 1px var(--key-edge),
+      inset 0 1px 2px color-mix(in oklab, var(--foreground) 12%, transparent);
   }
 }
+/* Destructive: Quartz never fills it red; the secondary key with a red edge and red text */
 @utility tx-danger {
+  /* Quartz key with a red face. A fixed #d93036 base in both themes keeps white text readable (4.5:1+). */
+  --key-sheen-line: linear-gradient(90deg, transparent 14%, rgb(255 255 255 / 0.42) 50%, transparent 86%);
+  --key-sheen-gloss: linear-gradient(180deg, rgb(255 255 255 / 0.12), rgb(255 255 255 / 0) 55%);
+  --key-face: linear-gradient(180deg, color-mix(in oklch, #d93036 88%, white), color-mix(in oklch, #d93036 94%, black));
+  --key-rim: color-mix(in oklch, #d93036 80%, black);
   color: #fff;
-  background-image: linear-gradient(#f87171, #e5484d);
+  background-image: var(--key-sheen-line), var(--key-sheen-gloss), var(--key-face);
+  background-size:
+    100% 1px,
+    100% 100%,
+    100% 100%;
+  background-position: top;
+  background-repeat: no-repeat;
   box-shadow:
-    0 0 0 1px light-dark(rgb(0 0 0 / 0.14), #0a0a0a),
-    inset 0 1px 0 rgb(255 255 255 / 0.28),
-    0 1px 2px rgb(0 0 0 / 0.25);
+    inset 0 2px 0 -1px rgb(255 255 255 / 0.22),
+    inset 0 -2px 0 -1px rgb(0 0 0 / 0.25),
+    inset 0 0 0 1px var(--key-rim),
+    0 1px 1px light-dark(rgb(28 28 25 / 0.22), rgb(0 0 0 / 0.66)),
+    0 2px 5px -2px light-dark(rgb(28 28 25 / 0.3), rgb(0 0 0 / 0.9));
   &:hover {
-    background-image: linear-gradient(#fb8a8a, #ef5257);
+    --key-face: linear-gradient(
+      180deg,
+      color-mix(in oklch, #d93036 80%, white),
+      color-mix(in oklch, #d93036 96%, white)
+    );
   }
   &:active {
-    background-image: linear-gradient(#e5484d, #dc3a3f);
+    --key-sheen-line: linear-gradient(90deg, transparent 14%, rgb(255 255 255 / 0.17) 50%, transparent 86%);
+    --key-sheen-gloss: linear-gradient(180deg, rgb(255 255 255 / 0.04), rgb(255 255 255 / 0) 55%);
     box-shadow:
-      0 0 0 1px light-dark(rgb(0 0 0 / 0.14), #0a0a0a),
-      inset 0 1px 2px rgb(0 0 0 / 0.3);
+      inset 0 0 0 1px var(--key-rim),
+      inset 0 1px 2px rgb(0 0 0 / 0.42);
   }
 }
 
@@ -301,9 +446,10 @@ button[aria-busy="true"] {
   grid-template-rows: 0fr;
   opacity: 0;
   pointer-events: none;
+  /* Under 250ms with a strong ease-out: a dropdown answers a click, so it should land before the eye settles on it */
   transition:
-    grid-template-rows 320ms cubic-bezier(0.4, 0, 0.2, 1),
-    opacity 240ms cubic-bezier(0.4, 0, 0.2, 1);
+    grid-template-rows 220ms cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 160ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 .dd[data-open] {
   grid-template-rows: 1fr;
@@ -318,17 +464,17 @@ button[aria-busy="true"] {
   opacity: 0;
   translate: 0 8px;
   transition:
-    opacity 320ms cubic-bezier(0.4, 0, 0.2, 1),
-    translate 320ms cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 200ms cubic-bezier(0.23, 1, 0.32, 1),
+    translate 200ms cubic-bezier(0.23, 1, 0.32, 1),
     background-color 120ms ease-out;
 }
 .dd[data-open] .dd-item {
   opacity: 1;
   translate: 0 0;
-  transition-delay: calc(var(--i, 0) * 40ms), calc(var(--i, 0) * 40ms), 0s;
+  transition-delay: calc(var(--i, 0) * 25ms), calc(var(--i, 0) * 25ms), 0s;
 }
 .menu-chevron {
-  transition: rotate 320ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition: rotate 200ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 [aria-expanded="true"] .menu-chevron {
   rotate: 180deg;
@@ -353,72 +499,40 @@ select option {
   color: var(--foreground);
 }
 
-/* Skeletons (components/skeleton.tsx): a calm pulse on the surface tokens, so both themes match.
+/* Skeletons (components/skeleton.tsx): Quartz holds the shape still, a flat block on the surface tokens (no pulse).
    Regions fade in after 150ms, so fast loads never flash a placeholder. */
 .skeleton {
   display: block;
   border-radius: 0.375rem;
   background-color: var(--surface-hover);
-  animation: skeleton-pulse 1.6s ease-in-out infinite;
 }
 .skeleton-in {
   animation: skeleton-in 150ms ease-out 150ms both;
-}
-@keyframes skeleton-pulse {
-  50% {
-    opacity: 0.55;
-  }
 }
 @keyframes skeleton-in {
   from {
     opacity: 0;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .skeleton {
-    animation: none;
-  }
-}
 
-/* Placeholder for a missing cover photo: fine diagonal lines, one direction, in the border color */
+/* Placeholder for a missing cover photo: fine diagonal lines, one direction, a shade under the border color so the
+   texture reads as paper rather than pattern */
 @utility cover-hatch {
   background-color: var(--background);
-  background-image: repeating-linear-gradient(45deg, var(--border) 0 1px, transparent 1px 12px);
+  background-image: repeating-linear-gradient(
+    45deg,
+    color-mix(in oklab, var(--border) 70%, transparent) 0 1px,
+    transparent 1px 12px
+  );
 }
 
-/* Landing page scales with the screen: rem grows past 1440px wide (16px → 20px at 1920 → 24px cap),
-   so text, spacing and the 75rem column all grow together. Dashboard keeps its fixed 16px. */
-html:has([data-landing]) {
-  font-size: clamp(16px, calc(100vw / 120 + 4px), 24px);
+/* Toast (kit.tsx): Quartz's timer, the time left draining along the bottom edge. Matches the 4s dismiss in Feedback. */
+.toast-drain {
+  animation: toast-drain 4000ms linear forwards;
 }
-/* Icons take a px size prop; map the ones the landing uses onto rem so they keep pace with the text. */
-[data-landing] svg[width="12"] {
-  width: 0.75rem;
-  height: 0.75rem;
-}
-[data-landing] svg[width="14"] {
-  width: 0.875rem;
-  height: 0.875rem;
-}
-[data-landing] svg[width="16"] {
-  width: 1rem;
-  height: 1rem;
-}
-[data-landing] svg[width="24"] {
-  width: 1.5rem;
-  height: 1.5rem;
-}
-
-/* Scroll blur-in (components/reveal.tsx). Reduced motion pins the end state over Motion's inline styles. */
-.reveal {
-  will-change: transform, opacity, filter;
-}
-@media (prefers-reduced-motion: reduce) {
-  .reveal {
-    opacity: 1 !important;
-    filter: none !important;
-    transform: none !important;
-    will-change: auto;
+@keyframes toast-drain {
+  to {
+    scale: 0 1;
   }
 }
 
@@ -451,6 +565,7 @@ html:has([data-landing]) {
     --background: #ffffff;
     --foreground: #1c1c19;
     --muted: #65655f;
+    --canvas: #ffffff;
     --surface: #f7f7f4;
     --surface-hover: #efefea;
     --border: #e4e4de;
@@ -464,5 +579,387 @@ html:has([data-landing]) {
     background: #fff;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
+  }
+}
+
+/* Landing hero: the active pager dash fills while its screen is shown */
+@keyframes hero-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes hero-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Landing mockups (components/landing/fit.tsx) are drawn at desktop size and scaled as one picture. On a phone the
+   app's phone-only sizes (40px tap targets, 16px inputs, single columns) would still apply inside them, so the
+   picture would differ from the desktop one: put the desktop values back. Unlayered, so these beat the utilities. */
+@media (width < 40rem) {
+  .mock .max-sm\:h-10:not(.h-10) {
+    height: calc(var(--spacing) * 8);
+  }
+  .mock .max-sm\:size-10 {
+    width: calc(var(--spacing) * 8);
+    height: calc(var(--spacing) * 8);
+  }
+  .mock .max-sm\:py-2\.5 {
+    padding-block: calc(var(--spacing) * 2);
+  }
+  .mock .max-sm\:-ml-2\.5 {
+    margin-left: calc(var(--spacing) * -1.5);
+  }
+  .mock .sm\:text-sm {
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+  }
+  .mock .sm\:grid-cols-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mock .sm\:w-64 {
+    width: calc(var(--spacing) * 64);
+  }
+}
+
+/* Logo morph (played by LogoMark on load and hover): the bars swing out into an "H", fold into a six-arm star that
+   spins, then each bar completes its full turn and lands back in the logo with a slight overshoot. Every keyframe keeps
+   the same translate/rotate/scale list so the browser interpolates each part smoothly; bars are staggered 60ms. */
+.logo-morph path {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.logo-morph.is-playing path {
+  /* Longhands on purpose: the build minifier collapses the shorthand `animation: 1.6s both` (no name) to `none` */
+  animation-duration: 1.6s;
+  animation-fill-mode: both;
+}
+.logo-morph.is-playing path:nth-child(1) {
+  animation-name: logo-bar-top;
+}
+.logo-morph.is-playing path:nth-child(2) {
+  animation-name: logo-bar-mid;
+  animation-delay: 60ms;
+}
+.logo-morph.is-playing path:nth-child(3) {
+  animation-name: logo-bar-bottom;
+  animation-delay: 120ms;
+}
+@keyframes logo-bar-top {
+  0% {
+    transform: translate(0, 0) rotate(0deg) scale(1, 1);
+    animation-timing-function: cubic-bezier(0.76, 0, 0.24, 1);
+  }
+  24%,
+  34% {
+    transform: translate(-109px, 109.5px) rotate(90deg) scale(1, 1);
+    animation-timing-function: cubic-bezier(0.76, 0, 0.24, 1);
+  }
+  56% {
+    transform: translate(0, 109.5px) rotate(240deg) scale(0.85, 0.55);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  }
+  70% {
+    transform: translate(0, 109.5px) rotate(300deg) scale(0.85, 0.55);
+    animation-timing-function: cubic-bezier(0.34, 1.4, 0.64, 1);
+  }
+  100% {
+    transform: translate(0, 0) rotate(360deg) scale(1, 1);
+  }
+}
+@keyframes logo-bar-mid {
+  0% {
+    transform: translate(0, 0) rotate(0deg) scale(1, 1);
+    animation-timing-function: cubic-bezier(0.76, 0, 0.24, 1);
+  }
+  24%,
+  34% {
+    transform: translate(0, 0) rotate(0deg) scale(0.55, 0.8);
+    animation-timing-function: cubic-bezier(0.76, 0, 0.24, 1);
+  }
+  56% {
+    transform: translate(0, 0) rotate(180deg) scale(0.85, 0.55);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  }
+  70% {
+    transform: translate(0, 0) rotate(240deg) scale(0.85, 0.55);
+    animation-timing-function: cubic-bezier(0.34, 1.4, 0.64, 1);
+  }
+  100% {
+    transform: translate(0, 0) rotate(360deg) scale(1, 1);
+  }
+}
+@keyframes logo-bar-bottom {
+  0% {
+    transform: translate(0, 0) rotate(0deg) scale(1, 1);
+    animation-timing-function: cubic-bezier(0.76, 0, 0.24, 1);
+  }
+  24%,
+  34% {
+    transform: translate(109px, -109.5px) rotate(-90deg) scale(1, 1);
+    animation-timing-function: cubic-bezier(0.76, 0, 0.24, 1);
+  }
+  56% {
+    transform: translate(0, -109.5px) rotate(120deg) scale(0.85, 0.55);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  }
+  70% {
+    transform: translate(0, -109.5px) rotate(180deg) scale(0.85, 0.55);
+    animation-timing-function: cubic-bezier(0.34, 1.4, 0.64, 1);
+  }
+  100% {
+    transform: translate(0, 0) rotate(360deg) scale(1, 1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .logo-morph.is-playing path {
+    animation: none;
+  }
+}
+
+/* Skip layout and paint for timeline cards far from the viewport. An open menu or reaction picker must stay painted or its popover is clipped. */
+article.feed-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 12rem;
+}
+article.feed-card:has([aria-expanded="true"]) {
+  content-visibility: visible;
+}
+
+/* Selected text in the link blue, softened so text stays readable in both themes */
+::selection {
+  background-color: color-mix(in oklab, var(--link) 30%, transparent);
+}
+
+/* Scrollbars: thin and in the border color, so the right rail and long menus don't show a heavy grey bar */
+html {
+  scrollbar-color: color-mix(in oklab, var(--muted) 45%, transparent) transparent;
+}
+:where(body *) {
+  scrollbar-width: thin;
+}
+
+/* Motion for things that change while you watch (components/kit.tsx Count, the feed, the nav badge).
+   One strong ease-out (enter fast, settle softly), all under 300ms so nothing waits on it. Reduced motion keeps the
+   fades and drops the travel: --rise goes to 0 rather than switching the animation off. */
+:root {
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --rise: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --rise: 0;
+  }
+}
+/* A counter rolls up when it grows and down when it shrinks (X-style); its wrapper clips it */
+.count-up {
+  animation: count-up 240ms var(--ease-out) both;
+}
+.count-down {
+  animation: count-down 240ms var(--ease-out) both;
+}
+/* A post, reply or row that just arrived: a short rise and fade, noticed without a jump */
+.enter-up {
+  animation: enter-up 260ms var(--ease-out) both;
+}
+/* Floating pills ("Show 3 new posts") drop in from where they'll sit */
+.enter-drop {
+  animation: enter-drop 280ms var(--ease-out) both;
+}
+/* An unread badge pops when its number changes */
+.badge-pop {
+  animation: badge-pop 280ms var(--ease-pop) both;
+}
+@keyframes count-up {
+  from {
+    opacity: 0;
+    translate: 0 calc(var(--rise) * 70%);
+  }
+}
+@keyframes count-down {
+  from {
+    opacity: 0;
+    translate: 0 calc(var(--rise) * -70%);
+  }
+}
+@keyframes enter-up {
+  from {
+    opacity: 0;
+    translate: 0 calc(var(--rise) * 6px);
+  }
+}
+@keyframes enter-drop {
+  from {
+    opacity: 0;
+    translate: 0 calc(var(--rise) * -8px);
+    scale: calc(1 - var(--rise) * 0.04);
+  }
+}
+@keyframes badge-pop {
+  from {
+    opacity: 0;
+    scale: calc(1 - var(--rise) * 0.5);
+  }
+}
+
+/* Something you just did, still on its way to the server (an optimistic reply): readable, but visibly not settled */
+.pending {
+  opacity: 0.6;
+  transition: opacity 200ms ease-out;
+}
+
+/* Photos get a hairline edge so they don't bleed into the page: pure black or white at 10%, never a tinted grey,
+   which would read as dirt on the edge. Inset, so it costs no space. */
+@utility img-outline {
+  outline: 1px solid light-dark(oklch(0 0 0 / 0.1), oklch(1 0 0 / 0.1));
+  outline-offset: -1px;
+}
+
+/* Headings balance their lines; paragraphs avoid a lone last word. Longhands, so `truncate` (nowrap) still wins. */
+@layer base {
+  :where(h1, h2, h3) {
+    text-wrap-style: balance;
+  }
+  :where(p, li, dd, blockquote) {
+    text-wrap-style: pretty;
+  }
+}
+
+/* Text fields: the focus border gains a soft halo in the same blue (Vercel, Linear), and both ease in rather than snap.
+   Keyed to the focus utilities every field already uses, so there's one rule instead of fourteen class lists.
+   Unlayered, so it beats `transition-colors` on the same element; fields that draw their own ring keep it. */
+:is(.focus\:border-ring, .focus-within\:border-ring):not(.focus\:ring-1) {
+  transition-property: border-color, box-shadow, background-color, color;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+}
+.focus\:border-ring:not(.focus\:ring-1):focus,
+.focus-within\:border-ring:focus-within {
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 18%, transparent);
+}
+
+/* ---------- Phones (< 40rem). Tablets and desktops never match these rules. ---------- */
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1); /* enters, presses */
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1); /* iOS sheet curve: bars and sheets */
+}
+
+/* Phone chrome (components/phone-chrome.tsx sets html[data-chrome="hidden"] while you scroll down). The app bar slides
+   off the top; page headers pinned under it (sticky top-14 / top-28) follow it up by the same 3.5rem, so one bar is on
+   screen while reading. The compose button steps out of the way too. translate + opacity only: no layout per frame. */
+@media (width < 40rem) {
+  .app-bar,
+  .sticky.top-14,
+  .sticky.top-28 {
+    transition: translate 300ms var(--ease-drawer);
+  }
+  html[data-chrome="hidden"] .app-bar:not(:focus-within) {
+    translate: 0 -100%;
+  }
+  html[data-chrome="hidden"] :is(.sticky.top-14, .sticky.top-28) {
+    translate: 0 -3.5rem;
+  }
+  .fab {
+    transition:
+      translate 300ms var(--ease-drawer),
+      opacity 200ms ease,
+      scale 160ms var(--ease-out);
+  }
+  .fab:active {
+    scale: 0.94;
+  }
+  html[data-chrome="hidden"] .fab:not(:focus-visible) {
+    translate: 0 1rem;
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+@media (width < 40rem) and (prefers-reduced-motion: reduce) {
+  .app-bar,
+  .sticky.top-14,
+  .sticky.top-28,
+  .fab {
+    transition-duration: 0s;
+  }
+}
+
+/* Dialogs (Modal in kit.tsx) become sheets on phones: full width, anchored to the bottom edge, rising on the iOS curve
+   over a backdrop that fades in. .sheet-full is nearly full height so the keyboard never covers its top (composer).
+   Unlayered, so it beats the dialog's centred-card utilities. */
+@media (width < 40rem) {
+  dialog.sheet {
+    margin: auto 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: 92dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-width: 1px 0 0;
+    border-radius: 10px 10px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    transition:
+      translate 420ms var(--ease-drawer),
+      opacity 200ms ease;
+  }
+  dialog.sheet.sheet-full {
+    height: calc(100dvh - env(safe-area-inset-top) - 0.75rem);
+    max-height: none;
+  }
+  dialog.sheet::backdrop {
+    transition: opacity 300ms ease;
+  }
+  @starting-style {
+    dialog.sheet[open] {
+      translate: 0 100%;
+      opacity: 1;
+      scale: 1;
+    }
+    dialog.sheet[open]::backdrop {
+      opacity: 0;
+    }
+  }
+}
+@media (width < 40rem) and (prefers-reduced-motion: reduce) {
+  @starting-style {
+    dialog.sheet[open] {
+      translate: none;
+      opacity: 0;
+    }
+  }
+}
+
+/* Auth on phones: the form sheet rises over the sky art once, then its rows follow 40ms apart (--i per row).
+   Opacity + a short lift, never blocking input; reduced motion keeps only the fade. */
+@media (width < 40rem) {
+  .auth-sheet {
+    animation: auth-rise 560ms var(--ease-drawer) 120ms both;
+  }
+  .auth-row {
+    animation: auth-row 420ms var(--ease-out) calc(220ms + var(--i, 0) * 40ms) both;
+  }
+}
+@keyframes auth-rise {
+  from {
+    translate: 0 2.5rem;
+  }
+}
+@keyframes auth-row {
+  from {
+    opacity: 0;
+    translate: 0 0.5rem;
+  }
+}
+@media (width < 40rem) and (prefers-reduced-motion: reduce) {
+  .auth-sheet {
+    animation: none;
+  }
+  .auth-row {
+    animation-name: hero-fade;
+    animation-delay: 0s;
   }
 }

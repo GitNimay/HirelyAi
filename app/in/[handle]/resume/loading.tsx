@@ -31,8 +31,8 @@ export default function ResumeLoading() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Line className="text-xs" w="260px" />
         <div className="flex gap-2">
-          <Skeleton className="h-8 w-32 rounded-lg" />
-          <Skeleton className="h-8 w-28 rounded-lg" />
+          <Skeleton className="h-8 w-32 rounded-md" />
+          <Skeleton className="h-8 w-28 rounded-md" />
         </div>
       </div>
       {block(
@@ -52,7 +52,7 @@ export default function ResumeLoading() {
         "10%",
         <div className="flex flex-wrap gap-1.5">
           {[64, 88, 52, 76, 96, 60].map((w, i) => (
-            <Skeleton key={i} className="h-[22px] rounded-full" style={{ width: w }} />
+            <Skeleton key={i} className="h-[22px] rounded-sm" style={{ width: w }} />
           ))}
         </div>,
       )}

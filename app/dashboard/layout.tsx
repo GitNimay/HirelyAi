@@ -1,15 +1,18 @@
 import { auth } from "@clerk/nextjs/server";
+import { waitUntil } from "cloudflare:workers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AccountMenu } from "@/components/account-menu";
-import { Logo } from "@/components/auth";
+import { Logo } from "@/components/hero-logo";
 import { Nav } from "@/components/nav";
+import { PhoneChrome } from "@/components/phone-chrome";
 import { PostButton } from "@/components/post-button";
 import { QuickNotifications } from "@/components/notifications";
 import { ProfileCard } from "@/components/profile-card";
-import { Tour } from "@/components/tour";
+import { TourLoader } from "@/components/tour-loader";
 import { getSummary, seenTour, signedIn } from "@/lib/profile";
 import { latestNotifications, unseenCount } from "@/lib/notifications";
+import { suggest } from "@/lib/suggestions";
 
 export default async function DashboardLayout({ children }: LayoutProps<"/dashboard">) {
   const { userId } = await auth.protect();
@@ -24,26 +27,26 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
   const me = session?.me;
   // New members set up their profile first
   if (me && !me.onboarded) redirect("/onboarding");
+  // They're here: maybe a tip (first post, a few connections...). After the response, rationed, in-app only.
+  waitUntil(suggest(userId).catch((e) => console.error("suggest failed", e)));
   const name = me?.name ?? "You";
   const email = session?.account.email ?? "";
 
   return (
     <>
-      {/* Phone top bar: the sidebar (logo, Post, account) is hidden below sm, so these live here */}
-      <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-background/80 px-4 backdrop-blur sm:hidden">
+      {/* Phone app bar (X-style): your avatar opens the account menu, the mark sits centred. It slides away while
+          you read and returns on the first scroll up (PhoneChrome). No hairline: the page header below closes the block. */}
+      <header className="app-bar sticky top-0 z-20 grid h-14 shrink-0 grid-cols-[1fr_auto_1fr] items-center bg-background px-4 sm:hidden">
+        <AccountMenu compact name={name} email={email} imageUrl={me?.imageUrl} />
         <Link
           href="/dashboard"
-          aria-label="Hire Excellence home"
-          className="flex min-w-0 items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          aria-label="Hirely AI home"
+          className="flex size-10 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <Logo size={26} faint={false} />
-          <span className="text-sm font-medium tracking-tight">Hire Excellence</span>
+          <Logo size={22} faint={false} />
         </Link>
-        <div className="flex shrink-0 items-center gap-2">
-          <PostButton compact viewer={{ id: userId, name, imageUrl: me?.imageUrl }} />
-          <AccountMenu compact name={name} email={email} imageUrl={me?.imageUrl} />
-        </div>
       </header>
+      <PhoneChrome />
       <div className="mx-auto flex w-full max-w-[1200px] flex-1 justify-center">
         <a
           href="#main"
@@ -53,12 +56,12 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
         </a>
         {/* Vertical navbar */}
         <aside className="sticky top-0 hidden h-screen shrink-0 flex-col border-r border-border px-3 py-4 sm:flex sm:w-[72px] xl:w-[240px]">
-          <Link href="/dashboard" className="mb-6 flex h-10 items-center justify-center gap-2 px-3 xl:justify-start">
-            <Logo size={28} faint={false} />
-            <span className="hidden text-sm font-medium tracking-tight xl:inline">Hire Excellence</span>
+          <Link href="/dashboard" className="mb-6 flex h-10 items-center justify-center gap-2.5 px-3 xl:justify-start">
+            <Logo size={20} faint={false} />
+            <span className="hidden text-base font-semibold tracking-tight xl:inline">Hirely AI</span>
           </Link>
           <Nav unseen={unseen} me={me?.handle ?? ""} />
-          <div className="mt-auto space-y-4 border-t border-border pt-4">
+          <div className="mt-auto space-y-3">
             <PostButton viewer={{ id: userId, name, imageUrl: me?.imageUrl }} />
             <AccountMenu name={name} email={email} imageUrl={me?.imageUrl} />
           </div>
@@ -66,6 +69,8 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
         {/* Phone: bottom tab bar (the aside is hidden) */}
         <div className="sm:hidden">
           <Nav unseen={unseen} me={me?.handle ?? ""} />
+          {/* Compose lives in the thumb zone, above the tab bar */}
+          <PostButton fab viewer={{ id: userId, name, imageUrl: me?.imageUrl }} />
         </div>
 
         {children}
@@ -78,8 +83,8 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
           </aside>
         )}
       </div>
-      {/* First visit after onboarding: a short hand-drawn tour of the dashboard, shown once */}
-      <Tour auto={!toured} />
+      {/* First visit after onboarding: the tour chunk loads only until this member finishes or skips it */}
+      {!toured && <TourLoader />}
     </>
   );
 }

@@ -45,13 +45,18 @@ import {
 import { getNetwork, getPersonAndCounts, searchPeople } from "@/lib/network";
 import {
   announceRemoved,
+  clearNotifications as clearAll,
   followersOf,
+  getPrefs,
   latestNotifications,
   listNotifications,
   notifyUsers,
   retractNotification,
+  savePrefs,
   unseenCount,
 } from "@/lib/notifications";
+import { applicationMoved, notifyMentions } from "@/lib/notification-events";
+import { cleanPrefs, type Prefs } from "@/lib/notification-prefs";
 import type { NotificationType } from "@/lib/notification-format";
 import { isReaction, type Reaction } from "@/lib/reactions";
 import { broadcast, sendTo, type NetEvent } from "@/lib/realtime";
@@ -140,15 +145,15 @@ async function publish(input: { body: string; media: MediaInput[]; companyId?: s
     .run();
   broadcast({ t: "post", id, authorId: userId });
   await track(userId, "post created", { post_id: id, media: media.length, as_company: !!companyId });
+  const link = `/dashboard/post/${id}`;
+  // People @mentioned hear about it as a mention, which says more than "shared a post"
+  const mentioned = new Set(await notifyMentions(userId, body, id, link));
   // ponytail: company posts reach followers through their Following feed, not notifications; add a fan-out when pages get big audiences
   if (!companyId)
-    await notifyUsers(await followersOf(userId), {
-      type: "post",
-      actor: userId,
-      ref: id,
-      link: `/dashboard/post/${id}`,
-      body: snippet(body),
-    });
+    await notifyUsers(
+      (await followersOf(userId)).filter((f) => !mentioned.has(f)),
+      { type: "post", actor: userId, ref: id, link, body: snippet(body) },
+    );
   return getPost(userId, id);
 }
 
@@ -181,6 +186,8 @@ async function edit(id: string, input: { body: string; media: MediaInput[] }) {
   if (removed.length) await env.MEDIA.delete(removed);
 
   broadcast({ t: "edit", id, body, media, editedAt });
+  // Anyone newly @mentioned by the edit (people already told aren't told twice)
+  await notifyMentions(userId, body, id, `/dashboard/post/${id}`);
   return { body, media, editedAt };
 }
 
@@ -277,13 +284,14 @@ export type Comment = {
   id: string;
   body: string;
   createdAt: number;
-  author: { id: string; name: string; imageUrl: string | null; handle: string | null };
+  editedAt: number | null;
+  author: { id: string; name: string; imageUrl: string | null; handle: string | null; headline: string | null };
 };
 
 export async function loadComments(postId: string): Promise<Comment[]> {
   await viewer();
   const { results } = await env.DB.prepare(
-    `SELECT c.id, c.body, c.created_at, u.id AS uid, u.name, u.image_url, u.handle FROM comments c JOIN users u ON u.id = c.author_id
+    `SELECT c.id, c.body, c.created_at, c.edited_at, u.id AS uid, u.name, u.image_url, u.handle, u.headline FROM comments c JOIN users u ON u.id = c.author_id
      WHERE c.post_id = ? ORDER BY c.created_at LIMIT 200`,
   )
     .bind(String(postId))
@@ -291,16 +299,19 @@ export async function loadComments(postId: string): Promise<Comment[]> {
       id: string;
       body: string;
       created_at: number;
+      edited_at: number | null;
       uid: string;
       name: string;
       image_url: string | null;
       handle: string | null;
+      headline: string | null;
     }>();
   return results.map((r) => ({
     id: r.id,
     body: r.body,
     createdAt: r.created_at,
-    author: { id: r.uid, name: r.name, imageUrl: r.image_url, handle: r.handle },
+    editedAt: r.edited_at,
+    author: { id: r.uid, name: r.name, imageUrl: r.image_url, handle: r.handle, headline: r.headline },
   }));
 }
 
@@ -319,24 +330,76 @@ async function comment(postId: string, input: string) {
     .bind(commentId, userId, body, Date.now(), String(postId))
     .run();
   if (!ins.meta.changes) throw new Fail("This post was deleted");
-  await track(userId, "comment added", { post_id: String(postId) });
-  const post = await postOf(String(postId));
-  if (post) {
-    const link = `/dashboard/post/${String(postId)}`;
-    await notifyUsers([post.author_id], { type: "comment", actor: userId, ref: commentId, link, body: snippet(body) });
-    // People already in the conversation hear about it too (the author already got the message above)
-    const { results } = await env.DB.prepare(
-      "SELECT DISTINCT author_id FROM comments WHERE post_id = ? AND author_id NOT IN (?, ?) LIMIT 50",
-    )
-      .bind(String(postId), userId, post.author_id)
-      .all<{ author_id: string }>();
-    await notifyUsers(
-      results.map((r) => r.author_id),
-      { type: "thread", actor: userId, ref: commentId, link, body: snippet(body) },
-    );
-  }
-  await pushStats(String(postId));
-  return loadComments(postId);
+  const id = String(postId);
+  // The comment row is in. Analytics, the two notices, the live counters and the returned thread don't read each other.
+  const [comments] = await Promise.all([
+    loadComments(postId),
+    track(userId, "comment added", { post_id: id }),
+    (async () => {
+      const post = await postOf(id);
+      if (!post) return;
+      const link = `/dashboard/post/${id}`;
+      // One notice per person per comment: a mention, else "commented on your post", else "also commented"
+      const mentioned = new Set(await notifyMentions(userId, body, commentId, link));
+      if (!mentioned.has(post.author_id))
+        await notifyUsers([post.author_id], {
+          type: "comment",
+          actor: userId,
+          ref: commentId,
+          link,
+          body: snippet(body),
+        });
+      // People already in the conversation hear about it too (the author already got the message above)
+      const { results } = await env.DB.prepare(
+        "SELECT DISTINCT author_id FROM comments WHERE post_id = ? AND author_id NOT IN (?, ?) LIMIT 50",
+      )
+        .bind(id, userId, post.author_id)
+        .all<{ author_id: string }>();
+      await notifyUsers(
+        results.map((r) => r.author_id).filter((a) => !mentioned.has(a)),
+        { type: "thread", actor: userId, ref: commentId, link, body: snippet(body) },
+      );
+    })(),
+    pushStats(id),
+  ]);
+  return comments;
+}
+
+/** Reword your own comment. */
+export async function editComment(id: string, input: string) {
+  return reword(String(id), input).then((r) => r, failed);
+}
+
+async function reword(id: string, input: string) {
+  const userId = await writer();
+  const body = text(input, MAX_COMMENT_CHARS);
+  if (!body) throw new Fail("Comment is empty");
+  const editedAt = Date.now();
+  const row = await env.DB.prepare(
+    "UPDATE comments SET body = ?, edited_at = ? WHERE id = ? AND author_id = ? RETURNING post_id",
+  )
+    .bind(body, editedAt, id, userId)
+    .first<{ post_id: string }>();
+  if (!row) throw new Fail("Comment not found");
+  await notifyMentions(userId, body, id, `/dashboard/post/${row.post_id}`);
+  return { body, editedAt };
+}
+
+/** Delete your own comment, and the notifications it sent (they'd point at nothing). */
+export async function deleteComment(id: string) {
+  const userId = await writer();
+  const [gone, notifs] = await env.DB.batch<{ post_id: string; id: string; user_id: string }>([
+    env.DB.prepare("DELETE FROM comments WHERE id = ?1 AND author_id = ?2 RETURNING post_id").bind(String(id), userId),
+    // Runs after the delete in the same transaction: matches only when the comment is really gone
+    env.DB.prepare(
+      `DELETE FROM notifications WHERE type IN ('comment', 'thread', 'mention') AND ref_id = ?1
+         AND NOT EXISTS (SELECT 1 FROM comments WHERE id = ?1) RETURNING id, user_id`,
+    ).bind(String(id)),
+  ]);
+  const postId = gone.results[0]?.post_id;
+  if (!postId) throw new Error("Not found");
+  waitUntil(announceRemoved(notifs.results).catch(() => {}));
+  await pushStats(postId);
 }
 
 export async function toggleFollow(targetId: string) {
@@ -555,22 +618,27 @@ async function createJob(input: Record<string, unknown>) {
     ...(interview ? [insertInterview(id, interview)] : []),
   ]);
   broadcast({ t: "job", id, posterId: me });
-  await track(me, "job posted", {
-    job_id: id,
-    company_id: companyId,
-    interview: interview?.kind ?? null,
-    workplace: job.workplace,
-    level: job.level,
-    salary_shown: !!job.salary,
-  });
-  await notifyUsers(await followersOf(me), {
+  // The new row, its followers and the analytics event don't depend on each other. Notices go out after the audience is known.
+  const [posted, followers] = await Promise.all([
+    getJob(me, id),
+    followersOf(me),
+    track(me, "job posted", {
+      job_id: id,
+      company_id: companyId,
+      interview: interview?.kind ?? null,
+      workplace: job.workplace,
+      level: job.level,
+      salary_shown: !!job.salary,
+    }),
+  ]);
+  await notifyUsers(followers, {
     type: "job",
     actor: me,
     ref: id,
     link: `/dashboard/jobs?id=${id}`,
     body: job.title,
   });
-  return getJob(me, id);
+  return posted;
 }
 
 /**
@@ -736,13 +804,17 @@ async function apply(jobId: string, input: Record<string, unknown>) {
     );
   }
   const job = await getJob(me, jobId);
-  await track(me, "job applied", {
-    job_id: jobId,
-    resume_attached: !!resumeKey,
-    interview: job?.interview?.kind ?? null,
-  });
-  // AI interview: the session exists from now on, so the plan is built in the background before they sign in
-  if (job?.interview?.kind === "ai") await createAiSession(jobId, me);
+  // Analytics, the AI session row and the live applicant count don't depend on each other.
+  // The invite is queued only after that session row exists (the mail refers to it).
+  await Promise.all([
+    track(me, "job applied", {
+      job_id: jobId,
+      resume_attached: !!resumeKey,
+      interview: job?.interview?.kind ?? null,
+    }),
+    job?.interview?.kind === "ai" ? createAiSession(jobId, me) : undefined,
+    pushJobStats(jobId),
+  ]);
   // Queued: Resend is slow-ish and can fail, so the application never waits on it. The invite carries their own candidate
   // ID and password (never shown on the job page), and goes only to the account's Clerk-verified address, so the form
   // can't make us mail strangers.
@@ -759,7 +831,6 @@ async function apply(jobId: string, input: Record<string, unknown>) {
       body: job.title,
     });
   }
-  await pushJobStats(jobId);
   return job;
 }
 
@@ -777,6 +848,11 @@ export async function loadApplicants(jobId: string) {
   results.forEach((r) =>
     sendTo(r.applicant_id, { t: "app", jobId: id, applicantId: r.applicant_id, status: "viewed" }),
   );
+  // The title (for the notice) and the list don't depend on each other.
+  const [title, applicants] = await Promise.all([
+    results.length ? jobTitle(id) : Promise.resolve(null),
+    getApplicants(me, id),
+  ]);
   if (results.length) {
     await notifyUsers(
       results.map((r) => r.applicant_id),
@@ -785,11 +861,11 @@ export async function loadApplicants(jobId: string) {
         actor: me,
         ref: id,
         link: `/dashboard/jobs?tab=applied&id=${id}`,
-        body: await jobTitle(id),
+        body: title,
       },
     );
   }
-  return getApplicants(me, id);
+  return applicants;
 }
 
 export async function setApplicationStatus(jobId: string, applicantId: string, status: AppStatus) {
@@ -802,17 +878,10 @@ export async function setApplicationStatus(jobId: string, applicantId: string, s
     .bind(String(jobId), String(applicantId), me, s, Date.now())
     .run();
   if (!upd.meta.changes) throw new Error("Application not found");
-  sendTo(String(applicantId), { t: "app", jobId: String(jobId), applicantId: String(applicantId), status: s });
-  await track(me, "application status changed", { job_id: String(jobId), status: s });
-  if (s === "viewed" || s === "shortlisted" || s === "rejected") {
-    await notifyUsers([String(applicantId)], {
-      type: `app_${s}`,
-      actor: me,
-      ref: String(jobId),
-      link: `/dashboard/jobs?tab=applied&id=${String(jobId)}`,
-      body: await jobTitle(String(jobId)),
-    });
-  }
+  await Promise.all([
+    track(me, "application status changed", { job_id: String(jobId), status: s }),
+    applicationMoved(me, String(jobId), String(applicantId), s),
+  ]);
 }
 
 // ---- Notifications ----
@@ -852,7 +921,7 @@ export async function markRead(id: string) {
   )
     .bind(Date.now(), String(id), me)
     .run();
-  if (upd.meta.changes) sendTo(me, { t: "notif-read", id: String(id) });
+  if (upd.meta.changes) sendTo(me, { t: "notif-read", id: String(id), unseen: await unseenCount(me) });
 }
 
 export async function markAllRead() {
@@ -860,7 +929,7 @@ export async function markAllRead() {
   const upd = await env.DB.prepare("UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL")
     .bind(Date.now(), me)
     .run();
-  if (upd.meta.changes) sendTo(me, { t: "notif-read" });
+  if (upd.meta.changes) sendTo(me, { t: "notif-read", unseen: 0 });
 }
 
 export async function deleteNotification(id: string) {
@@ -873,7 +942,25 @@ export async function deleteNotification(id: string) {
   waitUntil(announceRemoved(results).catch(() => {}));
 }
 
+/** Clear read notifications, or all of them. Anything but "all" clears only the read ones. */
+export async function clearNotifications(scope: string) {
+  return clearAll(await viewer(), scope === "all" ? "all" : "read");
+}
+
 export const loadUnseen = async () => unseenCount(await viewer());
+
+/** Settings → Notifications. */
+export async function loadNotificationPrefs(): Promise<Prefs> {
+  return getPrefs(await viewer());
+}
+
+export async function saveNotificationPrefs(input: Prefs) {
+  const me = await writer();
+  const prefs = cleanPrefs(input);
+  await savePrefs(me, prefs);
+  await track(me, "notification settings changed", { digest: prefs.digest, paused: prefs.paused });
+  return prefs;
+}
 
 /** The poster's view of one applicant's voice interview: onboarding answers, transcript and AI evaluation. */
 export async function loadInterview(jobId: string, applicantId: string) {

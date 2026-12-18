@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as actions from "@/app/dashboard/actions";
 import { loadFollows, loadReplies, loadUserPosts, saveProfile, setProfileVisibility } from "@/app/in/actions";
 import { cropImage } from "@/lib/crop-image";
@@ -10,6 +10,7 @@ import type { FeedPost } from "@/lib/feed";
 import type { FollowDir, FollowPerson } from "@/lib/network";
 import { isVideo } from "@/lib/media";
 import type { Connection, Profile, Reply } from "@/lib/profile";
+import { FluidList } from "@/lib/fluid-hover";
 import {
   AVATAR_PX,
   COVER_PX,
@@ -19,16 +20,17 @@ import {
   profileHref,
   shortUrl,
 } from "@/lib/profile-fields";
-import { field, Field } from "./jobs";
-import { ask, BackButton, leaveIfClean, TabLabel, toast, useUnsavedGuard } from "./kit";
+import { field, Field } from "./form-field";
+import { uploadImage } from "./upload-image";
+import { ask, BackButton, Count, leaveIfClean, TabLabel, toast, useUnsavedGuard } from "./kit";
 import { PendingButton } from "./network";
 import { MediaTilesSkeleton, RepliesSkeleton } from "./skeleton";
-import { ago, Avatar, backBtn, btn, btnGhost, btnOutline, btnPrimary, Icon, icons } from "./ui";
+import { cn } from "@/lib/utils";
+import { ago, Avatar, backBtn, btn, btnGhost, btnOutline, btnPrimary, fmt, Icon, icons, phoneCompact } from "./ui";
 import { useRealtime } from "./use-realtime";
 
 const errMsg = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong");
-const camera =
-  "M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8";
+const camera = icons.camera;
 const link = icons.link;
 const calendar = icons.calendar;
 
@@ -44,6 +46,16 @@ export function ProfileHeader({ profile, own }: { profile: Profile; own: boolean
     setSeen(profile);
     setRel(profile.rel);
   }
+
+  // Phones scroll the tab strip sideways: bring the current tab into view (e.g. Resume, the last one, on load)
+  useEffect(() => {
+    const strip = document.querySelector<HTMLElement>("[data-profile-tabs]");
+    const on = strip?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!strip || !on || strip.scrollWidth <= strip.clientWidth) return;
+    const left = on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2;
+    const instant = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    strip.scrollTo({ left, behavior: instant ? "instant" : "smooth" });
+  }, [pathname]);
 
   const base = profileHref(profile);
   const tabs = [
@@ -87,7 +99,7 @@ export function ProfileHeader({ profile, own }: { profile: Profile; own: boolean
     none: (
       <button
         type="button"
-        className={`${btnPrimary} min-h-10 sm:min-h-0`}
+        className={cn(btnPrimary, phoneCompact)}
         disabled={busy}
         onClick={() => run({ connection: "sent" }, () => actions.connect(profile.id), true)}
       >
@@ -104,7 +116,7 @@ export function ProfileHeader({ profile, own }: { profile: Profile; own: boolean
     received: (
       <button
         type="button"
-        className={`${btnPrimary} min-h-10 sm:min-h-0`}
+        className={cn(btnPrimary, phoneCompact)}
         disabled={busy}
         onClick={() => run({ connection: "connected", following: true }, () => actions.acceptInvite(profile.id), true)}
       >
@@ -115,7 +127,7 @@ export function ProfileHeader({ profile, own }: { profile: Profile; own: boolean
       <button
         type="button"
         title="Remove connection"
-        className={`${btnOutline} min-h-10 sm:min-h-0`}
+        className={cn(btnOutline, phoneCompact)}
         disabled={busy}
         onClick={async () =>
           (await ask({
@@ -134,12 +146,12 @@ export function ProfileHeader({ profile, own }: { profile: Profile; own: boolean
 
   return (
     <>
-      <header className="sticky top-14 z-10 flex h-14 items-center gap-4 border-b border-border bg-background/80 px-4 backdrop-blur sm:top-0">
+      <header className="sticky top-14 z-10 flex h-14 items-center gap-4 border-b border-border bg-background px-4 sm:top-0">
         <BackButton />
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-sm font-medium leading-tight">{profile.name}</h1>
           <p className="text-xs text-muted">
-            {profile.counts.posts} {profile.counts.posts === 1 ? "post" : "posts"}
+            {fmt(profile.counts.posts)} {profile.counts.posts === 1 ? "post" : "posts"}
           </p>
         </div>
       </header>
@@ -153,12 +165,12 @@ export function ProfileHeader({ profile, own }: { profile: Profile; own: boolean
         <div className="px-4">
           <div className="flex items-end justify-between gap-3">
             {/* Phones: 80px avatar (the Avatar sets an inline size, so the child is sized here) */}
-            <div className="-mt-10 shrink-0 rounded-full border-4 border-background bg-background sm:-mt-12 [&>*]:size-20! sm:[&>*]:size-24!">
-              <Avatar name={profile.name} src={profile.imageUrl ?? undefined} size={96} />
+            <div className="-mt-10 shrink-0 rounded-full border-4 border-background bg-background sm:-mt-12 [&>*]:size-18! sm:[&>*]:size-24!">
+              <Avatar name={profile.name} src={profile.imageUrl ?? undefined} size={96} loading="eager" />
             </div>
             <div className="flex min-w-0 flex-wrap justify-end gap-2 pt-3">
               {own ? (
-                <Link href="/settings/profile" className={`${btnOutline} min-h-10 sm:min-h-0`}>
+                <Link href="/settings/profile" className={cn(btnOutline, phoneCompact)}>
                   <Icon d={icons.edit} size={14} />
                   Edit profile
                 </Link>
@@ -168,7 +180,7 @@ export function ProfileHeader({ profile, own }: { profile: Profile; own: boolean
                   <button
                     type="button"
                     aria-pressed={rel.following}
-                    className={`${btnOutline} min-h-10 sm:min-h-0`}
+                    className={cn(btnOutline, phoneCompact)}
                     disabled={busy}
                     onClick={follow}
                   >
@@ -184,10 +196,10 @@ export function ProfileHeader({ profile, own }: { profile: Profile; own: boolean
             <p className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-muted">
               <span className="min-w-0 truncate">@{profile.handle ?? profile.id}</span>
               {!own && rel.followsYou && (
-                <span className="rounded-md bg-surface-hover px-1.5 py-0.5 text-xs">Follows you</span>
+                <span className="rounded-sm bg-surface-hover px-1.5 py-0.5 text-xs">Follows you</span>
               )}
               {profile.openToWork && (
-                <span className="rounded-full border border-success/40 bg-success/10 px-2 py-0.5 text-xs font-medium text-success">
+                <span className="rounded-sm border border-success/40 bg-success/10 px-2 py-0.5 text-xs font-medium text-success">
                   Open to work
                 </span>
               )}
@@ -242,12 +254,13 @@ export function ProfileHeader({ profile, own }: { profile: Profile; own: boolean
                 <dd>
                   {href ? (
                     <Link href={href} className="group flex gap-1 hover:underline">
-                      <span className="font-medium tabular-nums">{n}</span>
+                      {/* rolls when you follow or unfollow, since the count moves optimistically */}
+                      <Count n={n} zero className="font-medium" />
                       <span className="capitalize text-muted">{k}</span>
                     </Link>
                   ) : (
                     <span className="flex gap-1">
-                      <span className="font-medium tabular-nums">{n}</span>
+                      <Count n={n} zero className="font-medium" />
                       <span className="capitalize text-muted">{k}</span>
                     </span>
                   )}
@@ -262,8 +275,14 @@ export function ProfileHeader({ profile, own }: { profile: Profile; own: boolean
           )}
         </div>
 
-        <nav
+        <FluidList
+          as="nav"
+          axis="x"
+          selector="[data-tab]"
+          highlight="bg-surface"
+
           aria-label="Profile sections"
+          data-profile-tabs
           className="mt-3 flex overflow-x-auto border-b border-border [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {tabs.map((t) => {
@@ -273,31 +292,20 @@ export function ProfileHeader({ profile, own }: { profile: Profile; own: boolean
                 key={t.href}
                 href={t.href}
                 aria-current={active ? "page" : undefined}
-                className={`flex h-12 flex-1 items-center justify-center whitespace-nowrap px-3 text-sm transition-colors sm:px-0 outline-none hover:bg-surface hover:text-foreground focus-visible:bg-surface ${active ? "font-medium text-foreground" : "text-muted"}`}
+                data-tab
+                className={`relative flex h-12 flex-1 items-center justify-center whitespace-nowrap px-3 max-sm:flex-none max-sm:px-4 text-sm transition-colors sm:px-0 outline-none hover:text-foreground focus-visible:bg-surface ${active ? "font-medium text-foreground" : "text-muted"}`}
               >
                 <TabLabel on={active}>{t.label}</TabLabel>
               </Link>
             );
           })}
-        </nav>
+        </FluidList>
       </section>
     </>
   );
 }
 
 type Picked = { blob: Blob; url: string };
-
-/** Upload a cropped JPEG for a profile (avatar, cover) or a company page (logo, cover); returns its R2 key. */
-export async function uploadImage(blob: Blob, kind: "profile" | "company" = "profile") {
-  const res = await fetch(`/api/uploads?for=${kind}`, {
-    method: "PUT",
-    headers: { "Content-Type": "image/jpeg" },
-    body: blob,
-  });
-  const json = (await res.json()) as { key?: string; error?: string };
-  if (!res.ok || !json.key) throw new Error(json.error || "Upload failed");
-  return json.key;
-}
 
 /**
  * The /settings/profile page: everything about the profile that members can change.
@@ -375,11 +383,11 @@ export function ProfileForm({ profile }: { profile: Profile }) {
 
   const coverSrc = cover?.url ?? (coverRemoved ? null : profile.coverUrl);
   const overlay =
-    "absolute flex size-10 items-center sm:size-9 justify-center rounded-full bg-black/60 text-white transition-colors hover:bg-black/80 disabled:opacity-50";
+    "absolute flex size-10 items-center sm:size-9 justify-center rounded-md bg-black/60 text-white transition-colors hover:bg-black/80 disabled:opacity-50";
 
   return (
     <form onSubmit={submit} onChange={() => setDirty(true)} className="space-y-4 pb-8">
-      <header className="sticky top-14 z-10 flex h-14 items-center gap-4 border-b border-border bg-background/80 px-4 backdrop-blur sm:top-0">
+      <header className="sticky top-14 z-10 flex h-14 items-center gap-4 border-b border-border bg-background px-4 sm:top-0">
         <Link href={back} onClick={leave} aria-label="Back to profile" className={backBtn}>
           <Icon d={icons.back} size={18} />
         </Link>
@@ -427,7 +435,7 @@ export function ProfileForm({ profile }: { profile: Profile }) {
 
       <div className="px-4">
         <div className="relative -mt-14 w-fit rounded-full border-4 border-background bg-background">
-          <Avatar name={profile.name} src={avatar?.url ?? profile.imageUrl ?? undefined} size={88} />
+          <Avatar name={profile.name} src={avatar?.url ?? profile.imageUrl ?? undefined} size={88} loading="eager" />
           <button
             type="button"
             aria-label="Change profile photo"
@@ -498,7 +506,7 @@ export function ProfileForm({ profile }: { profile: Profile }) {
           </Field>
         </div>
         <Field label="Profile URL" hint="3-30 letters, numbers, hyphens. Changing it breaks links to your old URL">
-          <div className="flex h-10 items-center rounded-md border border-border pl-3 text-sm text-muted focus-within:border-ring">
+          <div className="flex h-10 items-center rounded-md border border-line-control shadow-(--elev-control) hover:border-line-control-hover pl-3 text-sm text-muted transition-[border-color,box-shadow] focus-within:border-ring">
             <span>/in/</span>
             <input
               name="handle"
@@ -582,7 +590,7 @@ export function MediaGrid({ userId, initial, own }: { userId: string; initial: P
                 />
               )}
               {(isVideo(p.media[0].type) || p.media.length > 1) && (
-                <span className="absolute right-1.5 top-1.5 rounded-full bg-black/70 p-1 text-white">
+                <span className="absolute right-1.5 top-1.5 rounded-sm bg-black/70 p-1 text-white">
                   <Icon d={isVideo(p.media[0].type) ? icons.video : icons.photo} size={12} />
                 </span>
               )}
@@ -664,7 +672,7 @@ export function ReplyList({
                 <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed">{r.body}</p>
                 <Link
                   href={`/dashboard/post/${r.post.id}`}
-                  className="mt-3 block break-words rounded-lg border border-border p-3 text-sm transition-colors hover:bg-surface"
+                  className="mt-3 block break-words rounded-xl border border-border p-3 text-sm transition-colors hover:bg-surface"
                 >
                   <span className="font-medium">{r.post.author.name}</span>
                   <p className="mt-0.5 line-clamp-2 text-muted">
@@ -764,7 +772,7 @@ export function FollowList({
                     {p.name}
                   </Link>
                   {p.id !== viewerId && p.followsYou && (
-                    <span className="shrink-0 rounded-md bg-surface-hover px-1.5 py-0.5 text-xs text-muted">
+                    <span className="shrink-0 rounded-sm bg-surface-hover px-1.5 py-0.5 text-xs text-muted">
                       Follows you
                     </span>
                   )}
@@ -777,7 +785,7 @@ export function FollowList({
                   aria-pressed={p.iFollow}
                   disabled={busy === p.id}
                   onClick={() => follow(p)}
-                  className={`${p.iFollow ? btnOutline : btnPrimary} min-h-10 sm:min-h-0`}
+                  className={cn(p.iFollow ? btnOutline : btnPrimary, phoneCompact)}
                 >
                   {p.iFollow ? "Following" : "Follow"}
                 </button>
@@ -836,7 +844,7 @@ export function ProfileVisibility({ resumePublic, openToWork }: { resumePublic: 
   ] as const;
 
   return (
-    <fieldset className="space-y-3 rounded-lg border border-border p-4" disabled={busy}>
+    <fieldset className="space-y-3 rounded-xl border border-border p-4" disabled={busy}>
       <legend className="px-1 text-sm font-medium">Profile visibility</legend>
       {options.map((o) => (
         <label key={o.key} className="flex cursor-pointer items-start gap-3">
@@ -845,7 +853,7 @@ export function ProfileVisibility({ resumePublic, openToWork }: { resumePublic: 
             role="switch"
             checked={v[o.key]}
             onChange={(e) => change({ ...v, [o.key]: e.target.checked })}
-            className="mt-0.5 size-4 shrink-0 accent-foreground"
+            className="mt-0.5 size-4 shrink-0"
           />
           <span>
             <span className="block text-sm font-medium">{o.label}</span>

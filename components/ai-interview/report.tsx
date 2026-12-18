@@ -2,29 +2,22 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { decideInterview, removeRecordings, retryInterview, reviewFlag, shareInterview } from "@/app/dashboard/actions";
 import type { AiReportData } from "@/lib/ai-interview/session";
 import { RECOMMENDATIONS, type Evidence } from "@/lib/ai-interview/evaluator";
 import { phaseLabel, type PhaseId } from "@/lib/ai-interview/harness";
-import { LANGUAGES, type Language, type RunResult } from "@/lib/ai-interview/workspace";
+import { ENVS, LANGUAGES, type Language, type RunResult } from "@/lib/ai-interview/workspace";
+import { FluidList } from "@/lib/fluid-hover";
 import { ThemeToggle } from "../account-menu";
-import { Logo } from "../auth";
+import { Logo } from "../hero-logo";
 import { ask, Modal, toast } from "../kit";
 import { Avatar, btnGhost, btnOutline, btnPrimary, Icon, icons } from "../ui";
 
-const BoardSnapshot = dynamic(() => import("./workspace").then((m) => m.BoardSnapshot), {
+const BoardSnapshot = dynamic(() => import("./board-snapshot").then((m) => m.BoardSnapshot), {
   ssr: false,
   loading: () => <div className="aspect-[16/9] w-full bg-white" />,
 });
-
-// Glyphs the shared icon set doesn't have (same 24-unit stroke style)
-const glyph = {
-  lock: "M7 11V7a5 5 0 0 1 10 0v4M5 11h14v10H5z",
-  alert: "M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z",
-  cross: "M18 6 6 18M6 6l12 12",
-  minus: "M5 12h14",
-};
 
 const mmss = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -49,12 +42,14 @@ const SIGNALS: Record<string, string> = {
   camera_off: "Camera off",
   screen_share_stopped: "Screen share stopped",
   paste: "Large pastes",
+  editor_paste: "Pasted into the code editor",
 };
+const ENDED = { completed: "Completed", candidate: "Ended by candidate", abandoned: "Abandoned" };
 const CLAIM = {
   verified: { label: "Verified", tone: "text-success", d: icons.check },
-  vague: { label: "Vague", tone: "text-foreground", d: glyph.minus },
-  contradicted: { label: "Contradicted", tone: "text-danger", d: glyph.cross },
-  not_reached: { label: "Not reached", tone: "text-muted", d: glyph.minus },
+  vague: { label: "Vague", tone: "text-foreground", d: icons.minus },
+  contradicted: { label: "Contradicted", tone: "text-danger", d: icons.close },
+  not_reached: { label: "Not reached", tone: "text-muted", d: icons.minus },
 } as const;
 const DIFFICULTY: Record<string, string> = { easy: "text-success", medium: "text-foreground", hard: "text-danger" };
 const DECISIONS = { advance: "Advance", hold: "Hold", reject: "Reject" } as const;
@@ -88,7 +83,7 @@ function Section({
   return (
     <section id={id} className={`scroll-mt-20 ${className}`}>
       <div className="mb-4 flex min-h-8 items-center justify-between gap-3 border-b border-border pb-2">
-        <h2 className="text-base font-medium">
+        <h2 className="text-sm font-medium">
           {title}
           {meta && <span className="ml-2 text-sm font-normal text-muted">{meta}</span>}
         </h2>
@@ -120,7 +115,7 @@ function ScoreRing({ score }: { score: number | null }) {
         />
       </svg>
       <p className="absolute inset-0 flex flex-col items-center justify-center leading-none">
-        <span className="text-2xl font-medium tabular-nums">{score?.toFixed(1) ?? "–"}</span>
+        <span className="text-xl font-medium tabular-nums">{score?.toFixed(1) ?? "–"}</span>
         <span className="mt-1 text-xs text-muted">of 5</span>
       </p>
     </div>
@@ -156,22 +151,43 @@ export function AiReportView({ data, shareKey }: { data: AiReportData; shareKey?
   const full = data.access !== "public";
   const start = ai?.startedAt ?? data.startedAt ?? data.flags[0]?.at ?? 0;
   const end = data.endedAt ?? data.phases.at(-1)?.end ?? start;
-  const [t, setT] = useState(start);
+  // Playhead time lives in a ref. segKey changes only when the recording file under the playhead changes.
+  const tRef = useRef(start);
+  const headRef = useRef<HTMLSpanElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const [segKey, setSegKey] = useState<number | null>(() => {
+    const list = data.segments.filter((s) => s.track === "cam");
+    return (list.findLast((s) => s.start <= start) ?? list[0])?.start ?? null;
+  });
   const [track, setTrack] = useState<"cam" | "screen">("cam");
   const [transcript, setTranscript] = useState(false);
   const player = useRef<HTMLVideoElement>(null);
 
-  const segments = data.segments.filter((s) => s.track === track);
-  const segment = segments.findLast((s) => s.start <= t) ?? segments[0];
+  const segments = useMemo(() => data.segments.filter((s) => s.track === track), [data.segments, track]);
+  const segment = segments.find((s) => s.start === segKey) ?? segments[0];
   const canPlay = full && data.segments.length > 0 && !data.mediaDeleted;
   const signIn = shareKey ? `/sign-in?next=${encodeURIComponent(`/r/${shareKey}`)}` : "/sign-in";
 
+  function place(ms: number) {
+    tRef.current = ms;
+    if (end <= start) return;
+    const left = `${Math.min(100, Math.max(0, ((ms - start) / (end - start)) * 100))}%`;
+    if (headRef.current) headRef.current.style.left = left;
+    barRef.current?.setAttribute("aria-valuenow", String(Math.round((ms - start) / 1000)));
+  }
+
+  function onTime(ms: number) {
+    place(ms);
+    const id = (segments.findLast((s) => s.start <= ms) ?? segments[0])?.start ?? null;
+    setSegKey((cur) => (cur === id ? cur : id));
+  }
+
   /** Jumps the recording (and the transcript highlight) to an absolute time. */
   function seek(ms: number) {
-    setT(ms);
     const seg = segments.findLast((s) => s.start <= ms);
     const v = player.current;
     document.getElementById("recording")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    onTime(ms);
     if (!seg || !v) return;
     if (seg !== segment)
       v.addEventListener(
@@ -198,18 +214,30 @@ export function AiReportView({ data, shareKey }: { data: AiReportData; shareKey?
     return () => (removeEventListener("beforeprint", before), removeEventListener("afterprint", after));
   }, []);
 
-  const finalHidden = data.runs.map(resultOf).findLast((r) => r.suite === "hidden");
-  const finalVisible = data.runs.map(resultOf).findLast((r) => r.suite === "visible");
-  const tests = finalHidden ?? finalVisible;
-  const claims = ai?.claims ?? [];
-  const verified = claims.filter((c) => c.status === "verified").length;
-  const openSignals = ai?.integrity.signals.filter((s) => !data.dismissed.includes(s.signal)) ?? [];
+  const tests = useMemo(() => {
+    const runs = data.runs.map(resultOf);
+    return runs.findLast((r) => r.suite === "hidden") ?? runs.findLast((r) => r.suite === "visible");
+  }, [data.runs]);
+  const claims = useMemo(() => ai?.claims ?? [], [ai]);
+  const verified = useMemo(() => claims.filter((c) => c.status === "verified").length, [claims]);
+  const facts = ai?.integrity.facts;
+  const openSignals = useMemo(
+    () => ai?.integrity.signals.filter((s) => !data.dismissed.includes(s.signal)) ?? [],
+    [ai, data.dismissed],
+  );
   const integrity = !ai ? null : openSignals.length ? ai.integrity.level : "none";
   // The whiteboard sits under the round it was drawn in (Technical now; older interviews drew in Design or Experience)
-  const boardPhase = (["technical", "design", "resume"] as const).find((p) => ai?.sections.some((s) => s.phase === p));
-  const date = data.startedAt
-    ? new Date(data.startedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
-    : null;
+  const boardPhase = useMemo(
+    () => (["technical", "design", "resume"] as const).find((p) => ai?.sections.some((s) => s.phase === p)),
+    [ai],
+  );
+  const date = useMemo(
+    () =>
+      data.startedAt
+        ? new Date(data.startedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+        : null,
+    [data.startedAt],
+  );
 
   const recording = (
     <Recording
@@ -218,10 +246,14 @@ export function AiReportView({ data, shareKey }: { data: AiReportData; shareKey?
       signIn={signIn}
       shareKey={shareKey}
       track={track}
-      setTrack={setTrack}
+      setTrack={(next) => {
+        const list = data.segments.filter((s) => s.track === next);
+        setSegKey((list.findLast((s) => s.start <= tRef.current) ?? list[0])?.start ?? null);
+        setTrack(next);
+      }}
       segment={segment}
       player={player}
-      onTime={setT}
+      onTime={onTime}
     />
   );
 
@@ -242,8 +274,8 @@ export function AiReportView({ data, shareKey }: { data: AiReportData; shareKey?
         {/* Print-only masthead: the top bar is hidden on paper */}
         <div className="hidden items-center justify-between border-b border-border pb-3 text-xs text-muted print:flex">
           <span className="flex items-center gap-2 font-medium text-foreground">
-            <img src="/logo-light.png" width={18} height={18} alt="" />
-            Hire Excellence
+            <img src="/logo-light.png" width={14} height={14} alt="" />
+            Hirely AI
           </span>
           <span>AI interview report</span>
         </div>
@@ -254,18 +286,18 @@ export function AiReportView({ data, shareKey }: { data: AiReportData; shareKey?
             <div className="flex items-center gap-4">
               <Avatar name={data.candidate.name} src={data.candidate.imageUrl ?? undefined} size={56} />
               <div className="min-w-0">
-                <h1 className="truncate font-display text-3xl font-normal tracking-tight">{data.candidate.name}</h1>
+                <h1 className="truncate font-display text-xl font-normal tracking-tight">{data.candidate.name}</h1>
                 <p className="truncate text-sm text-muted">
                   {data.job.title} · {data.job.company}
                 </p>
               </div>
             </div>
-            {rep?.summary && (
-              <p className="max-w-[62ch] text-[15px] leading-relaxed text-foreground/90">{rep.summary}</p>
-            )}
+            {rep?.summary && <p className="max-w-[62ch] text-sm leading-relaxed text-foreground/90">{rep.summary}</p>}
             <p className="text-xs text-muted" suppressHydrationWarning>
               AI interview{date ? ` · ${date}` : ""}
               {end > start ? ` · ${minutes(end - start)}` : ""}
+              {facts && ` · ${ENDED[facts.ended]}${facts.fallback ? ", switched to text chat after voice failed" : ""}`}
+              {facts?.reconnects ? ` · ${facts.reconnects} reconnect${facts.reconnects > 1 ? "s" : ""}` : ""}
             </p>
           </div>
           {ai && (
@@ -273,13 +305,19 @@ export function AiReportView({ data, shareKey }: { data: AiReportData; shareKey?
               <ScoreRing score={ai.overall} />
               {ai.recommendation && (
                 <p
-                  className={`inline-flex h-7 items-center gap-1.5 rounded-full border border-border px-3 text-sm font-medium ${REC_TONE[ai.recommendation]}`}
+                  className={`inline-flex h-7 items-center gap-1.5 rounded-sm border border-border px-3 text-sm font-medium ${REC_TONE[ai.recommendation]}`}
                 >
                   <Icon
-                    d={ai.recommendation === "strong_hire" || ai.recommendation === "hire" ? icons.check : glyph.cross}
+                    d={ai.recommendation === "strong_hire" || ai.recommendation === "hire" ? icons.check : icons.close}
                     size={14}
                   />
                   {RECOMMENDATIONS[ai.recommendation]}
+                </p>
+              )}
+              <p className="text-xs text-muted">AI-generated: you decide</p>
+              {!!ai.incomplete?.length && (
+                <p className="max-w-[18rem] text-center text-xs text-danger">
+                  Incomplete assessment: {ai.incomplete.join(", ")} not assessed
                 </p>
               )}
             </div>
@@ -314,7 +352,7 @@ export function AiReportView({ data, shareKey }: { data: AiReportData; shareKey?
                     ],
                     [
                       "Integrity",
-                      integrity === "none" ? "Clear" : integrity === "high" ? "High concern" : "Some flags",
+                      integrity === "none" ? "None flagged" : integrity === "high" ? "High concern" : "Some flags",
                       `${openSignals.reduce((n, s) => n + s.count, 0)} signals`,
                       integrity === "high" ? "text-danger" : integrity === "none" ? "text-success" : null,
                     ],
@@ -335,7 +373,10 @@ export function AiReportView({ data, shareKey }: { data: AiReportData; shareKey?
                 flags={data.flags}
                 start={start}
                 end={end}
-                t={canPlay ? t : null}
+                tRef={tRef}
+                headRef={headRef}
+                barRef={barRef}
+                showHead={canPlay}
                 onSeek={canPlay ? seek : undefined}
               />
             </section>
@@ -350,11 +391,11 @@ export function AiReportView({ data, shareKey }: { data: AiReportData; shareKey?
                 {(
                   [
                     ["Strengths", rep.strengths, icons.check, "text-success"],
-                    ["Gaps", rep.concerns, glyph.alert, "text-danger"],
+                    ["Gaps", rep.concerns, icons.alert, "text-danger"],
                   ] as const
                 ).map(([title, list, d, cls]) => (
                   <div key={title}>
-                    <h2 className="mb-3 border-b border-border pb-2 text-base font-medium">{title}</h2>
+                    <h2 className="mb-3 border-b border-border pb-2 text-sm font-medium">{title}</h2>
                     {list.length ? (
                       <ul className="space-y-2.5 text-sm leading-relaxed">
                         {list.map((x) => (
@@ -494,14 +535,14 @@ function TopBar({
   }
 
   return (
-    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 border-b border-border bg-background/90 px-4 backdrop-blur sm:px-6 print:hidden">
+    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 border-b border-border bg-background px-4 sm:px-6 print:hidden">
       <Link
         href={data.access === "owner" ? `/dashboard/jobs/${data.jobId}/applicants/${data.applicantId}` : "/"}
         className="flex min-w-0 items-center gap-2.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        aria-label={data.access === "owner" ? "Back to the application" : "Hire Excellence"}
+        aria-label={data.access === "owner" ? "Back to the application" : "Hirely AI"}
       >
-        <Logo size={24} faint={false} />
-        <span className="hidden text-sm font-medium sm:inline">Hire Excellence</span>
+        <Logo size={20} faint={false} />
+        <span className="hidden text-sm font-medium sm:inline">Hirely AI</span>
       </Link>
       <span className="hidden h-5 w-px bg-border sm:block" aria-hidden />
       <span className="min-w-0 truncate text-sm text-muted">Interview report</span>
@@ -518,7 +559,7 @@ function TopBar({
           </button>
         ) : (
           <Link href={signIn} className={`${btnGhost} max-sm:w-10 max-sm:px-0`} title="Sign in to read the transcript">
-            <Icon d={glyph.lock} size={16} />
+            <Icon d={icons.lock} size={16} />
             <span className="max-sm:sr-only">Transcript</span>
           </Link>
         )}
@@ -561,7 +602,7 @@ function ShareDialog({
   }
   return (
     <Modal title="Share report" onClose={onClose}>
-      <div className="space-y-4 p-5 text-sm">
+      <div className="space-y-4 px-6 pb-6 pt-3 text-sm">
         <p className="text-muted">
           Anyone with the link sees the scores, feedback and work. The recording and transcript ask them to sign in.
           Your decision and notes stay private.
@@ -574,7 +615,7 @@ function ShareDialog({
                 value={url}
                 aria-label="Share link"
                 onFocus={(e) => e.currentTarget.select()}
-                className="h-10 min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="h-10 min-w-0 flex-1 rounded-md border border-line-control shadow-(--elev-control) hover:border-line-control-hover bg-surface px-3 text-sm font-medium outline-none focus:border-ring"
               />
               <button
                 type="button"
@@ -618,33 +659,48 @@ function Timeline({
   flags,
   start,
   end,
-  t,
+  tRef,
+  headRef,
+  barRef,
+  showHead,
   onSeek,
 }: {
   phases: AiReportData["phases"];
   flags: AiReportData["flags"];
   start: number;
   end: number;
-  t: number | null;
+  tRef: React.RefObject<number>;
+  headRef: React.RefObject<HTMLSpanElement | null>;
+  barRef: React.RefObject<HTMLDivElement | null>;
+  showHead: boolean;
   onSeek?: (ms: number) => void;
 }) {
+  useLayoutEffect(() => {
+    // Playhead and aria follow the ref so a timeupdate doesn't re-render the report. Re-apply after a real render.
+    if (!showHead || end <= start) return;
+    const ms = tRef.current;
+    const left = `${Math.min(100, Math.max(0, ((ms - start) / (end - start)) * 100))}%`;
+    if (headRef.current) headRef.current.style.left = left;
+    barRef.current?.setAttribute("aria-valuenow", String(Math.round((ms - start) / 1000)));
+  }, [showHead, start, end, tRef, headRef, barRef]);
   if (!phases.length || end <= start) return null;
   const pct = (ms: number) => `${Math.min(100, Math.max(0, ((ms - start) / (end - start)) * 100))}%`;
   return (
     <div
-      className={`relative h-9 overflow-hidden rounded-lg border border-border ${onSeek ? "cursor-pointer" : ""}`}
+      ref={onSeek ? barRef : undefined}
+      className={`relative h-9 overflow-hidden rounded-md border border-border ${onSeek ? "cursor-pointer" : ""}`}
       role={onSeek ? "slider" : "img"}
       aria-label="Interview timeline"
       {...(onSeek && {
         tabIndex: 0,
         "aria-valuemin": 0,
         "aria-valuemax": Math.round((end - start) / 1000),
-        "aria-valuenow": Math.round(((t ?? start) - start) / 1000),
+        "aria-valuenow": 0,
         onKeyDown: (e: React.KeyboardEvent) =>
           e.key === "ArrowRight"
-            ? onSeek((t ?? start) + 10_000)
+            ? onSeek(tRef.current + 10_000)
             : e.key === "ArrowLeft"
-              ? onSeek((t ?? start) - 10_000)
+              ? onSeek(tRef.current - 10_000)
               : null,
         onClick: (e: React.MouseEvent<HTMLDivElement>) => {
           const r = e.currentTarget.getBoundingClientRect();
@@ -670,7 +726,7 @@ function Timeline({
           style={{ left: pct(f.at) }}
         />
       ))}
-      {t !== null && <span className="absolute inset-y-0 w-0.5 bg-foreground" style={{ left: pct(t) }} />}
+      {showHead && <span ref={headRef} className="absolute inset-y-0 w-0.5 bg-foreground" />}
     </div>
   );
 }
@@ -711,14 +767,14 @@ function Recording({
         full &&
         data.segments.length > 0 && (
           <div className="flex items-center gap-1">
-            <div className="flex rounded-full border border-border p-0.5" role="tablist" aria-label="Recording">
+            <div className="flex rounded-md border border-border p-0.5" role="tablist" aria-label="Recording">
               {(["cam", "screen"] as const).map((k) => (
                 <button
                   key={k}
                   type="button"
                   role="tab"
                   aria-selected={track === k}
-                  className={`h-7 rounded-full px-3 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring ${track === k ? "bg-surface font-medium text-foreground" : "text-muted hover:text-foreground"}`}
+                  className={`h-7 rounded-sm px-3 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring ${track === k ? "bg-surface font-medium text-foreground" : "text-muted hover:text-foreground"}`}
                   onClick={() => setTrack(k)}
                 >
                   {k === "cam" ? "Camera" : "Screen"}
@@ -733,7 +789,7 @@ function Recording({
       {!full ? (
         empty(
           <>
-            <Icon d={glyph.lock} size={20} />
+            <Icon d={icons.lock} size={20} />
             <p>Sign in to watch the recording and read the transcript.</p>
             <Link href={signIn} className={btnOutline}>
               Sign in
@@ -845,15 +901,25 @@ function Whiteboard({ topic, elements }: { topic: string | null; elements: unkno
 
 /** Each problem as the candidate saw it, the code they ended with, and how it did against the tests. */
 function Coding({ data, start }: { data: AiReportData; start: number }) {
+  const derived = useMemo(
+    () =>
+      data.problems.map((p, i) => {
+        const next = data.problems[i + 1]?.at ?? Infinity;
+        const runs = data.runs.filter((r) => r.at >= (p.at ?? 0) && r.at < next);
+        return {
+          runs,
+          vis: runs.map(resultOf).findLast((r) => r.suite === "visible"),
+          hid: runs.map(resultOf).findLast((r) => r.suite === "hidden"),
+        };
+      }),
+    [data.problems, data.runs],
+  );
   if (!data.problems.length && !data.code) return <p className="text-sm text-muted">No coding work recorded.</p>;
   const last = data.problems.length - 1;
   return (
     <div className="space-y-8">
       {data.problems.map((p, i) => {
-        const next = data.problems[i + 1]?.at ?? Infinity;
-        const runs = data.runs.filter((r) => r.at >= (p.at ?? 0) && r.at < next);
-        const vis = runs.map(resultOf).findLast((r) => r.suite === "visible");
-        const hid = runs.map(resultOf).findLast((r) => r.suite === "hidden");
+        const { runs, vis, hid } = derived[i];
         return (
           <article key={p.id} className="space-y-4">
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -863,6 +929,7 @@ function Coding({ data, start }: { data: AiReportData; start: number }) {
               </h4>
               <span className={`text-xs font-medium capitalize ${DIFFICULTY[p.difficulty] ?? "text-muted"}`}>
                 {p.difficulty}
+                {p.env && <span className="font-normal text-muted normal-case"> · {ENVS[p.env].label}</span>}
               </span>
               {i < last && p.at !== null && data.problems[i + 1].at !== null && (
                 <span className="text-xs text-muted">Switched after {mmss(data.problems[i + 1].at! - p.at)}</span>
@@ -896,10 +963,20 @@ function Coding({ data, start }: { data: AiReportData; start: number }) {
                       </div>
                     ))}
                 </dl>
-                {p.visible.length > 0 && (
+                {p.visible.length > 0 && p.env && ENVS[p.env].grade === "checks" && (
+                  <div>
+                    <p className="mb-1 text-xs text-muted">Requirements</p>
+                    <ul className="list-disc space-y-0.5 pl-5">
+                      {p.visible.map((x) => (
+                        <li key={x.name}>{x.name}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {p.visible.length > 0 && !(p.env && ENVS[p.env].grade === "checks") && (
                   <div className="grid gap-3 sm:grid-cols-2 print:grid-cols-2">
                     {p.visible.slice(0, 2).map((x, j) => (
-                      <div key={j} className="rounded-lg bg-surface p-3">
+                      <div key={j} className="rounded-xl bg-surface p-3">
                         <p className="mb-1 text-xs text-muted">Example {j + 1}</p>
                         <pre className="font-mono text-xs whitespace-pre-wrap">{x.input}</pre>
                         <p className="mt-2 mb-1 text-xs text-muted">Expected</p>
@@ -921,9 +998,9 @@ function Coding({ data, start }: { data: AiReportData; start: number }) {
                       r && (
                         <p
                           key={r.suite}
-                          className={`inline-flex h-7 items-center gap-1.5 rounded-full border border-border px-3 text-xs ${r.passed === r.total ? "text-success" : "text-danger"}`}
+                          className={`inline-flex h-7 items-center gap-1.5 rounded-sm border border-border px-3 text-xs ${r.passed === r.total ? "text-success" : "text-danger"}`}
                         >
-                          <Icon d={r.passed === r.total ? icons.check : glyph.cross} size={13} />
+                          <Icon d={r.passed === r.total ? icons.check : icons.close} size={13} />
                           <span className="font-medium tabular-nums">
                             {r.passed}/{r.total}
                           </span>
@@ -944,7 +1021,7 @@ function Coding({ data, start }: { data: AiReportData; start: number }) {
                         <span
                           className={`inline-flex w-16 items-center gap-1.5 text-xs font-medium ${c.passed ? "text-success" : "text-danger"}`}
                         >
-                          <Icon d={c.passed ? icons.check : glyph.cross} size={13} />
+                          <Icon d={c.passed ? icons.check : icons.close} size={13} />
                           {c.passed ? "Passed" : "Failed"}
                         </span>
                         <span>{c.name}</span>
@@ -958,7 +1035,7 @@ function Coding({ data, start }: { data: AiReportData; start: number }) {
                   </ul>
                 )}
                 {(vis?.error || hid?.error) && (
-                  <pre className="max-h-40 overflow-auto rounded-lg bg-surface p-3 font-mono text-xs whitespace-pre-wrap text-danger">
+                  <pre className="max-h-40 overflow-auto rounded-xl bg-surface p-3 font-mono text-xs whitespace-pre-wrap text-danger">
                     {(hid?.error || vis?.error)!.slice(0, 1200)}
                   </pre>
                 )}
@@ -978,7 +1055,7 @@ function Coding({ data, start }: { data: AiReportData; start: number }) {
 
 /** Final code, numbered, in Geist Mono. Static text so it copies, wraps on paper and prints in full. */
 function CodeBlock({ code, language }: { code: string; language: Language }) {
-  const lines = code.replace(/\s+$/, "").split("\n");
+  const lines = useMemo(() => code.replace(/\s+$/, "").split("\n"), [code]);
   return (
     <figure className="overflow-hidden rounded-xl border border-border">
       <figcaption className="flex items-center justify-between gap-3 border-b border-border bg-surface px-4 py-2 text-xs text-muted">
@@ -1042,7 +1119,7 @@ function Integrity({
                 className={`flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 ${off ? "opacity-50" : ""}`}
               >
                 <span className="flex items-center gap-2.5">
-                  <Icon d={glyph.alert} size={15} className={s.hard && !off ? "text-danger" : "text-muted"} />
+                  <Icon d={icons.alert} size={15} className={s.hard && !off ? "text-danger" : "text-muted"} />
                   {onSeek ? (
                     <button type="button" className="text-left hover:underline" onClick={() => onSeek(s.first)}>
                       {label}
@@ -1074,7 +1151,7 @@ function Integrity({
       ) : (
         <p className="flex items-center gap-2 text-sm text-success">
           <Icon d={icons.check} size={16} />
-          No integrity issues detected.
+          No issues flagged by the automated checks.
         </p>
       )}
     </Section>
@@ -1106,7 +1183,12 @@ function Transcript({
   );
   return (
     <Modal title="Transcript" onClose={onClose} wide>
-      <ol className="max-h-[70dvh] space-y-1 overflow-y-auto p-3 text-sm">
+      <FluidList
+        as="ol"
+        selector="[data-line]"
+        highlight="rounded-md bg-surface light:bg-surface-hover"
+        className="max-h-[70dvh] space-y-1 overflow-y-auto p-3 text-sm"
+      >
         {rows.map((l, i) => {
           const body = (
             <>
@@ -1128,7 +1210,8 @@ function Transcript({
                 <button
                   type="button"
                   onClick={() => onSeek(l.at)}
-                  className="block w-full rounded-lg px-2 py-2 text-left hover:bg-surface-hover"
+                  data-line
+                  className="relative block w-full rounded-md px-2 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {body}
                 </button>
@@ -1139,7 +1222,7 @@ function Transcript({
           );
         })}
         {!rows.length && <li className="p-2 text-muted">No transcript.</li>}
-      </ol>
+      </FluidList>
     </Modal>
   );
 }
@@ -1167,12 +1250,12 @@ function EvidenceList({ items, start, onSeek }: { items: Evidence[]; start: numb
               <button
                 type="button"
                 onClick={() => onSeek(e.at)}
-                className="w-full rounded-lg border border-border px-3 py-2 text-left hover:bg-surface-hover"
+                className="w-full rounded-xl border border-border px-3 py-2 text-left hover:bg-surface-hover"
               >
                 {body}
               </button>
             ) : (
-              <div className="rounded-lg border border-border px-3 py-2">{body}</div>
+              <div className="rounded-xl border border-border px-3 py-2">{body}</div>
             )}
           </li>
         );
@@ -1281,7 +1364,7 @@ function Decision({ data }: { data: AiReportData }) {
           {Object.entries(DECISIONS).map(([k, label]) => (
             <label
               key={k}
-              className={`flex h-9 cursor-pointer items-center gap-2 rounded-full border px-4 text-sm has-focus-visible:ring-2 has-focus-visible:ring-ring ${value === k ? "border-foreground bg-surface font-medium" : "border-border"}`}
+              className={`flex h-9 cursor-pointer items-center gap-2 rounded-md border px-4 text-sm font-medium has-focus-visible:ring-2 has-focus-visible:ring-ring ${value === k ? "border-foreground bg-surface" : "border-line-control hover:border-line-control-hover"}`}
             >
               <input
                 type="radio"

@@ -10,6 +10,8 @@ export const MEDIA_TYPES: Record<string, string> = Object.assign(Object.create(n
 });
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 export const MAX_VIDEO_BYTES = 95 * 1024 * 1024; // Workers request bodies cap at 100 MB
+/** Per member per UTC day, across every kind of upload (app/api/uploads/route.ts). About ten full-size videos. */
+export const DAILY_UPLOAD_BYTES = 1024 * 1024 * 1024;
 export const MAX_IMAGES = 4;
 export const MAX_POST_CHARS = 3000;
 export const MAX_COMMENT_CHARS = 1250;

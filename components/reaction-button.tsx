@@ -5,10 +5,10 @@
 // keyboard menu and floating-emoji burst. Changed for post reactions: the trigger is the Like button
 // (click = like / remove, hover or long-press = pick one), one burst per pick instead of hold-to-repeat, and
 // self-hosted Fluent emoji instead of hotlinked Apple ones (Apple's are licensed, and CSP allows only 'self').
-import { ThumbsUp } from "lucide-react";
+import { ThumbsUp } from "@keyline-icons/react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { memo, useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { REACTIONS, reactionOf, reactionSrc, topReactions, type Reaction, type ReactionCounts } from "@/lib/reactions";
+import { memo, useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { REACTIONS, reactionOf, reactionSrc, type Reaction } from "@/lib/reactions";
 import { cn } from "@/lib/utils";
 
 const HOVER_OPEN = 450; // ms resting on Like before the picker opens (LinkedIn ~500)
@@ -90,10 +90,12 @@ type Props = {
   /** `null` removes the viewer's reaction. */
   onReact: (kind: Reaction | null) => void;
   className?: string;
+  /** Shown instead of the "Like" label (the feed's icon + count style). */
+  children?: ReactNode;
 };
 
 /** The post's Like button. Click likes (or removes your reaction); hover, long-press or ↑ opens the six reactions. */
-export function ReactionButton({ reaction, onReact, className }: Props) {
+export function ReactionButton({ reaction, onReact, className, children }: Props) {
   const reduced = useReducedMotion();
   const [open, setOpen] = useState(false);
   const [place, setPlace] = useState<Placement>({ side: "top", shift: 0 });
@@ -255,7 +257,7 @@ export function ReactionButton({ reaction, onReact, className }: Props) {
               aria-label="Reactions"
               aria-orientation="horizontal"
               onKeyDown={onMenuKeyDown}
-              className="flex items-center gap-0.5 rounded-full border border-border bg-surface p-1 shadow-[var(--shadow-pop)]"
+              className="flex items-center gap-0.5 rounded-xl border border-border bg-surface p-1 shadow-[var(--shadow-pop)]"
             >
               {REACTIONS.map((r, i) => (
                 <motion.button
@@ -271,7 +273,7 @@ export function ReactionButton({ reaction, onReact, className }: Props) {
                   data-reaction={r.kind}
                   onFocus={() => setActive(i)}
                   onClick={(e) => pick(r.kind, e.currentTarget.getBoundingClientRect())}
-                  className="group relative rounded-full p-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="group relative rounded-md p-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   initial={reduced ? false : { scale: 0.4, opacity: 0, y: 6 }}
                   animate={{ scale: 1, opacity: 1, y: 0 }}
                   transition={{ type: "spring", stiffness: 800, damping: 25, delay: reduced ? 0 : 0.03 + i * 0.03 }}
@@ -286,7 +288,7 @@ export function ReactionButton({ reaction, onReact, className }: Props) {
                     draggable={false}
                     className="max-w-none select-none"
                   />
-                  <span className="pointer-events-none absolute -top-6 left-1/2 -translate-x-1/2 rounded-full bg-foreground px-2 py-0.5 text-[11px] font-medium whitespace-nowrap text-background opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+                  <span className="pointer-events-none absolute -top-6 left-1/2 -translate-x-1/2 rounded-md bg-foreground px-2 py-0.5 text-xs font-medium whitespace-nowrap text-background opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
                     {r.label}
                   </span>
                 </motion.button>
@@ -353,40 +355,8 @@ export function ReactionButton({ reaction, onReact, className }: Props) {
             )}
           </AnimatePresence>
         </span>
-        <span className="hidden font-medium sm:inline">{current?.label ?? "Like"}</span>
+        {children ?? <span className="hidden font-medium sm:inline">{current?.label ?? "Like"}</span>}
       </button>
     </div>
-  );
-}
-
-/** "👍❤️👏 12" above the action bar: the top three kinds and the total. */
-export function ReactionSummary({ counts, total }: { counts: ReactionCounts; total: number }) {
-  if (total <= 0) return null;
-  const kinds = topReactions(counts);
-  const breakdown = REACTIONS.filter((r) => counts[r.kind])
-    .map((r) => `${counts[r.kind]} ${r.label}`)
-    .join(", ");
-  return (
-    <p className="mt-3 flex items-center gap-1.5 text-xs text-muted" title={breakdown}>
-      <span className="flex" aria-hidden>
-        {kinds.map((k, i) => (
-          <img
-            key={k}
-            src={reactionSrc(k)}
-            alt=""
-            width={18}
-            height={18}
-            className={cn("rounded-full bg-background ring-2 ring-background", i > 0 && "-ml-1.5")}
-            style={{ zIndex: 3 - i }}
-          />
-        ))}
-      </span>
-      <span className="tabular-nums">
-        <span className="sr-only">
-          {total === 1 ? "1 reaction" : `${total} reactions`}: {breakdown}
-        </span>
-        <span aria-hidden>{total}</span>
-      </span>
-    </p>
   );
 }

@@ -1,13 +1,26 @@
 "use client";
 
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import * as actions from "@/app/dashboard/actions";
-import { categoryOf, hasPreview, verb, who, type Category, type NotificationType } from "@/lib/notification-format";
+import {
+  categoryOf,
+  hasPreview,
+  isSystem,
+  QUICK_COUNT,
+  verb,
+  who,
+  type Category,
+  type NotificationType,
+} from "@/lib/notification-format";
+import { FluidList, spring } from "@/lib/fluid-hover";
 import type { Notification } from "@/lib/notifications";
-import { setParam, Tabs, useClientValue } from "./kit";
+import { ask, setParam, Tabs, toast, useClientValue } from "./kit";
 import { NotificationRowsSkeleton } from "./skeleton";
-import { ago, Avatar, btnGhost, Icon, icons, type IconDef } from "./ui";
+import { Ago } from "./clock";
+import { cn } from "@/lib/utils";
+import { Avatar, btnGhost, btnOutline, btnPrimary, Icon, type IconDef, icons, phoneCompact } from "./ui";
 import { useRealtime, type ClientEvent } from "./use-realtime";
 
 type Page = { items: Notification[]; next: string | null };
@@ -26,6 +39,7 @@ const ICON: Record<NotificationType, IconDef> = {
   repost: icons.repost,
   comment: icons.comment,
   thread: icons.comment,
+  mention: icons.at,
   post: icons.article,
   follow: icons.connect,
   invite: icons.connect,
@@ -34,8 +48,12 @@ const ICON: Record<NotificationType, IconDef> = {
   app_viewed: icons.jobs,
   app_shortlisted: icons.check,
   app_rejected: icons.close,
+  screening_done: icons.check,
+  interview_due: icons.clock,
   job: icons.jobs,
   job_closed: icons.jobs,
+  company_admin: icons.company,
+  suggestion: icons.bulb,
 };
 
 const newestFirst = (a: Notification, b: Notification) => b.at - a.at;
@@ -139,24 +157,69 @@ export function Notifications({ initial, initialTab = "all" }: { initial: Page; 
     actions.markAllRead().catch(refresh);
   }
 
+  // Opened notifications are history: clear them in one go, unread ones stay
+  async function clearRead() {
+    const n = page.items.filter((x) => x.read).length;
+    if (
+      !(await ask({
+        title: "Clear read notifications?",
+        body: `${n} you've already opened will be removed. Unread ones stay. This can't be undone.`,
+        confirm: "Clear",
+        danger: true,
+      }))
+    )
+      return;
+    patch((x) => (x.read ? null : x));
+    actions.clearNotifications("read").then(
+      (cleared) => toast(`Cleared ${cleared} notification${cleared === 1 ? "" : "s"}`),
+      () => {
+        toast("Couldn't clear notifications. Try again.", "error");
+        refresh();
+      },
+    );
+  }
+
   const items = tab === "all" ? page.items : page.items.filter((n) => categoryOf(n.type) === tab);
+  // Unread per tab, so the strip says where the new things are
+  const count = (t: Tab) => page.items.filter((n) => !n.read && (t === "all" || categoryOf(n.type) === t)).length;
 
   return (
     <>
-      <header className="sticky top-14 z-10 border-b border-border bg-background/80 backdrop-blur sm:top-0">
-        <div className="flex h-14 items-center justify-between px-4">
+      <header className="sticky top-14 z-10 border-b border-border bg-background sm:top-0">
+        <div className="flex h-14 items-center justify-between pl-4 pr-2">
           <h1 className="text-sm font-medium">Notifications</h1>
-          {page.items.some((n) => !n.read) && (
-            <button type="button" className={btnGhost} onClick={readAll}>
-              <Icon d={icons.check} size={14} />
-              Mark all as read
-            </button>
-          )}
+          <div className="flex items-center gap-1">
+            {page.items.some((n) => !n.read) && (
+              <button
+                type="button"
+                title="Mark all as read"
+                aria-label="Mark all as read"
+                className={`${btnGhost} px-2`}
+                onClick={readAll}
+              >
+                <Icon d={icons.check} size={16} />
+              </button>
+            )}
+            {page.items.some((n) => n.read) && (
+              <button type="button" className={btnGhost} onClick={clearRead}>
+                Clear read
+              </button>
+            )}
+            <Link
+              href="/settings/notifications"
+              title="Notification settings"
+              aria-label="Notification settings"
+              className={`${btnGhost} px-2`}
+            >
+              <Icon d={icons.gear} size={16} />
+            </Link>
+          </div>
         </div>
-        <div className="overflow-x-auto [scrollbar-width:none] sm:overflow-visible [&::-webkit-scrollbar]:hidden">
+        <div className="overflow-x-auto px-4 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <Tabs
+            segment
             label="Notification types"
-            tabs={TABS}
+            tabs={TABS.map((t) => ({ ...t, count: count(t.id) || undefined }))}
             value={tab}
             onChange={(t) => {
               setTab(t);
@@ -177,153 +240,245 @@ export function Notifications({ initial, initialTab = "all" }: { initial: Page; 
           </p>
         </div>
       ) : (
-        groups(items, midnight).map(([label, list]) => (
-          <section key={label} aria-label={label}>
-            {midnight !== null && (
-              <h2 className="border-b border-border px-4 py-2 text-xs font-medium text-muted">{label}</h2>
-            )}
-            <ul>
-              {list.map((n) => (
-                <Row key={n.id} n={n} onOpen={open} onRemove={remove} />
-              ))}
-            </ul>
-          </section>
-        ))
+        <NotifHover>
+          {groups(items, midnight).map(([label, group]) => (
+            <section key={label} aria-label={label}>
+              {midnight !== null && <h2 className="relative px-4 pb-1 pt-5 text-xs font-medium text-muted">{label}</h2>}
+              <ul>
+                <AnimatePresence initial={false}>
+                  {group.map((n) => (
+                    <Row key={n.id} n={n} onOpen={open} onRemove={remove} />
+                  ))}
+                </AnimatePresence>
+              </ul>
+            </section>
+          ))}
+        </NotifHover>
       )}
 
       {loading ? (
         <NotificationRowsSkeleton n={3} />
       ) : (
         page.next && (
-          <button
-            type="button"
-            onClick={more}
-            className="h-12 w-full text-sm text-muted transition-colors hover:bg-surface hover:text-foreground"
-          >
-            Show earlier notifications
-          </button>
+          <div className="px-4 pb-6 pt-2">
+            <button type="button" onClick={more} className={`${btnGhost} h-10 w-full`}>
+              Show earlier notifications
+            </button>
+          </div>
         )
       )}
     </>
   );
 }
 
+/** One fluid fill springs between rows, as in the nav rail. Hover state lives in FluidList so a move doesn't re-render every row. */
+const NotifHover = ({ children }: { children: ReactNode }) => (
+  <FluidList as="div" selector="[data-notif]">
+    {children}
+  </FluidList>
+);
+const QuickHover = ({ children }: { children: ReactNode }) => <FluidList selector="[data-notif]">{children}</FluidList>;
+
+/** Comments read as a quote people answer; reactions and reposts only need a reminder of which post. */
+const QUOTE: NotificationType[] = ["comment", "thread", "mention"];
+
 function Row({
   n,
   onOpen,
   onRemove,
+  compact,
 }: {
   n: Notification;
   onOpen: (n: Notification) => void;
+  /** The × on hover: deletes on the page, drops it from the rail. */
   onRemove: (n: Notification) => void;
+  /** The right rail: smaller avatar, one-line quote. */
+  compact?: boolean;
 }) {
   const first = n.actors[0];
+  const [busy, setBusy] = useState(false);
+  const reduce = useReducedMotion();
+  const pad = compact ? "px-4 py-3.5" : "p-4";
+  const indent = compact ? "left-[60px]" : "left-[68px]";
+
+  // Answering an invite retracts the notification server-side, which removes this row via realtime
+  async function answer(accept: boolean) {
+    if (!first || busy) return;
+    setBusy(true);
+    onOpen(n);
+    try {
+      await (accept ? actions.acceptInvite(first.id) : actions.ignoreInvite(first.id));
+      if (accept) toast(`You're now connected with ${first.name}`);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Couldn't answer the invitation. Try again.", "error");
+      setBusy(false);
+    }
+  }
+
   return (
-    <li className="group relative border-b border-border">
+    // Dashed separators run edge to edge between rows; none after the last, and none touching a hovered row.
+    // A pushed notification grows in at the top; a cleared one folds away, so live changes read as changes.
+    <motion.li
+      layout={reduce ? false : "position"}
+      initial={{ opacity: 0, height: 0 }}
+      animate={{ opacity: 1, height: "auto" }}
+      exit={{ opacity: 0, height: 0, transition: reduce ? { duration: 0 } : spring.moderate.exit }}
+      transition={reduce ? { duration: 0 } : spring.moderate}
+      style={{ overflow: "hidden" }}
+      data-notif
+      // Unread rows carry a faint wash of the link blue (LinkedIn's cue); it fades out as the row is read.
+      // Translucent, so the fluid hover fill still shows through. The rail lists only unread, so it skips the wash.
+      className={`${!n.read && !compact ? "bg-link/[0.03] light:bg-link/[0.045]" : ""} transition-[background-color] duration-300 ease-out group relative after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-dashed after:border-border last:after:hidden hover:after:hidden has-[+li:hover]:after:hidden`}
+    >
       <Link
         href={n.link}
         onClick={() => onOpen(n)}
-        className="flex gap-3 px-4 py-3 pr-14 outline-none transition-colors hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:pr-12"
+        className={`flex gap-3 ${pad} outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`}
       >
         <span className="relative shrink-0 self-start">
-          <Avatar name={first?.name ?? "?"} src={first?.imageUrl ?? undefined} size={40} />
+          <Avatar name={first?.name ?? "?"} src={first?.imageUrl ?? undefined} size={compact ? 32 : 40} />
           <span className="absolute -bottom-1 -right-1 flex size-[18px] items-center justify-center rounded-full border-2 border-background bg-surface-hover text-foreground">
             <Icon d={ICON[n.type]} size={10} />
           </span>
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block break-words text-sm">
-            <span className="font-medium">{who(n.actors, n.count)}</span>{" "}
-            <span className="text-muted">{verb(n.type, n.body)}</span>
-          </span>
-          {hasPreview(n.type) && n.body && (
-            <span className="mt-0.5 line-clamp-2 block break-words text-xs text-muted">{n.body}</span>
-          )}
-          <span className="mt-1 flex items-center gap-2 text-xs tabular-nums text-muted">
-            <span className="shrink-0 whitespace-nowrap">{ago(n.at)}</span>
-            {!n.read && (
+          {/* Right padding keeps the sentence clear of the time in the corner; previews use the full width */}
+          <span className="block break-words pr-10 text-sm text-muted">
+            {isSystem(n.type) ? (
+              <span className={n.read ? "text-foreground/80" : "text-foreground"}>{verb(n.type, n.body)}</span>
+            ) : (
               <>
-                <span aria-hidden className="size-1.5 rounded-full bg-link" />
-                <span className="sr-only">Unread</span>
+                <span className={n.read ? "font-medium text-foreground/80" : "font-medium text-foreground"}>
+                  {who(n.actors, n.count)}
+                </span>{" "}
+                {verb(n.type, n.body)}
               </>
             )}
           </span>
+          {hasPreview(n.type) &&
+            n.body &&
+            (QUOTE.includes(n.type) ? (
+              <span
+                className={`mt-2.5 block break-words rounded-xl bg-surface px-3 py-2.5 max-sm:mr-8 text-sm text-foreground transition-colors group-hover:bg-surface-hover light:bg-surface-hover light:group-hover:bg-surface ${compact ? "truncate" : "line-clamp-3"}`}
+              >
+                {n.body}
+              </span>
+            ) : (
+              <span className="mt-1 block truncate text-xs text-muted max-sm:pr-8">{n.body}</span>
+            ))}
+          {/* Room for the invite buttons, which sit outside the link (no buttons inside an <a>) */}
+          {n.type === "invite" && <span aria-hidden className="block h-11 max-sm:h-[52px]" />}
+        </span>
+        <span
+          // Unread is a quiet dot beside the time (one line, so the phones' always-visible clear button never meets it)
+          className={`absolute right-4 flex flex-row-reverse items-center gap-1.5 text-xs tabular-nums text-muted ${compact ? "top-3.5" : "top-4"}`}
+        >
+          <span className="whitespace-nowrap">
+            <Ago at={n.at} />
+          </span>
+          {!n.read && (
+            <>
+              <span className="sr-only">New</span>
+              <span aria-hidden className="size-1.5 rounded-full bg-link" />
+            </>
+          )}
         </span>
       </Link>
+      {n.type === "invite" && first && (
+        <div className={`absolute ${compact ? "bottom-3.5" : "bottom-4"} ${indent} flex gap-2`}>
+          <button type="button" className={cn(btnOutline, phoneCompact)} disabled={busy} onClick={() => answer(false)}>
+            Ignore
+          </button>
+          <button type="button" className={cn(btnPrimary, phoneCompact)} disabled={busy} onClick={() => answer(true)}>
+            Accept
+          </button>
+        </div>
+      )}
       <button
         type="button"
-        title="Delete notification"
-        aria-label="Delete notification"
+        title="Clear notification"
+        aria-label="Clear notification"
         onClick={() => onRemove(n)}
-        className={`${btnGhost} absolute right-2 top-1.5 min-h-10 min-w-10 px-2 sm:right-3 sm:top-3 sm:min-h-0 sm:min-w-0 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100`}
+        className={`${btnGhost} absolute ${compact ? "bottom-2" : "bottom-3"} right-2 min-h-10 min-w-10 px-2 max-sm:bottom-0 sm:right-3 sm:min-h-0 sm:min-w-0 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100`}
       >
-        <Icon d={icons.trash} size={14} />
+        <Icon d={icons.close} size={14} />
       </button>
-    </li>
+    </motion.li>
   );
 }
 
-/** Dashboard right rail: the newest three, kept live. The full list lives at /dashboard/notifications. */
+/**
+ * Dashboard right rail: the newest four unread (QUICK_COUNT), kept live. Opening or clearing one takes it off the rail (it stays on
+ * the full page as history) and the next unread slides up. The full list lives at /dashboard/notifications.
+ */
 export function QuickNotifications({ initial }: { initial: Notification[] }) {
   const [items, setItems] = useState(initial);
   const reload = () => actions.loadLatestNotifications().then(setItems, () => {});
+
   useRealtime((e) => {
-    // A deleted one leaves a gap the client can't fill (the 4th newest isn't here), so refetch the three
-    if (e.t === "resync" || (e.t === "notif-del" && items.some((n) => n.id === e.id))) return void reload();
-    if (isListEvent(e)) setItems((l) => applyEvent(l, e).slice(0, 3));
+    if (e.t === "resync") return void reload();
+    // New or resurfaced (unread again): to the top. Anything that became read leaves.
+    if (e.t === "notif")
+      return setItems((l) =>
+        e.n.read ? l.filter((x) => x.id !== e.n.id) : [e.n, ...l.filter((x) => x.id !== e.n.id)].slice(0, QUICK_COUNT),
+      );
+    // Read everywhere (another tab cleared it): the rail empties
+    if (e.t === "notif-read" && !e.id) return setItems([]);
+    // One read or deleted elsewhere: drop it and backfill from the server (the next unread isn't here)
+    if ((e.t === "notif-read" || e.t === "notif-del") && items.some((n) => n.id === e.id)) {
+      setItems((l) => l.filter((x) => x.id !== e.id));
+      reload();
+    }
   });
 
-  function open(n: Notification) {
-    if (n.read) return;
-    setItems((l) => l.map((x) => (x.id === n.id ? { ...x, read: true } : x)));
-    actions.markRead(n.id).catch(() => {});
+  // Opening and clearing both mark it read, which is what takes it off the rail
+  function dismiss(n: Notification) {
+    setItems((l) => l.filter((x) => x.id !== n.id));
+    actions.markRead(n.id).then(reload, reload);
+  }
+
+  function clearAll() {
+    setItems([]);
+    actions.markAllRead().catch(reload);
   }
 
   return (
-    <section aria-labelledby="quick-notifs" className="border border-border bg-background">
-      <div className="flex h-11 items-center justify-between border-b border-border px-4">
+    <section aria-labelledby="quick-notifs" className="border border-border bg-background light:bg-surface">
+      <div className="flex h-12 items-center justify-between border-b border-border pl-4 pr-2">
         <h2 id="quick-notifs" className="text-sm font-medium">
           Notifications
         </h2>
-        <Link href="/dashboard/notifications" className="text-xs text-link hover:underline">
-          See all
-        </Link>
+        {items.length > 0 && (
+          <button type="button" title="Mark all as read" onClick={clearAll} className={`${btnGhost} h-7 px-2 text-xs`}>
+            Clear
+          </button>
+        )}
       </div>
       {items.length === 0 ? (
-        <p className="flex flex-col items-center gap-2 px-4 py-6 text-center text-sm text-muted">
-          <Icon d={icons.notifications} size={16} />
-          No notifications
-        </p>
+        <Caught>You&apos;re all caught up</Caught>
       ) : (
-        <ul>
-          {items.map((n) => (
-            <li key={n.id} className="border-b border-border last:border-b-0">
-              <Link
-                href={n.link}
-                onClick={() => open(n)}
-                className="flex gap-2.5 px-4 py-3 outline-none transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover"
-              >
-                <span className="relative shrink-0 self-start">
-                  <Avatar name={n.actors[0]?.name ?? "?"} src={n.actors[0]?.imageUrl ?? undefined} size={32} />
-                  <span className="absolute -bottom-1 -right-1 flex size-4 items-center justify-center rounded-full border-2 border-background bg-surface-hover text-foreground">
-                    <Icon d={ICON[n.type]} size={8} />
-                  </span>
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="line-clamp-2 text-xs leading-snug">
-                    <span className="font-medium">{who(n.actors, n.count)}</span>{" "}
-                    <span className="text-muted">{verb(n.type, n.body)}</span>
-                  </span>
-                  <span className="mt-1 flex items-center gap-1.5 text-xs tabular-nums text-muted">
-                    {ago(n.at)}
-                    {!n.read && <span aria-label="Unread" className="size-1.5 rounded-full bg-link" />}
-                  </span>
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <QuickHover>
+          <AnimatePresence initial={false}>
+            {items.map((n) => (
+              <Row key={n.id} n={n} onOpen={dismiss} onRemove={dismiss} compact />
+            ))}
+          </AnimatePresence>
+        </QuickHover>
       )}
+      <div className="px-2 pb-2 pt-1">
+        <Link href="/dashboard/notifications" className={`${btnGhost} h-9 w-full`}>
+          See all notifications
+        </Link>
+      </div>
     </section>
+  );
+}
+
+function Caught({ children }: { children: ReactNode }) {
+  return (
+    <p className="flex flex-col items-center gap-2 px-4 pb-4 pt-6 text-center text-sm text-muted">
+      <Icon d={icons.check} size={16} />
+      {children}
+    </p>
   );
 }

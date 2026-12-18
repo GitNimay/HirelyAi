@@ -133,12 +133,14 @@ const escape = (s: string) => s.trim().slice(0, 64).replace(/[!%_]/g, "!$&");
  */
 export async function searchCompanies(query: string, limit = 20): Promise<CompanyCard[]> {
   const q = escape(query);
-  const { results } = await env.DB.prepare(
-    `SELECT ${CARD} FROM companies c WHERE ?1 = '' OR c.name LIKE '%' || ?1 || '%' ESCAPE '!'
-     ORDER BY c.name LIKE ?1 || '%' ESCAPE '!' DESC, c.follower_count DESC, c.name LIMIT ?2`,
-  )
-    .bind(q, limit)
-    .all<CardRow>();
+  // An empty query matches every name, so the prefix rank is a constant and the order is follower_count, name.
+  const stmt = q
+    ? env.DB.prepare(
+        `SELECT ${CARD} FROM companies c WHERE c.name LIKE '%' || ?1 || '%' ESCAPE '!'
+         ORDER BY c.name LIKE ?1 || '%' ESCAPE '!' DESC, c.follower_count DESC, c.name LIMIT ?2`,
+      ).bind(q, limit)
+    : env.DB.prepare(`SELECT ${CARD} FROM companies c ORDER BY c.follower_count DESC, c.name LIMIT ?1`).bind(limit);
+  const { results } = await stmt.all<CardRow>();
   return results.map(toCard);
 }
 

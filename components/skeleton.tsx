@@ -55,7 +55,7 @@ export function PageHeader({
   className?: string;
 }) {
   return (
-    <header className="sticky top-14 z-10 border-b border-border bg-background/80 backdrop-blur sm:top-0">
+    <header className="sticky top-14 z-10 border-b border-border bg-background sm:top-0">
       <div className={`flex h-14 items-center ${className}`}>
         {back && (
           <span className="rounded-md p-1 text-muted">
@@ -122,7 +122,7 @@ export const CommentsSkeleton = ({ n = 2 }: { n?: number }) => (
     {times(n, (i) => (
       <div key={i} className="flex gap-2">
         <Skeleton className="size-7 shrink-0 rounded-full" />
-        <div className="min-w-0 flex-1 rounded-lg bg-surface px-3 py-2">
+        <div className="min-w-0 flex-1 rounded-xl bg-surface px-3 py-2">
           <Line className="text-xs" w={pick(["30%", "22%"], i)} />
           <Line className="mt-0.5 text-sm" w={pick(["80%", "55%"], i)} />
         </div>
@@ -140,7 +140,7 @@ export const PersonRowSkeleton = ({ i = 0 }: { i?: number }) => (
       <Line className="text-xs" w={pick(["65%", "52%", "72%"], i)} />
       <Line className="text-xs" w={pick(["30%", "38%", "26%"], i)} />
     </div>
-    <Skeleton className="h-8 max-sm:h-10 w-24 rounded-lg" />
+    <Skeleton className="h-8 max-sm:h-10 w-24 rounded-md" />
   </div>
 );
 
@@ -193,7 +193,7 @@ export const RepliesSkeleton = ({ n = 3 }: { n?: number }) => (
             <div className="mt-1 text-sm leading-relaxed">
               <Line w={pick(["90%", "70%", "84%"], i)} />
             </div>
-            <Skeleton className="mt-3 h-[66px] rounded-lg" />
+            <Skeleton className="mt-3 h-[66px] rounded-xl" />
           </div>
         </div>
       </div>
@@ -213,7 +213,7 @@ export const MediaTilesSkeleton = ({ n = 9 }: { n?: number }) => (
 /** profile.tsx ProfileHeader: top bar, 3:1 cover, 96px avatar, identity, stats, tabs */
 export const ProfileHeaderSkeleton = () => (
   <div aria-hidden>
-    <header className="sticky top-14 z-10 flex h-14 items-center gap-4 border-b border-border bg-background/80 px-4 backdrop-blur sm:top-0">
+    <header className="sticky top-14 z-10 flex h-14 items-center gap-4 border-b border-border bg-background px-4 sm:top-0">
       <span className="rounded-md p-1 text-muted">
         <Icon d={icons.back} size={18} />
       </span>
@@ -229,7 +229,7 @@ export const ProfileHeaderSkeleton = () => (
           <Skeleton className="size-24 rounded-full" />
         </div>
         <div className="flex gap-2 pt-3">
-          <Skeleton className="h-8 w-28 rounded-lg" />
+          <Skeleton className="h-8 w-28 rounded-md" />
         </div>
       </div>
       <div className="mt-3">
@@ -298,7 +298,7 @@ export const ResumeEditorSkeleton = () => {
       {["20%", "18%"].map((w) =>
         section(
           w,
-          <div className="grid gap-3 rounded-lg border border-border p-4 sm:grid-cols-2">
+          <div className="grid gap-3 rounded-xl border border-border p-4 sm:grid-cols-2">
             {f("30%")}
             {f("35%")}
             {f("25%")}

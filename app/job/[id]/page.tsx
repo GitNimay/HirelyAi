@@ -3,10 +3,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
-import { AboutCompany, JobFacts, Prose } from "@/components/jobs";
+import { AboutCompany, JobFacts, Prose } from "@/components/job-present";
 import { PublicShell, publicDate } from "@/components/public-shell";
 import { btnLg, btnPrimary } from "@/components/ui";
-import { JOB_TYPES, WORKPLACES } from "@/lib/job-fields";
+import { JOB_TYPES, jobWhere, WORKPLACES } from "@/lib/job-fields";
 import { getPublicJob } from "@/lib/jobs";
 
 type Props = { params: Promise<{ id: string }> };
@@ -14,11 +14,11 @@ const load = cache(async (id: string) => getPublicJob(id));
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const j = await load((await params).id);
-  if (!j) return { title: "Job not found | Hire Excellence" };
+  if (!j) return { title: "Job not found | Hirely AI" };
   const title = `${j.title} at ${j.company}`;
   const description = [j.location, WORKPLACES[j.workplace], JOB_TYPES[j.type], j.salary].filter(Boolean).join(" · ");
   return {
-    title: `${title} | Hire Excellence`,
+    title: `${title} | Hirely AI`,
     description,
     openGraph: { title, description, type: "website", images: "/og.jpg" },
   };
@@ -31,7 +31,7 @@ export default async function PublicJobPage({ params }: Props) {
   const j = await load(id);
   if (!j) notFound();
 
-  const where = j.location ? `${j.location} (${WORKPLACES[j.workplace]})` : WORKPLACES[j.workplace];
+  const where = jobWhere(j.location, j.workplace);
   return (
     <PublicShell cta={j.closedAt ? "Find more jobs like this" : "Join to apply with your profile"}>
       <article>

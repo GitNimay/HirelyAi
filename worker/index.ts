@@ -4,15 +4,18 @@ import app from "vinext/server/app-router-entry";
 import { capture } from "../lib/analytics";
 import { writePendingReleases } from "../lib/changelog";
 import { hasPass, needsCheck, passCookie, safeNext, verifyTurnstile } from "../lib/human";
-import { aiSessionFor, enterLegacy, planSession, sweepRecordings } from "../lib/ai-interview/session";
+import { aiSessionFor, enterLegacy, sweepRecordings } from "../lib/ai-interview/session";
 import { mobileRequest } from "../lib/ai-interview/workspace";
-import { acceptTranscript, closeExpired, evaluate, same, sendInvite } from "../lib/screening/interview";
+import { acceptTranscript, closeExpired, same } from "../lib/screening/interview";
 import { cleanTranscript } from "../lib/screening/fields";
 import { syncDirectory } from "../lib/network";
 import { checkAll } from "../lib/status";
-import { deliverNotifications } from "../lib/notifications";
+import { queueDigests } from "../lib/notifications";
+import { remindScreenings } from "../lib/notification-events";
 import { hubFor } from "../lib/realtime";
 import { enqueue, type Task } from "../lib/tasks";
+import { anonymousLanding } from "./landing-cache";
+import { runTask } from "./run-task";
 
 // Baseline for every app response; a route's own value (e.g. the media route's CSP) wins.
 // Microphone, camera, screen capture and full screen stay allowed (same origin) for the interview pages.
@@ -36,31 +39,19 @@ const SECURITY_HEADERS: Record<string, string> = {
     "font-src 'self' data: https://cdn.jsdelivr.net https://esm.sh https://unpkg.com",
     // jsdelivr + storage.googleapis.com: the AI interview's editor and in-browser face detector (MediaPipe model)
     "connect-src 'self' https://clerk.n1m35h.in https://challenges.cloudflare.com https://*.livekit.cloud wss://*.livekit.cloud https://cdn.jsdelivr.net https://storage.googleapis.com",
-    "frame-src https://challenges.cloudflare.com",
+    // cloudflare: Turnstile. youtube-nocookie: the landing page's demo video modal
+    "frame-src https://challenges.cloudflare.com https://www.youtube-nocookie.com",
     "worker-src 'self' blob: https://cdn.jsdelivr.net",
     "media-src 'self' blob:",
     "form-action 'self'",
   ].join("; "),
 };
 
-// The landing page for a first visit (no cookies at all, so signed out, default theme) is the same HTML for everyone.
-// Cached per data center for 5 minutes, keyed by deployment so cached HTML never points at a previous build's chunks.
+// Signed-out landing HTML is shared per data center for 5 minutes. The key includes the deployment (chunks) and the
+// theme cookie, because <html data-theme> differs. A Clerk session cookie is never read from or written to this cache.
 const LANDING_TTL = 300;
-const landingKey = (url: URL, env: Env) => `${url.origin}/?__landing=${env.CF_VERSION_METADATA.id}`;
-
-/** Retries only transient failures; `attempts` starts at 1. The last tries of a grading store "failed" instead of throwing. */
-async function runTask(task: Task, attempts: number) {
-  switch (task.t) {
-    case "evaluate":
-      return evaluate(task.sessionId, attempts >= 4);
-    case "plan":
-      return planSession(task.sessionId, attempts >= 4);
-    case "invite":
-      return sendInvite(task.jobId, task.to, task.applicantId);
-    case "notify":
-      return deliverNotifications(task.to, task.spec);
-  }
-}
+const landingKey = (url: URL, env: Env, theme: string) =>
+  `${url.origin}/?__landing=${env.CF_VERSION_METADATA.id}&theme=${theme}`;
 
 /** Holds feed WebSockets (hibernatable, so idle sockets cost nothing) and fans out FeedEvents. */
 export { InterviewRoom } from "./ai-interview-room";
@@ -263,25 +254,29 @@ export default {
         302,
       );
     }
-    const landing =
-      request.method === "GET" &&
-      url.pathname === "/" &&
-      !url.search &&
-      !request.headers.has("Cookie") &&
-      !request.headers.has("RSC");
-    if (landing) {
-      const hit = await (await caches.open("landing")).match(landingKey(url, env));
-      if (hit) return hit;
+    const anon =
+      request.method === "GET" && url.pathname === "/" && !url.search && !request.headers.has("RSC")
+        ? anonymousLanding(request.headers.get("Cookie"))
+        : null;
+    if (anon) {
+      const hit = await (await caches.open("landing")).match(landingKey(url, env, anon.theme));
+      if (hit) {
+        // The stored copy is s-maxage only so the cache keeps it; browsers still revalidate
+        const cached = new Response(hit.body, hit);
+        cached.headers.set("Cache-Control", `public, max-age=0, s-maxage=${LANDING_TTL}`);
+        return cached;
+      }
     }
     const res = await app.fetch(request, env, ctx);
     if (res.webSocket) return res;
     const out = new Response(res.body, res);
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) if (!out.headers.has(k)) out.headers.set(k, v);
-    if (landing && out.status === 200 && !out.headers.has("Set-Cookie")) {
+    if (anon && out.status === 200 && !out.headers.has("Set-Cookie")) {
       // Browsers still revalidate (max-age=0); only the edge keeps it
       out.headers.set("Cache-Control", `public, max-age=0, s-maxage=${LANDING_TTL}`);
       const copy = out.clone(); // before returning: once the body streams it can no longer be cloned
-      ctx.waitUntil(caches.open("landing").then((c) => c.put(landingKey(url, env), copy)));
+      copy.headers.set("Cache-Control", `public, s-maxage=${LANDING_TTL}`);
+      ctx.waitUntil(caches.open("landing").then((c) => c.put(landingKey(url, env, anon.theme), copy)));
     }
     return out;
   },
@@ -297,7 +292,11 @@ export default {
             ? { sessionId: t.sessionId }
             : t.t === "invite"
               ? { jobId: t.jobId }
-              : { type: t.spec.type, ref: t.spec.ref, recipients: t.to.length };
+              : t.t === "email"
+                ? { notificationId: t.id }
+                : t.t === "digest"
+                  ? { userId: t.userId }
+                  : { type: t.spec.type, ref: t.spec.ref, recipients: t.to.length };
         console.error(JSON.stringify({ msg: "task dead-lettered", task: t.t, ...ref }));
         msg.ack();
       }
@@ -318,8 +317,11 @@ export default {
     );
   },
 
-  // Every 15 minutes: close expired interviews, fail stuck gradings, copy new Clerk members into D1, record /status checks
+  // Every 15 minutes: close expired interviews, fail stuck gradings, copy new Clerk members into D1, record /status checks,
+  // remind candidates whose screening closes within a day, queue unread-notification digests that are due
   async scheduled(_controller, _env, ctx) {
+    ctx.waitUntil(remindScreenings().catch((e) => console.error("remindScreenings failed", e)));
+    ctx.waitUntil(queueDigests().catch((e) => console.error("queueDigests failed", e)));
     ctx.waitUntil(syncDirectory());
     ctx.waitUntil(checkAll()); // the status page's history
     ctx.waitUntil(writePendingReleases()); // /changelog entries for new deploys

@@ -1,5 +1,12 @@
 /** Job field options shared by the forms (labels) and the server (allowlists). Keys match the SQL CHECKs. */
 export const WORKPLACES = { onsite: "On-site", hybrid: "Hybrid", remote: "Remote" } as const;
+
+/** "Berlin (Hybrid)". A location that only repeats the workplace ("Remote (Remote)") is said once. */
+export function jobWhere(location: string | null | undefined, workplace: keyof typeof WORKPLACES) {
+  const w = WORKPLACES[workplace];
+  const at = location?.trim();
+  return at && at.toLowerCase() !== w.toLowerCase() ? `${at} (${w})` : w;
+}
 export const JOB_TYPES = {
   "full-time": "Full-time",
   "part-time": "Part-time",

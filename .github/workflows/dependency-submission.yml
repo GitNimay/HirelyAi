@@ -1,0 +1,59 @@
+name: Dependency graph
+on:
+  push:
+    branches: [main]
+
+# No token scopes unless a job asks for them
+permissions: {}
+
+# A newer push to main waits. Each snapshot is for its own commit, so cancelling an older
+# run would drop that commit's graph if the newer one fails.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # There is no actions/dependency-submission, and the component-detection action is not
+  # allowed here (only GitNimay-owned or GitHub-created actions). Component Detection v9.1.0
+  # reads the lockfiles; the script posts two snapshots so the root npm tree does not replace
+  # the voice-agent pnpm tree. Pull requests keep the existing dependency-review job.
+  submit:
+    name: Submit dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # dependency submission API
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Component Detection
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/component-detection" -L "$URL"
+          echo "$SHA256  $RUNNER_TEMP/component-detection" | sha256sum -c
+          chmod +x "$RUNNER_TEMP/component-detection"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+        env:
+          URL: https://github.com/microsoft/component-detection/releases/download/v9.1.0/component-detection-linux-x64
+          SHA256: 421b86daa03ee0d41a4e19e29689f7ba86d56656dcc236f620e462e823fcb2db
+      - name: Submit root npm dependencies
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CORRELATOR: npm-root
+        run: |
+          set -euo pipefail
+          component-detection scan --SourceDirectory . --DirectoryExclusionList '**/voice-agent/**' \
+            --ManifestFile "$RUNNER_TEMP/cd.json" --NoSummary --LogLevel Error
+          python3 scripts/dependency-snapshot.py "$RUNNER_TEMP/cd.json" "$CORRELATOR" > "$RUNNER_TEMP/snapshot.json"
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/dependency-graph/snapshots" --input "$RUNNER_TEMP/snapshot.json"
+      - name: Submit voice-agent dependencies
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CORRELATOR: pnpm-voice-agent
+        run: |
+          set -euo pipefail
+          component-detection scan --SourceDirectory voice-agent \
+            --ManifestFile "$RUNNER_TEMP/cd.json" --NoSummary --LogLevel Error
+          python3 scripts/dependency-snapshot.py "$RUNNER_TEMP/cd.json" "$CORRELATOR" > "$RUNNER_TEMP/snapshot.json"
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/dependency-graph/snapshots" --input "$RUNNER_TEMP/snapshot.json"

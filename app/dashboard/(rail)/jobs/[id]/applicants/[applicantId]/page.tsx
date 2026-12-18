@@ -1,7 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ApplicantInterview, ApplicantViews, FormSection, ScreeningBadge } from "@/components/jobs";
+import { ApplicantInterview, ApplicantViews, FormSection, ScreeningBadge } from "@/components/applicant-review";
 import { BackButton } from "@/components/kit";
 import { ResumeSections } from "@/components/resume-view";
 import { Avatar, Icon, icons } from "@/components/ui";
@@ -12,7 +12,7 @@ import { STATUSES } from "@/lib/job-fields";
 import { applicationProfile, getApplicants, getJob } from "@/lib/jobs";
 import { STATUSES as CAREER } from "@/lib/resume-fields";
 
-export const metadata = { title: "Applicant | Hire Excellence" };
+export const metadata = { title: "Applicant | Hirely AI" };
 
 /** One applicant's full application for the job's poster: contact, the profile they sent, note, optional PDF, interview verdict and transcript. */
 export default async function ApplicantPage({ params }: PageProps<"/dashboard/jobs/[id]/applicants/[applicantId]">) {
@@ -30,7 +30,7 @@ export default async function ApplicantPage({ params }: PageProps<"/dashboard/jo
 
   return (
     <>
-      <header className="sticky top-14 z-10 flex h-14 items-center gap-4 border-b border-border bg-background/80 px-4 backdrop-blur sm:top-0">
+      <header className="sticky top-14 z-10 flex h-14 items-center gap-4 border-b border-border bg-background px-4 sm:top-0">
         <BackButton fallback={`/dashboard/jobs?tab=posted&id=${id}`} />
         <div className="min-w-0">
           <h1 className="truncate text-sm font-medium">{a.name}</h1>
@@ -54,7 +54,7 @@ export default async function ApplicantPage({ params }: PageProps<"/dashboard/jo
               {a.headline && <p className="truncate text-sm text-muted">{a.headline}</p>}
               {job.interview && <ScreeningBadge a={a} />}
             </div>
-            <span className="inline-flex h-6 shrink-0 items-center rounded-full border border-border px-2.5 text-xs font-medium">
+            <span className="inline-flex h-6 shrink-0 items-center rounded-sm border border-border px-2.5 text-xs font-medium">
               {a.status === "submitted" ? "Under review" : STATUSES[a.status]}
             </span>
           </div>

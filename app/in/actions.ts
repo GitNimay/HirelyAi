@@ -73,8 +73,15 @@ async function save(input: ProfileInput) {
     .bind(me)
     .first<{ image_url: string | null; cover_key: string | null }>();
   if (!old) throw new Fail("Profile not found");
-  const avatar = input.avatarKey ? await ownImage(me, input.avatarKey, "profiles") : null;
-  const cover = input.coverKey ? await ownImage(me, input.coverKey, "profiles") : null;
+  // Both checks at once. If both fail, the avatar error still wins, same as awaiting it first.
+  const [avatarRes, coverRes] = await Promise.allSettled([
+    input.avatarKey ? ownImage(me, input.avatarKey, "profiles") : null,
+    input.coverKey ? ownImage(me, input.coverKey, "profiles") : null,
+  ]);
+  if (avatarRes.status === "rejected") throw avatarRes.reason;
+  if (coverRes.status === "rejected") throw coverRes.reason;
+  const avatar = avatarRes.value;
+  const cover = coverRes.value;
   const imageUrl = avatar ? `/api/media/${avatar}` : old.image_url;
   const coverKey = input.removeCover ? null : (cover ?? old.cover_key);
 
