@@ -8,7 +8,7 @@ import { btnGhost, btnLg, btnPrimary } from "./ui";
 export function PublicShell({ cta, children }: { cta: string; children: ReactNode }) {
   return (
     <div className="flex min-h-screen flex-1 flex-col">
-      <header className="sticky top-0 z-10 border-b border-border bg-background/80 backdrop-blur">
+      <header className="sticky top-0 z-10 border-b border-border bg-background">
         <div className="mx-auto flex h-14 w-full max-w-[640px] items-center justify-between px-4">
           <Link href="/" className="flex min-w-0 items-center gap-2">
             <Logo size={20} faint={false} />

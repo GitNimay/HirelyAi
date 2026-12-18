@@ -263,7 +263,7 @@ export function Interview({
             type="checkbox"
             checked={agreed}
             onChange={(e) => setAgreed(e.target.checked)}
-            className="mt-0.5 size-4 shrink-0 accent-foreground"
+            className="mt-0.5 size-4 shrink-0"
           />
           <span>I&apos;ve read this and I&apos;m ready to start.</span>
         </label>

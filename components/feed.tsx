@@ -268,7 +268,7 @@ export function Feed({
     <>
       {!single && !list && (
         <>
-          <header className="sticky top-14 z-10 border-b border-border bg-background/80 backdrop-blur sm:top-0">
+          <header className="sticky top-14 z-10 border-b border-border bg-background sm:top-0">
             <Tabs
               label="Feed"
               fill
@@ -306,7 +306,7 @@ export function Feed({
               load(tab, { quiet: true, fresh: true });
               scrollToTop();
             }}
-            className="enter-drop mt-2 flex h-8 min-h-10 items-center gap-1.5 rounded-full bg-link pl-3 pr-4 text-sm font-medium text-white shadow-(--shadow-pop) ring-1 ring-white/10 transition-[scale,filter] duration-150 ease-out hover:brightness-110 motion-safe:active:scale-[0.97] sm:min-h-0"
+            className="enter-drop mt-2 flex h-8 min-h-10 items-center gap-1.5 rounded-md bg-link pl-3 pr-4 text-sm font-medium text-white shadow-(--shadow-pop) transition-[scale,filter] duration-150 ease-out hover:brightness-110 motion-safe:active:scale-[0.97] sm:min-h-0"
           >
             <Icon d="arrowUp" size={14} className="stroke-[2.25]" />
             Show {fresh} new {fresh === 1 ? "post" : "posts"}
@@ -392,7 +392,7 @@ function PostEditor({ post, save, onDone }: { post: FeedPost; save: Handlers["ed
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && canSave) submit();
         }}
         aria-label="Edit post"
-        className="w-full resize-none rounded-md border border-border bg-surface px-3 py-2 text-sm leading-relaxed outline-none focus:border-ring"
+        className="w-full resize-none rounded-md border border-line-control shadow-(--elev-control) hover:border-line-control-hover bg-surface px-3 py-2 text-sm leading-relaxed outline-none focus:border-ring"
       />
       <MediaPreviews draft={media} disabled={busy} />
       {media.error && (
@@ -421,11 +421,11 @@ function PostEditor({ post, save, onDone }: { post: FeedPost; save: Handlers["ed
   );
 }
 
-// X-style actions: icon + count, a soft tinted pill on hover. px-2 so the glyph lines up with text when the row sits at -ml-2.
+// X-style actions: icon + count, a soft tinted fill on hover. px-2 so the glyph lines up with text when the row sits at -ml-2.
 const act =
-  "flex h-9 items-center gap-1.5 rounded-full px-2 text-[13px] text-muted outline-none transition-[background-color,color,scale] duration-150 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 motion-safe:active:scale-[0.94] max-sm:relative max-sm:before:absolute max-sm:before:-inset-1 max-sm:before:content-['']";
+  "flex h-9 items-center gap-1.5 rounded-md px-2 text-[13px] text-muted outline-none transition-[background-color,color,scale] duration-150 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 motion-safe:active:scale-[0.94] max-sm:relative max-sm:before:absolute max-sm:before:-inset-1 max-sm:before:content-['']";
 const moreBtn =
-  "flex size-9 items-center justify-center rounded-full text-muted outline-none transition-colors hover:bg-link/10 hover:text-link focus-visible:ring-2 focus-visible:ring-ring max-sm:relative max-sm:before:absolute max-sm:before:-inset-0.5 max-sm:before:content-['']";
+  "flex size-9 items-center justify-center rounded-md text-muted outline-none transition-colors hover:bg-link/10 hover:text-link focus-visible:ring-2 focus-visible:ring-ring max-sm:relative max-sm:before:absolute max-sm:before:-inset-0.5 max-sm:before:content-['']";
 const named = (label: string, n: number) => (n > 0 ? `${label}, ${n}` : label);
 
 /** A timeline card, or the post page's focused post (`detail`): author on top, full-width text, stats, comments. */
@@ -590,7 +590,7 @@ const PostCard = memo(function PostCard({
             <button
               type="button"
               onClick={() => follow(p.author.id)}
-              className={cn(p.following ? btnOutline : btnPrimary, phoneCompact, "rounded-full px-4")}
+              className={cn(p.following ? btnOutline : btnPrimary, phoneCompact, "px-4")}
             >
               {p.following ? "Following" : "Follow"}
             </button>
@@ -697,7 +697,7 @@ function MediaGrid({ media }: { media: FeedPost["media"] }) {
   return (
     <>
       <div
-        className={`mt-3 grid gap-0.5 overflow-hidden rounded-2xl border border-border ${n > 1 ? "grid-cols-2" : ""}`}
+        className={`mt-3 grid gap-0.5 overflow-hidden rounded-xl border border-border ${n > 1 ? "grid-cols-2" : ""}`}
       >
         {media.map((m, i) => {
           const tall = n === 3 && i === 0;
@@ -729,7 +729,7 @@ function MediaGrid({ media }: { media: FeedPost["media"] }) {
       </div>
       {open !== null && (
         <Modal title={n > 1 ? `Image ${open + 1} of ${n}` : "Image"} wide onClose={() => setOpen(null)}>
-          <div className="flex items-center justify-center gap-2 bg-black/40 p-2">
+          <div className="flex items-center justify-center gap-2 rounded-b-[5px] bg-black/40 p-2">
             {n > 1 && (
               <button
                 type="button"
@@ -874,11 +874,7 @@ function Comments({
           className="max-h-60 min-w-0 flex-1 resize-none bg-transparent py-2 text-[17px] leading-6 outline-none placeholder:text-muted [field-sizing:content]"
         />
         {/* No spinner: the reply itself shows below as "Sending…" */}
-        <button
-          type="submit"
-          disabled={busy || !body.trim()}
-          className={cn(btnPrimary, "mt-1 max-sm:mt-0 rounded-full px-4")}
-        >
+        <button type="submit" disabled={busy || !body.trim()} className={cn(btnPrimary, "mt-1 max-sm:mt-0 px-4")}>
           Reply
         </button>
       </form>
@@ -978,7 +974,7 @@ function CommentRow({
                 {c.editedAt && " · Edited"}
               </span>
               {byAuthor && (
-                <span className="ml-1 shrink-0 rounded-md border border-border px-1.5 text-xs leading-[18px] font-medium text-muted">
+                <span className="ml-1 shrink-0 rounded-sm border border-border px-1.5 text-xs leading-[18px] font-medium text-muted">
                   Author
                 </span>
               )}
@@ -1017,7 +1013,7 @@ function CommentRow({
                 if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) submit();
               }}
               aria-label="Edit comment"
-              className="max-h-60 w-full resize-none rounded-md border border-border bg-surface px-3 py-2 text-[15px] leading-[22px] outline-none focus:border-ring [field-sizing:content]"
+              className="max-h-60 w-full resize-none rounded-md border border-line-control shadow-(--elev-control) hover:border-line-control-hover bg-surface px-3 py-2 text-[15px] leading-[22px] outline-none focus:border-ring [field-sizing:content]"
             />
             {error && (
               <p role="alert" className="mt-1 text-sm text-danger">

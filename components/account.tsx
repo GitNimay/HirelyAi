@@ -21,7 +21,7 @@ type NeedsReverification = {
   complete: () => void;
   cancel: () => void;
 };
-const badge = "rounded-full border border-border px-2 py-0.5 text-xs text-muted";
+const badge = "rounded-sm border border-border px-2 py-0.5 text-xs text-muted";
 const lastActive = (d: Date) => {
   const a = ago(d.getTime());
   return a === "now" ? "Active now" : /^\d/.test(a) ? `Active ${a} ago` : `Active ${a}`;
@@ -59,7 +59,7 @@ export function AccountSettings() {
 export function AccountHeader({ loading }: { loading?: boolean }) {
   return (
     <>
-      <header className="sticky top-14 z-10 flex h-14 items-center border-b border-border bg-background/80 px-4 backdrop-blur sm:top-0 sm:px-5">
+      <header className="sticky top-14 z-10 flex h-14 items-center border-b border-border bg-background px-4 sm:top-0 sm:px-5">
         <h1 className="text-sm font-medium">Account settings</h1>
       </header>
       {loading && (
@@ -137,7 +137,7 @@ function Section({
   // The danger zone gets a red-bordered card, as in Vercel's settings
   return danger ? (
     <section className="px-4 py-6 sm:px-5">
-      <div className="rounded-lg border border-danger/40 p-4">{body}</div>
+      <div className="rounded-xl border border-danger/40 p-4">{body}</div>
     </section>
   ) : (
     <section className="border-b border-border px-4 py-6 sm:px-5">{body}</section>
@@ -545,10 +545,10 @@ function UsageAnalytics() {
           aria-describedby="analytics-desc"
           onClick={flip}
           // The visible track is small; the ::after area makes the tap target 40px for touch
-          className={`relative mt-0.5 inline-flex h-6 w-10 shrink-0 cursor-pointer items-center rounded-full border transition-colors outline-none after:absolute after:-inset-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none ${on ? "border-foreground bg-foreground" : "border-border bg-surface-hover hover:border-muted"}`}
+          className={`relative mt-0.5 inline-flex h-6 w-10 shrink-0 cursor-pointer items-center rounded-full border transition-[background-color,border-color] duration-[120ms] ease-(--ease-step) outline-none after:absolute after:-inset-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none ${on ? "border-foreground bg-foreground" : "border-foreground/50 bg-background hover:border-foreground"}`}
         >
           <span
-            className={`size-[18px] rounded-full shadow-sm transition-transform motion-reduce:transition-none ${on ? "translate-x-[18px] bg-background" : "translate-x-0.5 bg-muted"}`}
+            className={`size-[18px] rounded-full transition-[translate,background-color] duration-[120ms] ease-(--ease-step) motion-reduce:transition-none ${on ? "translate-x-[18px] bg-background" : "translate-x-0.5 bg-foreground/80"}`}
           />
         </button>
       </div>

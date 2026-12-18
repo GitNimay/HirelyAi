@@ -12,7 +12,7 @@ const win =
   "overflow-hidden rounded-[10px] border border-white/[0.08] bg-surface text-[11px] leading-[1.45] shadow-[0_1px_2px_rgb(0_0_0/0.3),0_24px_48px_-16px_rgb(0_0_0/0.7)] light:border-black/[0.08] light:shadow-[0_1px_2px_rgb(28_28_25/0.06),0_24px_48px_-18px_rgb(28_28_25/0.22)]";
 const hair = "border-foreground/[0.08]";
 const pane = `rounded-md border ${hair}`;
-const chip = "rounded-full bg-foreground/[0.07] px-2 py-0.5 text-[10px] text-foreground";
+const chip = "rounded-sm bg-foreground/[0.07] px-2 py-0.5 text-[10px] text-foreground";
 const fitTone = (fit: string) => (fit === "Strong fit" ? "text-success" : "text-foreground");
 
 function Win({ title, className = "", children }: { title: ReactNode; className?: string; children: ReactNode }) {
@@ -62,7 +62,7 @@ function Row({
   children?: ReactNode;
 }) {
   return (
-    <div className={`rounded-lg px-2 py-2 ${on ? `border ${hair} bg-foreground/[0.04]` : ""}`}>
+    <div className={`rounded-xl px-2 py-2 ${on ? `border ${hair} bg-foreground/[0.04]` : ""}`}>
       <div className="flex items-start gap-2">
         <Avatar i={i} c={c} />
         <span className="min-w-0 flex-1">
@@ -261,7 +261,7 @@ function Company() {
           <div className="min-w-0">
             <div className="h-14 bg-[#2a3644] light:bg-[#dfe7ef]" />
             <div className="px-3">
-              <span className="-mt-5 grid size-10 place-items-center rounded-lg border-2 border-surface bg-[#0f766e] text-[13px] font-medium text-white">
+              <span className="-mt-5 grid size-10 place-items-center rounded-md border-2 border-surface bg-[#0f766e] text-[13px] font-medium text-white">
                 N
               </span>
               <p className="mt-1.5 flex items-center gap-1 text-[13px] text-foreground">

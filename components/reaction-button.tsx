@@ -257,7 +257,7 @@ export function ReactionButton({ reaction, onReact, className, children }: Props
               aria-label="Reactions"
               aria-orientation="horizontal"
               onKeyDown={onMenuKeyDown}
-              className="flex items-center gap-0.5 rounded-full border border-border bg-surface p-1 shadow-[var(--shadow-pop)]"
+              className="flex items-center gap-0.5 rounded-xl border border-border bg-surface p-1 shadow-[var(--shadow-pop)]"
             >
               {REACTIONS.map((r, i) => (
                 <motion.button
@@ -273,7 +273,7 @@ export function ReactionButton({ reaction, onReact, className, children }: Props
                   data-reaction={r.kind}
                   onFocus={() => setActive(i)}
                   onClick={(e) => pick(r.kind, e.currentTarget.getBoundingClientRect())}
-                  className="group relative rounded-full p-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="group relative rounded-md p-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   initial={reduced ? false : { scale: 0.4, opacity: 0, y: 6 }}
                   animate={{ scale: 1, opacity: 1, y: 0 }}
                   transition={{ type: "spring", stiffness: 800, damping: 25, delay: reduced ? 0 : 0.03 + i * 0.03 }}
@@ -288,7 +288,7 @@ export function ReactionButton({ reaction, onReact, className, children }: Props
                     draggable={false}
                     className="max-w-none select-none"
                   />
-                  <span className="pointer-events-none absolute -top-6 left-1/2 -translate-x-1/2 rounded-full bg-foreground px-2 py-0.5 text-xs font-medium whitespace-nowrap text-background opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+                  <span className="pointer-events-none absolute -top-6 left-1/2 -translate-x-1/2 rounded-md bg-foreground px-2 py-0.5 text-xs font-medium whitespace-nowrap text-background opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
                     {r.label}
                   </span>
                 </motion.button>

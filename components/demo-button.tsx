@@ -21,7 +21,7 @@ export function DemoButton({ className }: { className: string }) {
             <iframe
               src={DEMO_URL}
               title="Hirely AI product demo"
-              className="size-full rounded-b-xl"
+              className="size-full rounded-b-[5px]"
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
               referrerPolicy="strict-origin-when-cross-origin"
               allowFullScreen

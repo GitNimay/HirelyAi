@@ -290,7 +290,7 @@ export function Network({ initial, initialTab = "grow" }: { initial: Net; initia
           </button>
         )}
       </header>
-      <div className="sticky top-14 z-10 border-b border-border bg-background/80 px-4 py-3 backdrop-blur sm:top-0">
+      <div className="sticky top-14 z-10 border-b border-border bg-background px-4 py-3 sm:top-0">
         <Tabs pill label="Network sections" tabs={tabs} value={tab} onChange={go} />
       </div>
 
@@ -387,7 +387,7 @@ export function Network({ initial, initialTab = "grow" }: { initial: Net; initia
             <div
               role="group"
               aria-label="Sort connections"
-              className="flex shrink-0 gap-0.5 rounded-lg bg-surface p-0.5 light:ring-1 light:ring-border"
+              className="flex shrink-0 gap-0.5 rounded-md bg-surface p-0.5 light:ring-1 light:ring-border"
             >
               {(
                 [
@@ -400,7 +400,7 @@ export function Network({ initial, initialTab = "grow" }: { initial: Net; initia
                   type="button"
                   aria-pressed={sort === id}
                   onClick={() => setSort(id)}
-                  className={`rounded-md px-3 text-sm font-medium transition-colors ${sort === id ? "bg-surface-hover text-foreground" : "text-muted hover:text-foreground"}`}
+                  className={`rounded-sm px-3 text-sm font-medium transition-colors ${sort === id ? "bg-surface-hover text-foreground shadow-(--elev-thumb) light:bg-background" : "text-muted hover:text-foreground"}`}
                 >
                   {label}
                 </button>
@@ -486,7 +486,7 @@ function SearchField({
   placeholder: string;
 }) {
   return (
-    <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg border border-transparent bg-surface px-3 text-muted transition-colors focus-within:border-ring light:border-border">
+    <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-md border border-line-control shadow-(--elev-control) hover:border-line-control-hover bg-surface px-3 text-muted transition-[border-color,box-shadow] focus-within:border-ring">
       <Icon d={icons.search} size={16} />
       <input
         type="search"
@@ -569,7 +569,7 @@ function Cards({ children }: { children: React.ReactNode }) {
       {children}
       <FluidHoverHighlight
         hover={hover}
-        className="z-10 rounded-lg bg-foreground/[0.03] ring-1 ring-foreground/20 light:bg-foreground/[0.02]"
+        className="z-10 rounded-xl bg-foreground/[0.03] ring-1 ring-foreground/20 light:bg-foreground/[0.02]"
       />
     </ul>
   );
@@ -590,7 +590,7 @@ function SuggestionCard({
   return (
     <li
       data-card
-      className={`relative flex min-w-0 flex-col items-center overflow-hidden rounded-lg bg-surface px-4 pb-4 text-center light:ring-1 light:ring-border ${arrival}`}
+      className={`relative flex min-w-0 flex-col items-center overflow-hidden rounded-xl bg-surface px-4 pb-4 text-center light:ring-1 light:ring-border ${arrival}`}
     >
       {/* Their profile banner, or the same hatch the profile page uses when they have none */}
       <div className={`-mx-4 h-16 self-stretch ${p.coverUrl ? "" : "cover-hatch"}`}>

@@ -185,7 +185,7 @@ export function Notifications({ initial, initialTab = "all" }: { initial: Page; 
 
   return (
     <>
-      <header className="sticky top-14 z-10 border-b border-border bg-background/80 backdrop-blur sm:top-0">
+      <header className="sticky top-14 z-10 border-b border-border bg-background sm:top-0">
         <div className="flex h-14 items-center justify-between pl-4 pr-2">
           <h1 className="text-sm font-medium">Notifications</h1>
           <div className="flex items-center gap-1">
@@ -359,7 +359,7 @@ function Row({
             n.body &&
             (QUOTE.includes(n.type) ? (
               <span
-                className={`mt-2.5 block break-words rounded-lg bg-surface px-3 py-2.5 max-sm:mr-8 text-sm text-foreground transition-colors group-hover:bg-surface-hover light:bg-surface-hover light:group-hover:bg-surface ${compact ? "truncate" : "line-clamp-3"}`}
+                className={`mt-2.5 block break-words rounded-xl bg-surface px-3 py-2.5 max-sm:mr-8 text-sm text-foreground transition-colors group-hover:bg-surface-hover light:bg-surface-hover light:group-hover:bg-surface ${compact ? "truncate" : "line-clamp-3"}`}
               >
                 {n.body}
               </span>

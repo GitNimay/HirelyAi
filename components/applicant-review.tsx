@@ -43,7 +43,7 @@ export function ApplicantViews({ profile, application }: { profile: React.ReactN
   const [view, setView] = useState<"profile" | "application">(profile ? "profile" : "application");
   return (
     <>
-      <div className="sticky top-28 z-10 border-b border-border bg-background/80 backdrop-blur sm:top-14">
+      <div className="sticky top-28 z-10 border-b border-border bg-background sm:top-14">
         <Tabs
           label="Applicant views"
           fill
@@ -178,7 +178,7 @@ export function ApplicantInterview({
                     <span className="text-sm font-normal text-muted">/100</span>
                   </p>
                   <p
-                    className={`inline-flex h-6 shrink-0 items-center rounded-full border border-border px-2.5 text-xs font-medium ${FIT_TONE[rep.fit]}`}
+                    className={`inline-flex h-6 shrink-0 items-center rounded-sm border border-border px-2.5 text-xs font-medium ${FIT_TONE[rep.fit]}`}
                   >
                     {FITS[rep.fit]}
                   </p>
@@ -246,7 +246,7 @@ export function ApplicantInterview({
                   {r.transcript.map((l, i) => (
                     <li
                       key={i}
-                      className={`max-w-[85%] rounded-lg px-3 py-2 ${l.role === "agent" ? "bg-surface" : "ml-auto border border-border"}`}
+                      className={`max-w-[85%] rounded-xl px-3 py-2 ${l.role === "agent" ? "bg-surface" : "ml-auto border border-border"}`}
                     >
                       <p className="mb-0.5 text-xs font-medium text-muted">
                         {l.role === "agent" ? "Interviewer" : "Candidate"}
@@ -281,7 +281,7 @@ function AiSummary({ r, jobId, applicantId }: { r: InterviewResult; jobId: strin
               <span className="text-sm font-normal text-muted">/5</span>
             </p>
             {ai.recommendation && (
-              <p className="inline-flex h-6 items-center rounded-full border border-border px-2.5 text-xs font-medium">
+              <p className="inline-flex h-6 items-center rounded-sm border border-border px-2.5 text-xs font-medium">
                 {RECOMMENDATIONS[ai.recommendation]}
               </p>
             )}
@@ -342,7 +342,7 @@ function McqResult({ r }: { r: InterviewResult }) {
               <span className="text-sm font-normal text-muted">/100</span>
             </p>
             <p
-              className={`inline-flex h-6 shrink-0 items-center rounded-full border border-border px-2.5 text-xs font-medium ${FIT_TONE[rep.fit]}`}
+              className={`inline-flex h-6 shrink-0 items-center rounded-sm border border-border px-2.5 text-xs font-medium ${FIT_TONE[rep.fit]}`}
             >
               {FITS[rep.fit]}
             </p>
@@ -358,7 +358,7 @@ function McqResult({ r }: { r: InterviewResult }) {
             {r.review.map((q, i) => {
               const right = q.picked === q.answer;
               return (
-                <li key={i} className="space-y-2 rounded-lg border border-border p-3 text-sm">
+                <li key={i} className="space-y-2 rounded-xl border border-border p-3 text-sm">
                   <p className="flex items-start justify-between gap-3">
                     <span className="min-w-0 font-medium whitespace-pre-wrap break-words">
                       {i + 1}. {q.q}

@@ -146,7 +146,7 @@ export function CodeWorkspace({
               aria-label="Language"
               value={language}
               onChange={(v) => void switchTo(v as Language)}
-              className="h-8 rounded-md border border-border bg-surface px-2 text-sm"
+              className="h-8 rounded-md border border-line-control hover:border-line-control-hover bg-surface px-2 text-sm font-medium shadow-(--elev-control)"
               options={langs.map((value) => ({ value, label: LANGUAGES[value].label }))}
             />
           ) : (

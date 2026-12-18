@@ -146,7 +146,7 @@ export function ProfileHeader({ profile, own }: { profile: Profile; own: boolean
 
   return (
     <>
-      <header className="sticky top-14 z-10 flex h-14 items-center gap-4 border-b border-border bg-background/80 px-4 backdrop-blur sm:top-0">
+      <header className="sticky top-14 z-10 flex h-14 items-center gap-4 border-b border-border bg-background px-4 sm:top-0">
         <BackButton />
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-sm font-medium leading-tight">{profile.name}</h1>
@@ -196,10 +196,10 @@ export function ProfileHeader({ profile, own }: { profile: Profile; own: boolean
             <p className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-muted">
               <span className="min-w-0 truncate">@{profile.handle ?? profile.id}</span>
               {!own && rel.followsYou && (
-                <span className="rounded-md bg-surface-hover px-1.5 py-0.5 text-xs">Follows you</span>
+                <span className="rounded-sm bg-surface-hover px-1.5 py-0.5 text-xs">Follows you</span>
               )}
               {profile.openToWork && (
-                <span className="rounded-full border border-success/40 bg-success/10 px-2 py-0.5 text-xs font-medium text-success">
+                <span className="rounded-sm border border-success/40 bg-success/10 px-2 py-0.5 text-xs font-medium text-success">
                   Open to work
                 </span>
               )}
@@ -383,11 +383,11 @@ export function ProfileForm({ profile }: { profile: Profile }) {
 
   const coverSrc = cover?.url ?? (coverRemoved ? null : profile.coverUrl);
   const overlay =
-    "absolute flex size-10 items-center sm:size-9 justify-center rounded-full bg-black/60 text-white transition-colors hover:bg-black/80 disabled:opacity-50";
+    "absolute flex size-10 items-center sm:size-9 justify-center rounded-md bg-black/60 text-white transition-colors hover:bg-black/80 disabled:opacity-50";
 
   return (
     <form onSubmit={submit} onChange={() => setDirty(true)} className="space-y-4 pb-8">
-      <header className="sticky top-14 z-10 flex h-14 items-center gap-4 border-b border-border bg-background/80 px-4 backdrop-blur sm:top-0">
+      <header className="sticky top-14 z-10 flex h-14 items-center gap-4 border-b border-border bg-background px-4 sm:top-0">
         <Link href={back} onClick={leave} aria-label="Back to profile" className={backBtn}>
           <Icon d={icons.back} size={18} />
         </Link>
@@ -506,7 +506,7 @@ export function ProfileForm({ profile }: { profile: Profile }) {
           </Field>
         </div>
         <Field label="Profile URL" hint="3-30 letters, numbers, hyphens. Changing it breaks links to your old URL">
-          <div className="flex h-10 items-center rounded-md border border-border pl-3 text-sm text-muted focus-within:border-ring">
+          <div className="flex h-10 items-center rounded-md border border-line-control shadow-(--elev-control) hover:border-line-control-hover pl-3 text-sm text-muted transition-[border-color,box-shadow] focus-within:border-ring">
             <span>/in/</span>
             <input
               name="handle"
@@ -590,7 +590,7 @@ export function MediaGrid({ userId, initial, own }: { userId: string; initial: P
                 />
               )}
               {(isVideo(p.media[0].type) || p.media.length > 1) && (
-                <span className="absolute right-1.5 top-1.5 rounded-full bg-black/70 p-1 text-white">
+                <span className="absolute right-1.5 top-1.5 rounded-sm bg-black/70 p-1 text-white">
                   <Icon d={isVideo(p.media[0].type) ? icons.video : icons.photo} size={12} />
                 </span>
               )}
@@ -672,7 +672,7 @@ export function ReplyList({
                 <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed">{r.body}</p>
                 <Link
                   href={`/dashboard/post/${r.post.id}`}
-                  className="mt-3 block break-words rounded-lg border border-border p-3 text-sm transition-colors hover:bg-surface"
+                  className="mt-3 block break-words rounded-xl border border-border p-3 text-sm transition-colors hover:bg-surface"
                 >
                   <span className="font-medium">{r.post.author.name}</span>
                   <p className="mt-0.5 line-clamp-2 text-muted">
@@ -772,7 +772,7 @@ export function FollowList({
                     {p.name}
                   </Link>
                   {p.id !== viewerId && p.followsYou && (
-                    <span className="shrink-0 rounded-md bg-surface-hover px-1.5 py-0.5 text-xs text-muted">
+                    <span className="shrink-0 rounded-sm bg-surface-hover px-1.5 py-0.5 text-xs text-muted">
                       Follows you
                     </span>
                   )}
@@ -844,7 +844,7 @@ export function ProfileVisibility({ resumePublic, openToWork }: { resumePublic: 
   ] as const;
 
   return (
-    <fieldset className="space-y-3 rounded-lg border border-border p-4" disabled={busy}>
+    <fieldset className="space-y-3 rounded-xl border border-border p-4" disabled={busy}>
       <legend className="px-1 text-sm font-medium">Profile visibility</legend>
       {options.map((o) => (
         <label key={o.key} className="flex cursor-pointer items-start gap-3">
@@ -853,7 +853,7 @@ export function ProfileVisibility({ resumePublic, openToWork }: { resumePublic: 
             role="switch"
             checked={v[o.key]}
             onChange={(e) => change({ ...v, [o.key]: e.target.checked })}
-            className="mt-0.5 size-4 shrink-0 accent-foreground"
+            className="mt-0.5 size-4 shrink-0"
           />
           <span>
             <span className="block text-sm font-medium">{o.label}</span>

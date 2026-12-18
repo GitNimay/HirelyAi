@@ -11,7 +11,8 @@ import { Select } from "../kit";
 import { Icon, icons } from "../ui";
 
 const chevron = icons.chevronRight;
-const field = (bad: boolean) => `${input} h-10 ${bad ? "border-danger" : "border-border"}`;
+const field = (bad: boolean) =>
+  `${input} h-10 ${bad ? "border-danger" : "border-line-control hover:border-line-control-hover"}`;
 const date = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 export function Details({ slug, initial, onDone }: { slug: string; initial: Partial<Profile>; onDone: () => void }) {

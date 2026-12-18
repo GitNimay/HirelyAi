@@ -23,12 +23,12 @@ import { TRACKS, type Track } from "@/lib/ai-interview/workspace";
 import { btnGhost, Icon, icons } from "../ui";
 
 const field =
-  "h-10 w-full rounded-md border border-border bg-background px-3 text-sm outline-none transition-colors focus-visible:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring sm:h-9";
+  "h-10 w-full rounded-md border border-line-control shadow-(--elev-control) hover:border-line-control-hover bg-background px-3 text-sm outline-none transition-colors focus:border-ring sm:h-9";
 const area =
-  "w-full resize-y rounded-md border border-border bg-background px-3 py-2 text-sm leading-relaxed outline-none transition-colors focus-visible:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring";
+  "w-full resize-y rounded-md border border-line-control shadow-(--elev-control) hover:border-line-control-hover bg-background px-3 py-2 text-sm leading-relaxed outline-none transition-colors focus:border-ring";
 // Minutes: its own compact control (the shared field style is full width and would push the row out of the column)
 const minutesField =
-  "h-10 w-16 rounded-md border border-border bg-background px-2 text-right text-sm tabular-nums outline-none focus-visible:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring sm:h-9";
+  "h-10 w-16 rounded-md border border-line-control shadow-(--elev-control) hover:border-line-control-hover bg-background px-2 text-right text-sm tabular-nums outline-none focus:border-ring sm:h-9";
 const WEIGHTS = [
   [0, "Off"],
   [1, "Normal"],
@@ -65,7 +65,7 @@ function Choice<T extends string | number>({
           role="radio"
           aria-checked={value === v}
           onClick={() => onChange(v)}
-          className={`h-8 rounded-full border px-3 text-xs transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring ${value === v ? "border-foreground bg-surface font-medium" : "border-border text-muted hover:bg-surface-hover"}`}
+          className={`h-8 rounded-md border px-3 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring ${value === v ? "border-foreground bg-surface" : "border-line-control hover:border-line-control-hover text-muted hover:bg-surface-hover"}`}
         >
           {text}
         </button>
@@ -143,7 +143,7 @@ export function AiConfigEditor({
     <div className="space-y-6">
       <input type="hidden" name="aiConfig" value={JSON.stringify(posted)} />
       {locked && (
-        <p className="rounded-md border border-border px-3 py-2 text-xs text-muted">
+        <p className="rounded-xl border border-border px-3 py-2 text-xs text-muted">
           A candidate has started, so the setup is locked to keep reports comparable. You can still change the deadline.
         </p>
       )}
@@ -189,7 +189,7 @@ export function AiConfigEditor({
                 : `${minutes} min in total (max ${capMinutes(c)}). The interviewer adapts its questions to each candidate's answers and resume.`
           }
         >
-          <ol className="divide-y divide-border rounded-lg border border-border">
+          <ol className="divide-y divide-border rounded-xl border border-border">
             <li className="flex items-center gap-3 px-3 py-2.5 text-sm">
               <span className="min-w-0 flex-1">
                 <span className="block font-medium">Intro</span>
@@ -223,7 +223,7 @@ export function AiConfigEditor({
                   type="checkbox"
                   checked={c.design.enabled}
                   onChange={(e) => setC({ ...c, design: { ...c.design, enabled: e.target.checked } })}
-                  className="mt-0.5 size-4 shrink-0 accent-foreground"
+                  className="mt-0.5 size-4 shrink-0"
                 />
                 <span>
                   <span className="block">Include a system design sketch</span>
@@ -258,7 +258,7 @@ export function AiConfigEditor({
                       ...(e.target.checked ? (["coding"] as const) : []),
                     ])
                   }
-                  className="size-4 shrink-0 accent-foreground"
+                  className="size-4 shrink-0"
                 />
                 <span className="min-w-0 flex-1">
                   <span className="block font-medium">Coding</span>
@@ -319,7 +319,7 @@ export function AiConfigEditor({
                                 },
                               })
                             }
-                            className={`h-8 rounded-full border px-3 text-xs transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 ${on ? "border-foreground bg-surface font-medium" : "border-border text-muted hover:bg-surface-hover"}`}
+                            className={`h-8 rounded-md border px-3 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 ${on ? "border-foreground bg-surface" : "border-line-control hover:border-line-control-hover text-muted hover:bg-surface-hover"}`}
                           >
                             {text}
                           </button>
@@ -391,7 +391,7 @@ export function AiConfigEditor({
             options={Object.entries(BARS).map(([k, v]) => [k as Bar, v.label] as const)}
             onChange={(bar) => setC({ ...c, bar })}
           />
-          <ul className="divide-y divide-border rounded-lg border border-border">
+          <ul className="divide-y divide-border rounded-xl border border-border">
             {c.rubric.map((comp, i) => (
               <li key={comp.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
                 <span className="min-w-0">
@@ -431,7 +431,7 @@ function RubricEditor({ rubric, onChange }: { rubric: Competency[]; onChange: (r
   return (
     <div className="mt-3 space-y-3">
       {rubric.map((c, i) => (
-        <details key={i} className="rounded-lg border border-border">
+        <details key={i} className="rounded-xl border border-border">
           <summary className="flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-sm">
             <span className="font-medium">{c.name || "Untitled competency"}</span>
             <button

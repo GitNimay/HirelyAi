@@ -61,7 +61,7 @@ export default async function PublicPostPage({ params }: Props) {
         </div>
         {p.body && <p className="mt-3 whitespace-pre-wrap break-words text-pretty text-sm leading-relaxed">{p.body}</p>}
         {media && (
-          <p className="mt-3 flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2.5 text-sm text-muted">
+          <p className="mt-3 flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2.5 text-sm text-muted">
             <Icon d={isVideo(p.media[0].type) ? icons.video : icons.photo} size={16} />
             This post includes {media}. Log in to see it.
           </p>

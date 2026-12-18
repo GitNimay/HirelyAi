@@ -7,7 +7,7 @@ export default function EditResumeLoading() {
         title="Edit resume"
         back
         className="gap-4 px-4"
-        action={<Skeleton className="h-8 w-14 rounded-lg" />}
+        action={<Skeleton className="h-8 w-14 rounded-md" />}
       />
       <div className="px-4 pt-5 sm:px-5">
         <ResumeEditorSkeleton />

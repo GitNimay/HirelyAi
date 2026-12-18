@@ -64,7 +64,7 @@ export function Nav({ unseen, me }: { unseen: number; me: string }) {
       onMouseMove={(e) =>
         (e.target as Element).closest("nav") === e.currentTarget ? hover.handlers.onMouseMove(e) : hover.clear()
       }
-      className="fixed inset-x-0 bottom-0 z-20 flex justify-around border-t border-border bg-background/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl backdrop-saturate-150 sm:relative sm:flex-col sm:justify-start sm:gap-1 sm:border-0 sm:bg-background sm:pb-0 sm:backdrop-blur-none sm:backdrop-saturate-100"
+      className="fixed inset-x-0 bottom-0 z-20 flex justify-around border-t border-border bg-background pb-[env(safe-area-inset-bottom)] sm:relative sm:flex-col sm:justify-start sm:gap-1 sm:border-0 sm:bg-background sm:pb-0 sm:backdrop-blur-none sm:backdrop-saturate-100"
     >
       <FluidHoverHighlight hover={hover} className="hidden rounded-md bg-surface light:bg-surface-hover sm:block" />
       {navItems.map(({ slug, label, icon }) => {
@@ -97,7 +97,7 @@ export function Nav({ unseen, me }: { unseen: number; me: string }) {
                   // keyed on the number: a new notification pops the badge instead of silently changing a digit
                   <span
                     key={badge}
-                    className="badge-pop absolute -right-2.5 -top-2 h-[18px] min-w-[18px] rounded-full bg-danger px-1 text-center text-xs font-medium leading-[18px] tabular-nums text-background ring-2 ring-background max-sm:-top-1.5"
+                    className="badge-pop absolute -right-2.5 -top-2 h-[18px] min-w-[18px] rounded-sm bg-danger px-1 text-center text-xs font-medium leading-[18px] tabular-nums text-background ring-2 ring-background max-sm:-top-1.5"
                   >
                     {badge > 99 ? "99+" : badge}
                     <span className="sr-only"> unread</span>

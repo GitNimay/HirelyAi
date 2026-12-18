@@ -56,7 +56,7 @@ export function PostButton({
         title="Post"
         className={
           fab
-            ? "fab tx-primary fixed right-4 bottom-[calc(3.25rem+env(safe-area-inset-bottom)+1rem)] z-20 flex size-[3.25rem] items-center justify-center rounded-full shadow-(--shadow-pop) outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            ? "fab tx-primary fixed right-4 bottom-[calc(3.25rem+env(safe-area-inset-bottom)+1rem)] z-20 flex size-[3.25rem] items-center justify-center rounded-md shadow-(--shadow-pop) outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             : `${btnPrimary} ${btnLg} w-full gap-2 px-0 text-sm font-medium xl:px-4`
         }
       >

@@ -114,7 +114,7 @@ const Toast = ({ children, at }: { children: ReactNode; at: number }) => (
   <div className="pointer-events-none absolute inset-x-0 bottom-28 flex justify-center px-4">
     <div
       style={d(at)}
-      className="sv-in flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-sm shadow-lg"
+      className="sv-in flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-sm shadow-(--shadow-pop)"
     >
       <Icon d={icons.check} size={14} className="text-success" />
       {children}
@@ -125,7 +125,7 @@ const Toast = ({ children, at }: { children: ReactNode; at: number }) => (
 const TabLbl = ({ on, children }: { on: boolean; children: ReactNode }) => (
   <span className={`relative flex h-full items-center gap-1.5 ${on ? "font-medium text-foreground" : "text-muted"}`}>
     {children}
-    {on && <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-link" />}
+    {on && <span className="absolute inset-x-0 bottom-0 h-0.5 bg-link" />}
   </span>
 );
 const FIT_TONE = { strong: "text-success", moderate: "text-foreground", weak: "text-danger" } as const;
@@ -254,7 +254,7 @@ export function VerifyView() {
       <div className="h-14 bg-gradient-to-br from-surface-hover to-surface" />
       <div className="px-4">
         <div className="flex items-end justify-between gap-3">
-          <div className="-mt-10 rounded-lg border-4 border-background bg-background">
+          <div className="-mt-10 rounded-xl border-4 border-background bg-background">
             <CompanyLogo name="Northwind Labs" size={80} />
           </div>
           <span className={`${btnPrimary} mb-1`}>
@@ -336,12 +336,12 @@ export function PublishView() {
                 return (
                   <div
                     key={label}
-                    className="relative flex items-start gap-2.5 rounded-lg border border-border p-3 text-sm"
+                    className="relative flex items-start gap-2.5 rounded-xl border border-border p-3 text-sm"
                   >
                     {card(false)}
                     {i < 2 && (
                       <span
-                        className={`${i ? "sv-fade" : "sv-out"} absolute -inset-px flex items-start gap-2.5 rounded-lg border border-foreground bg-surface p-3`}
+                        className={`${i ? "sv-fade" : "sv-out"} absolute -inset-px flex items-start gap-2.5 rounded-xl border border-foreground bg-surface p-3`}
                         style={d(500)}
                       >
                         {card(true)}
@@ -395,7 +395,7 @@ const StatusSelect = ({ children }: { children: string }) => (
 );
 const Pill = ({ on, children, n }: { on?: boolean; children: string; n: number }) => (
   <span
-    className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs ${on ? "border-link bg-link/10 text-foreground" : "border-border text-muted"}`}
+    className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium ${on ? "border-link bg-link/10 text-foreground" : "border-line-control text-muted"}`}
   >
     {children}
     <span className="tabular-nums">{n}</span>
@@ -588,7 +588,7 @@ export function ShortlistView({ on }: V) {
             <Count to={92} on={on} delay={1000} />
             <span className="text-sm font-normal text-muted">/100</span>
           </p>
-          <p className="inline-flex h-6 items-center rounded-full border border-border px-2.5 text-xs font-medium text-success">
+          <p className="inline-flex h-6 items-center rounded-sm border border-border px-2.5 text-xs font-medium text-success">
             {FITS[fitFor(92)]}
           </p>
         </div>

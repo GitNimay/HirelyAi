@@ -4,10 +4,10 @@ import { Loading, Line, PostsSkeleton, Skeleton } from "@/components/skeleton";
 export default function HomeLoading() {
   return (
     <>
-      <header className="sticky top-14 z-10 flex h-14 border-b border-border bg-background/80 backdrop-blur sm:top-0">
+      <header className="sticky top-14 z-10 flex h-14 border-b border-border bg-background sm:top-0">
         <span className="relative flex flex-1 items-center justify-center text-sm font-medium">
           For you
-          <span className="absolute inset-x-0 bottom-0 mx-auto h-0.5 w-12 rounded-full bg-link" />
+          <span className="absolute inset-x-0 bottom-0 mx-auto h-0.5 w-12 bg-link" />
         </span>
         <span className="flex flex-1 items-center justify-center text-sm text-muted">Following</span>
       </header>
@@ -19,8 +19,8 @@ export default function HomeLoading() {
               <Line w="55%" />
             </div>
             <div className="mt-2 flex h-8 items-center justify-between">
-              <Skeleton className="h-8 w-40 rounded-lg" />
-              <Skeleton className="h-8 w-16 rounded-lg" />
+              <Skeleton className="h-8 w-40 rounded-md" />
+              <Skeleton className="h-8 w-16 rounded-md" />
             </div>
           </div>
         </div>

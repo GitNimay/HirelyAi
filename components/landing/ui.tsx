@@ -27,7 +27,7 @@ export const caption = "text-(length:--fs-caption) leading-[1.7] tracking-[-0.00
 /** Nav links: 300 at rest */
 export const navText = "text-(length:--fs-nav) leading-[1.45] font-light tracking-[-0.015em]";
 
-/** The landing buttons are the app's own (textured, rounded-lg) at its large size, one size everywhere on the page. */
+/** The landing buttons are the app's own (Quartz keys, 6px corners) at its large size, one size everywhere on the page. */
 export const pillPrimary = `${btnPrimary} ${btnLg}`;
 export const pillSecondary = `${btnOutline} ${btnLg}`;
 /** Line icons (lucide-react): thin like the reference */
