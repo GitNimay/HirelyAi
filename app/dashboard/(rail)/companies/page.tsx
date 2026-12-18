@@ -14,7 +14,7 @@ export default async function CompaniesPage({ searchParams }: PageProps<"/dashbo
 
   return (
     <>
-      <header className="sticky top-14 sm:top-0 z-10 flex h-14 items-center justify-between gap-3 border-b border-border bg-background/80 px-4 backdrop-blur">
+      <header className="sticky top-14 sm:top-0 z-10 flex h-14 items-center justify-between gap-3 border-b border-border bg-background px-4">
         <h1 className="text-sm font-medium">Companies</h1>
         <Link href="/dashboard/companies/new" className={`${btnOutline} ${phoneIconAction}`}>
           <Icon d={icons.plus} size={14} />
@@ -22,7 +22,7 @@ export default async function CompaniesPage({ searchParams }: PageProps<"/dashbo
         </Link>
       </header>
       <form role="search" className="border-b border-border px-4 py-3">
-        <label className="flex h-10 items-center gap-2 rounded-md border border-border px-3 transition-colors focus-within:border-ring">
+        <label className="flex h-10 items-center gap-2 rounded-md border border-line-control shadow-(--elev-control) hover:border-line-control-hover px-3 transition-[border-color,box-shadow] focus-within:border-ring">
           <Icon d={icons.search} size={16} className="text-muted" />
           <input
             type="search"
@@ -74,7 +74,7 @@ function List({ title, items, empty }: { title: string; items: (CompanyCard & { 
                   </p>
                 </div>
                 {c.note && (
-                  <span className="shrink-0 rounded-md bg-surface-hover px-1.5 py-0.5 text-xs text-muted">
+                  <span className="shrink-0 rounded-sm bg-surface-hover px-1.5 py-0.5 text-xs text-muted">
                     {c.note}
                   </span>
                 )}

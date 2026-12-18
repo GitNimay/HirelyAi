@@ -77,7 +77,7 @@ export function AccountMenu({
         className={
           compact
             ? "-ml-1.5 flex size-11 items-center justify-center rounded-full outline-none transition-[opacity,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-80 motion-safe:active:scale-[0.94] focus-visible:ring-2 focus-visible:ring-ring"
-            : "flex w-full items-center justify-center gap-2.5 rounded-lg p-2 text-left transition-colors outline-none hover:bg-surface light:hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-ring xl:justify-start"
+            : "flex w-full items-center justify-center gap-2.5 rounded-md p-2 text-left transition-colors outline-none hover:bg-surface light:hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-ring xl:justify-start"
         }
         panelClassName={compact ? "left-0 top-full mt-1 w-64 origin-top-left" : "bottom-full left-0 mb-2 w-60"}
         button={

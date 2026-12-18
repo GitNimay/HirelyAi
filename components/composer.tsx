@@ -106,7 +106,7 @@ export function MediaPreviews({ draft, disabled }: { draft: MediaDraft; disabled
             aria-label="Remove"
             onClick={() => draft.remove(i)}
             disabled={disabled}
-            className="absolute right-2 top-2 min-h-10 min-w-10 rounded-full bg-black/70 p-1.5 text-white hover:bg-black sm:min-h-0 sm:min-w-0"
+            className="absolute right-2 top-2 min-h-10 min-w-10 rounded-md bg-black/70 p-1.5 text-white hover:bg-black sm:min-h-0 sm:min-w-0"
           >
             <Icon d={icons.close} size={14} />
           </button>
@@ -160,7 +160,7 @@ function AltDialog({
         }}
       >
         {/* eslint-disable-next-line @next/next/no-img-element -- blob preview or auth-gated R2 media */}
-        <img src={url} alt="" className="max-h-56 w-full rounded-lg border border-border bg-surface object-contain" />
+        <img src={url} alt="" className="max-h-56 w-full rounded-xl border border-border bg-surface object-contain" />
         <label className="block space-y-1.5">
           <span className="flex items-baseline justify-between text-sm font-medium">
             Description
@@ -175,7 +175,7 @@ function AltDialog({
             maxLength={MAX_ALT_CHARS}
             rows={3}
             placeholder="What's in this image? For people using screen readers."
-            className="w-full resize-none rounded-md border border-border bg-surface px-3 py-2 text-sm leading-relaxed outline-none placeholder:text-muted focus:border-ring"
+            className="w-full resize-none rounded-md border border-line-control shadow-(--elev-control) hover:border-line-control-hover bg-surface px-3 py-2 text-sm font-medium leading-relaxed outline-none placeholder:text-muted focus:border-ring"
           />
         </label>
         <div className="flex justify-end gap-2">
@@ -315,7 +315,7 @@ export function Composer({
               onClick={submit}
               className={cn(
                 btnPrimary,
-                "min-h-10 px-4 sm:min-h-0 max-sm:h-8 max-sm:min-h-8 max-sm:rounded-full max-sm:px-4 max-sm:relative max-sm:before:absolute max-sm:before:-inset-1 max-sm:before:content-['']",
+                "min-h-10 px-4 sm:min-h-0 max-sm:h-8 max-sm:min-h-8 max-sm:px-4 max-sm:relative max-sm:before:absolute max-sm:before:-inset-1 max-sm:before:content-['']",
               )}
             >
               Post

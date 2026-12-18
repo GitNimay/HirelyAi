@@ -180,7 +180,7 @@ export function Onboarding({ initial }: { initial: { name: string; email: string
             autoComplete="name"
             autoFocus
             placeholder="Ada Lovelace"
-            className={`${input} h-10 max-sm:text-base ${show && detailsBad.name ? "border-danger" : "border-border"}`}
+            className={`${input} h-10 max-sm:text-base ${show && detailsBad.name ? "border-danger" : "border-line-control hover:border-line-control-hover"}`}
           />
         </F>
         <div className="grid gap-5 sm:grid-cols-2">
@@ -192,7 +192,7 @@ export function Onboarding({ initial }: { initial: { name: string; email: string
               maxLength={30}
               autoComplete="tel"
               placeholder="+91 98765 43210"
-              className={`${input} h-10 max-sm:text-base ${show && detailsBad.phone ? "border-danger" : "border-border"}`}
+              className={`${input} h-10 max-sm:text-base ${show && detailsBad.phone ? "border-danger" : "border-line-control hover:border-line-control-hover"}`}
             />
           </F>
           <F label="Current city" bad={show && detailsBad.city}>
@@ -202,7 +202,7 @@ export function Onboarding({ initial }: { initial: { name: string; email: string
               maxLength={60}
               autoComplete="address-level2"
               placeholder="Pune"
-              className={`${input} h-10 max-sm:text-base ${show && detailsBad.city ? "border-danger" : "border-border"}`}
+              className={`${input} h-10 max-sm:text-base ${show && detailsBad.city ? "border-danger" : "border-line-control hover:border-line-control-hover"}`}
             />
           </F>
         </div>
@@ -239,7 +239,7 @@ export function Onboarding({ initial }: { initial: { name: string; email: string
               <span className="block text-sm font-medium">Upload your resume</span>
               <span className="block text-sm text-muted">PDF up to 5 MB. We&apos;ll fill in your profile for you.</span>
             </span>
-            <span className="hidden rounded-full border border-border px-2 py-0.5 text-xs text-muted sm:inline">
+            <span className="hidden rounded-sm border border-border px-2 py-0.5 text-xs text-muted sm:inline">
               Recommended
             </span>
             <Icon d={chevron} size={16} className="text-muted" />
@@ -291,7 +291,7 @@ export function Onboarding({ initial }: { initial: { name: string; email: string
           }
         />
         {fromPdf && missing.length > 0 && (
-          <p className="flex items-start gap-2 rounded-md border border-border bg-surface px-3 py-2.5 text-sm text-muted">
+          <p className="flex items-start gap-2 rounded-xl border border-border bg-surface px-3 py-2.5 text-sm text-muted">
             <Icon d={icons.notifications} size={16} className="mt-px shrink-0 text-foreground" />
             <span>
               Your resume didn&apos;t include {missing.length === 1 ? "one detail" : `${missing.length} details`} we
@@ -389,7 +389,7 @@ export function Onboarding({ initial }: { initial: { name: string; email: string
 }
 
 const option =
-  "flex w-full items-center gap-4 rounded-lg border border-border bg-background p-4 text-left transition-colors duration-150 outline-none hover:border-muted/50 hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-ring";
+  "flex w-full items-center gap-4 rounded-xl border border-border bg-background p-4 text-left transition-colors duration-150 outline-none hover:border-muted/50 hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-ring";
 
 function Badge({ tone, children }: { tone: string; children: ReactNode }) {
   return (

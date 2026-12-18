@@ -14,19 +14,20 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { ArrowUpRight, RotateCcw, RotateCw } from "@keyline-icons/react";
 import { FluidHoverHighlight, spring, useFluidHover } from "@/lib/fluid-hover";
 import { cn } from "@/lib/utils";
 import { useAgoTick } from "./clock";
-import { backBtn, btnDanger, btnGhost, btnPrimary, fmt, Icon, icons } from "./ui";
+import { backBtn, btnDanger, btnGhost, btnOutline, btnPrimary, fmt, Icon, icons } from "./ui";
 
 /** Shared client pieces: dialog, confirm, toasts, menu, tabs, back button, clamped text. */
 
 /** Native <dialog>: focus trap, Escape and inert background for free. Focuses `[data-autofocus]` when present.
  *  On phones it is a sheet that rises from the bottom edge (.sheet in globals.css); `full` makes that sheet nearly
  *  full height, so a text field at its top stays above the on-screen keyboard (the composer). `card` keeps the
- *  centred card on phones too (the landing page's demo video). No header bar or divider: a bold title and a quiet
- *  close button over the content, which pads itself `px-6 pb-6 pt-3`. `bare` drops the title row for confirms (ask). */
+ *  centred card on phones too (the landing page's demo video). Quartz's shell: a grey frame holding the title and
+ *  content on one paper card; `footer` (the confirm's buttons) sits on the grey below it. No header bar or divider:
+ *  the title and a quiet close button over the content, which pads itself `px-6 pb-6 pt-3`. `bare` drops the title
+ *  row for confirms (ask). */
 export function Modal({
   title,
   onClose,
@@ -34,6 +35,7 @@ export function Modal({
   full,
   card,
   bare,
+  footer,
   children,
 }: {
   title: string;
@@ -42,6 +44,7 @@ export function Modal({
   full?: boolean;
   card?: boolean;
   bare?: boolean;
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -56,22 +59,27 @@ export function Modal({
       onClick={(e) => e.target === ref.current && onClose()}
       aria-label={title}
       role={bare ? "alertdialog" : undefined}
-      className={`${card ? "max-sm:max-h-[85dvh] max-sm:overflow-y-auto" : full ? "sheet sheet-full" : "sheet"} m-auto w-[calc(100%-2rem)] rounded-xl border border-border bg-background p-0 text-foreground shadow-(--shadow-pop) backdrop:bg-black/60 light:backdrop:bg-black/30 transition-[opacity,scale] duration-150 ease-out starting:open:opacity-0 motion-safe:starting:open:scale-[0.98] ${wide ? "max-w-4xl" : bare ? "max-w-md" : "max-w-lg"}`}
+      className={`${card ? "max-sm:max-h-[85dvh] max-sm:overflow-y-auto" : full ? "sheet sheet-full" : "sheet"} m-auto w-[calc(100%-2rem)] rounded-xl border border-border bg-surface-frame p-1 text-foreground shadow-(--shadow-pop) backdrop:bg-black/60 light:backdrop:bg-black/30 transition-[opacity,scale] duration-150 ease-(--ease-step) starting:open:opacity-0 motion-safe:starting:open:scale-[0.98] ${wide ? "max-w-4xl" : bare ? "max-w-md" : "max-w-lg"}`}
     >
-      {!bare && (
-        <div className="flex items-center justify-between gap-3 pb-1 pl-6 pr-4 pt-5">
-          <h2 className="min-w-0 truncate text-base font-semibold tracking-tight">{title}</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className={`${btnGhost} px-2 max-sm:w-10`}>
-            <Icon d={icons.close} size={16} />
-          </button>
-        </div>
+      <div className="min-h-full rounded-md border border-border bg-background">
+        {!bare && (
+          <div className="flex items-center justify-between gap-3 pb-1 pl-5 pr-3 pt-4">
+            <h2 className="min-w-0 truncate text-base font-medium tracking-[-0.015em]">{title}</h2>
+            <button type="button" onClick={onClose} aria-label="Close" className={`${btnGhost} px-2 max-sm:w-10`}>
+              <Icon d={icons.close} size={16} />
+            </button>
+          </div>
+        )}
+        {children}
+      </div>
+      {footer && (
+        <div className="flex min-h-11 flex-wrap items-center justify-end gap-2 pt-2 pb-1 pl-3 pr-1">{footer}</div>
       )}
-      {children}
     </dialog>
   );
 }
 
-/** `undo`: a counter-clockwise arrow before the label instead of the "go there" arrow after it. */
+/** `undo` marks an action that reverses what the toast reports (kept for callers; Quartz draws every action the same). */
 type ToastAction = { label: string; run: () => void; undo?: boolean };
 type Toast = { id: number; text: string; tone?: "error"; action?: ToastAction };
 type Ask = { title: string; body?: string; confirm: string; danger?: boolean; resolve: (ok: boolean) => void };
@@ -80,43 +88,9 @@ let pushToast: ((t: Toast) => void) | null = null;
 let openAsk: ((a: Ask) => void) | null = null;
 
 /** A short message at the bottom-right of the screen, announced to screen readers. Pass "error" for failures,
- *  and an optional action ("See it", "Again") shown as shimmering text after the message. */
+ *  and an optional action ("See it", "Again") shown as a small button after the message. */
 export function toast(text: string, tone?: "error", action?: ToastAction) {
   pushToast?.({ id: Date.now() + Math.random(), text, tone, action });
-}
-
-/** Still faces: a smile for success, a worried "oh" for errors. */
-function ToastFace({ error }: { error?: boolean }) {
-  const ink = "rgb(0 0 0 / 0.75)";
-  return (
-    <svg width={18} height={18} viewBox="0 0 24 24" aria-hidden className="shrink-0">
-      <circle cx="12" cy="12" r="10" fill={error ? "var(--danger)" : "var(--success)"} />
-      {error ? (
-        <>
-          <path
-            d="M7.4 9.8 9.9 8.6M16.6 9.8 14.1 8.6"
-            fill="none"
-            stroke={ink}
-            strokeWidth={1.6}
-            strokeLinecap="round"
-          />
-          <circle cx="12" cy="15.4" r="1.9" fill={ink} />
-        </>
-      ) : (
-        <>
-          <circle cx="8.8" cy="10" r="1.3" fill={ink} />
-          <circle cx="15.2" cy="10" r="1.3" fill={ink} />
-          <path
-            d="M8 13.8c1 1.6 2.3 2.4 4 2.4s3-.8 4-2.4"
-            fill="none"
-            stroke={ink}
-            strokeWidth={1.8}
-            strokeLinecap="round"
-          />
-        </>
-      )}
-    </svg>
-  );
 }
 
 /** Styled replacement for window.confirm. Resolves true when the action is confirmed. */
@@ -168,10 +142,10 @@ export function Feedback() {
               animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
               exit={{ opacity: 0, ...(reduce ? {} : { ...from, scale: 0.96 }), transition: spring.moderate.exit }}
               transition={reduce ? { duration: 0.12 } : spring.slow}
-              className="pointer-events-auto flex max-w-full items-center gap-2.5 rounded-full border border-border bg-surface py-2 pl-2.5 pr-3.5 text-sm font-medium text-foreground shadow-(--shadow-pop)"
+              // Quartz toast: a paper card with the frame line and the overlay shadow; a failure says so in red text
+              className="pointer-events-auto relative flex max-w-full items-center gap-3 overflow-hidden rounded-xl border border-border bg-surface py-2 pl-4 pr-4 text-sm font-medium text-foreground shadow-(--shadow-pop) has-[button]:pr-2"
             >
-              <ToastFace error={!!t.tone} />
-              <p className="min-w-0 truncate">{t.text}</p>
+              <p className={cn("min-w-0 truncate", t.tone && "text-danger")}>{t.text}</p>
               {t.action && (
                 <button
                   type="button"
@@ -179,46 +153,42 @@ export function Feedback() {
                     dismiss(t.id);
                     t.action?.run();
                   }}
-                  className={cn("toast-action", t.tone ? "text-danger" : "text-success")}
+                  className={cn(btnOutline, "h-6 px-2 text-xs max-sm:h-6")}
                 >
-                  {t.tone ? (
-                    <>
-                      <RotateCw size={14} strokeWidth={2.2} className="toast-spin" />
-                      <span className="toast-shimmer">{t.action.label}</span>
-                    </>
-                  ) : t.action.undo ? (
-                    <>
-                      <RotateCcw size={14} strokeWidth={2.2} />
-                      <span className="toast-shimmer">{t.action.label}</span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="toast-shimmer">{t.action.label}</span>
-                      <ArrowUpRight size={14} strokeWidth={2.2} className="toast-nudge" />
-                    </>
-                  )}
+                  {t.action.label}
                 </button>
               )}
+              {/* the time left, draining along the bottom edge */}
+              <span
+                aria-hidden
+                className="toast-drain pointer-events-none absolute inset-x-0 bottom-0 h-0.5 origin-left bg-muted/70 motion-reduce:hidden"
+              />
             </motion.div>
           ))}
         </AnimatePresence>
       </div>
       {q && (
-        <Modal title={q.title} bare onClose={() => answer(false)}>
-          <div className="p-6">
-            <h2 className="flex items-center gap-2.5 text-base font-semibold tracking-tight">
-              {q.danger && <Icon d={icons.diamondAlert} size={18} className="shrink-0 text-danger" />}
-              {q.title}
-            </h2>
-            {q.body && <p className="mt-2.5 text-sm/relaxed text-muted">{q.body}</p>}
-            <div className="mt-6 flex justify-end gap-2">
-              <button type="button" data-autofocus className={btnGhost} onClick={() => answer(false)}>
+        <Modal
+          title={q.title}
+          bare
+          onClose={() => answer(false)}
+          footer={
+            <>
+              <button type="button" data-autofocus className={btnOutline} onClick={() => answer(false)}>
                 Cancel
               </button>
               <button type="button" className={q.danger ? btnDanger : btnPrimary} onClick={() => answer(true)}>
                 {q.confirm}
               </button>
-            </div>
+            </>
+          }
+        >
+          <div className="p-5">
+            <h2 className="flex items-center gap-2.5 text-base font-medium tracking-[-0.015em]">
+              {q.danger && <Icon d={icons.diamondAlert} size={18} className="shrink-0 text-danger" />}
+              {q.title}
+            </h2>
+            {q.body && <p className="mt-2.5 text-sm/relaxed text-muted">{q.body}</p>}
           </div>
         </Modal>
       )}
@@ -321,7 +291,7 @@ export function Menu({
             onFocus={(e) => e.target.matches('[role^="menuitem"]') && hover.show(e.target)}
             className="relative p-1"
           >
-            <FluidHoverHighlight hover={hover} className="rounded-lg" />
+            <FluidHoverHighlight hover={hover} className="rounded-sm" />
             {children}
           </div>
         </div>
@@ -473,7 +443,7 @@ export function Select({
                 onClick={() => pick(o.value)}
                 style={{ "--i": Math.min(i, 8) } as CSSProperties}
                 className={cn(
-                  "dd-item flex cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-2 max-sm:py-2.5",
+                  "dd-item flex cursor-pointer items-center justify-between gap-3 rounded-sm px-2.5 py-2 font-medium max-sm:py-2.5",
                   i === active && "bg-surface-hover",
                 )}
               >
@@ -491,8 +461,8 @@ export function Select({
 /**
  * Tab strip (WAI-ARIA tabs): ←/→/Home/End move between tabs, the selected one is underlined.
  * `fill` spreads tabs across the width (feed header); otherwise they sit left, compact.
- * `segment` is the rounded track instead (notifications): the selected tab is a pill that slides, counts are pills.
- * `pill` has no track (my network): the selected tab is an inverted, foreground-filled pill that slides.
+ * `segment` is Quartz's segmented control (notifications): a grey track, the selected tab a raised thumb that slides.
+ * `pill` has no track (my network): the selected tab is a pressed Quartz toggle, filled with ink, that slides.
  */
 export function Tabs<T extends string>({
   label,
@@ -539,7 +509,7 @@ export function Tabs<T extends string>({
           {...hover.handlers}
           className="relative flex gap-1 max-sm:overflow-x-auto max-sm:[scrollbar-width:none]"
         >
-          <FluidHoverHighlight hover={hover} className="rounded-full bg-surface light:bg-surface-hover" />
+          <FluidHoverHighlight hover={hover} className="rounded-md bg-surface light:bg-surface-hover" />
           {tabs.map((t) => {
             const on = t.id === value;
             return (
@@ -551,13 +521,13 @@ export function Tabs<T extends string>({
                 aria-selected={on}
                 tabIndex={on ? 0 : -1}
                 onClick={() => onChange(t.id)}
-                className={`relative flex h-8 max-sm:h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring ${on ? "text-background" : "text-muted hover:text-foreground"}`}
+                className={`relative flex h-8 max-sm:h-10 shrink-0 items-center gap-1.5 rounded-md px-3.5 text-sm font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring ${on ? "text-background" : "text-muted hover:text-foreground"}`}
               >
                 {on && (
                   <motion.span
                     layoutId="tab-pill"
                     transition={reduce ? { duration: 0 } : spring.moderate}
-                    className="absolute inset-0 rounded-full bg-foreground"
+                    className="absolute inset-0 rounded-md bg-foreground"
                   />
                 )}
                 <span className="relative">{t.label}</span>
@@ -578,9 +548,9 @@ export function Tabs<T extends string>({
           aria-label={label}
           onKeyDown={onKeyDown}
           {...hover.handlers}
-          className="relative inline-flex gap-0.5 rounded-lg bg-surface p-0.5 light:bg-surface-hover"
+          className="relative inline-flex gap-0.5 rounded-md bg-surface p-0.5 light:bg-surface-hover"
         >
-          <FluidHoverHighlight hover={hover} className="rounded-md bg-surface-hover/60 light:bg-background/60" />
+          <FluidHoverHighlight hover={hover} className="rounded-sm bg-surface-hover/60 light:bg-background/60" />
           {tabs.map((t) => {
             const on = t.id === value;
             return (
@@ -592,19 +562,19 @@ export function Tabs<T extends string>({
                 aria-selected={on}
                 tabIndex={on ? 0 : -1}
                 onClick={() => onChange(t.id)}
-                className={`relative flex h-7 max-sm:h-9 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring ${on ? "text-foreground" : "text-muted hover:text-foreground"}`}
+                className={`relative flex h-7 max-sm:h-9 items-center gap-1.5 rounded-sm px-2.5 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring ${on ? "text-foreground" : "text-muted hover:text-foreground"}`}
               >
                 {on && (
                   <motion.span
                     layoutId="tab-segment"
                     transition={reduce ? { duration: 0 } : spring.moderate}
-                    className="absolute inset-0 rounded-md bg-surface-hover ring-1 ring-inset ring-border light:bg-surface"
+                    className="absolute inset-0 rounded-sm bg-surface-hover shadow-(--elev-thumb) light:bg-surface"
                   />
                 )}
                 <span className="relative">{t.label}</span>
                 {t.count !== undefined && (
                   <span
-                    className={`relative flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-xs tabular-nums transition-colors ${on ? "bg-foreground text-background" : "bg-border text-muted"}`}
+                    className={`relative flex h-[18px] min-w-[18px] items-center justify-center rounded-sm px-1.5 text-xs tabular-nums transition-colors ${on ? "bg-foreground text-background" : "bg-border text-muted"}`}
                   >
                     {t.count}
                   </span>
@@ -640,14 +610,12 @@ export function Tabs<T extends string>({
               aria-selected={on}
               tabIndex={on ? 0 : -1}
               onClick={() => onChange(t.id)}
-              className={`relative flex items-center justify-center text-sm transition-colors outline-none hover:text-foreground focus-visible:bg-surface ${fill ? "flex-1" : "px-3"} ${on ? "font-medium text-foreground" : "text-muted"}`}
+              className={`relative flex items-center justify-center text-sm transition-colors outline-none hover:text-foreground focus-visible:bg-surface ${fill ? "flex-1" : "px-3"} font-medium ${on ? "text-foreground" : "text-muted"}`}
             >
               <TabLabel on={on}>
                 {t.label}
                 {t.count !== undefined && (
-                  <span className="rounded-full bg-surface-hover px-1.5 text-xs tabular-nums text-muted">
-                    {t.count}
-                  </span>
+                  <span className="rounded-sm bg-surface-hover px-1.5 text-xs tabular-nums text-muted">{t.count}</span>
                 )}
               </TabLabel>
             </button>
@@ -668,7 +636,7 @@ export function TabLabel({ on, children }: { on: boolean; children: ReactNode })
         <motion.span
           layoutId="tab-underline"
           transition={reduce ? { duration: 0 } : spring.moderate}
-          className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-link"
+          className="absolute inset-x-0 bottom-0 h-0.5 bg-link"
         />
       )}
     </span>

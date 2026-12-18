@@ -16,7 +16,7 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
 
   return (
     <>
-      <header className="sticky top-14 z-10 flex h-14 items-center gap-4 border-b border-border bg-background/80 px-4 backdrop-blur sm:top-0">
+      <header className="sticky top-14 z-10 flex h-14 items-center gap-4 border-b border-border bg-background px-4 sm:top-0">
         <BackButton />
         <h1 className="text-sm font-medium">Post</h1>
       </header>

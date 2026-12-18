@@ -72,7 +72,7 @@ export function PostJobForm({
 
   return (
     <>
-      <header className="sticky top-14 z-10 flex h-14 items-center gap-4 border-b border-border bg-background/80 px-4 backdrop-blur sm:top-0">
+      <header className="sticky top-14 z-10 flex h-14 items-center gap-4 border-b border-border bg-background px-4 sm:top-0">
         <Link href={back} onClick={leave} aria-label="Back to jobs" className={backBtn}>
           <Icon d={icons.back} size={18} />
         </Link>
@@ -180,7 +180,7 @@ export function PostJobForm({
               ).map(([id, label, sub]) => (
                 <label
                   key={id}
-                  className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 text-sm transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50 ${screening === id ? "border-foreground bg-surface" : "border-border hover:bg-surface-hover"}`}
+                  className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 text-sm transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50 ${screening === id ? "border-foreground bg-surface" : "border-border hover:bg-surface-hover"}`}
                 >
                   <input
                     type="radio"
@@ -189,7 +189,7 @@ export function PostJobForm({
                     checked={screening === id}
                     disabled={!!job && screening !== id}
                     onChange={() => setScreening(id)}
-                    className="mt-0.5 size-4 shrink-0 accent-foreground"
+                    className="mt-0.5 size-4 shrink-0"
                   />
                   <span className="min-w-0">
                     <span className="block font-medium">{label}</span>
@@ -241,7 +241,7 @@ export function PostJobForm({
           </FormSection>
         )}
 
-        <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] flex flex-wrap items-center justify-end gap-2 border-t border-border bg-background/80 px-4 py-3 backdrop-blur sm:bottom-0">
+        <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] flex flex-wrap items-center justify-end gap-2 border-t border-border bg-background px-4 py-3 sm:bottom-0">
           {error && (
             <p role="alert" className="w-full text-sm text-danger sm:mr-auto sm:w-auto">
               {error}
@@ -309,7 +309,7 @@ function DescriptionField({ initial }: { initial: string }) {
         className={`${field} h-auto resize-y py-2 leading-relaxed ${preview ? "hidden" : ""}`}
       />
       {preview && (
-        <div className="min-h-40 space-y-3 break-words rounded-md border border-border p-4 text-sm leading-relaxed text-foreground/90">
+        <div className="min-h-40 space-y-3 break-words rounded-xl border border-border p-4 text-sm leading-relaxed text-foreground/90">
           {desc.trim() ? <Prose text={desc} /> : <p className="text-muted">Nothing to preview yet.</p>}
         </div>
       )}
@@ -340,7 +340,7 @@ const QuestionRow = memo(function QuestionRow({
   onRemove: (id: string) => void;
 }) {
   return (
-    <li className="space-y-3 rounded-lg border border-border p-3 sm:p-4">
+    <li className="space-y-3 rounded-xl border border-border p-3 sm:p-4">
       <div className="flex items-center justify-between">
         <span className="text-xs font-medium text-muted">Question {n + 1}</span>
         {removable && (
@@ -377,7 +377,7 @@ const QuestionRow = memo(function QuestionRow({
               checked={d.answer === i}
               onChange={() => set(d.id, { answer: i })}
               aria-label={`Option ${LETTERS[i]} is correct`}
-              className="size-4 shrink-0 accent-foreground"
+              className="size-4 shrink-0"
             />
             <input
               value={o}
@@ -480,7 +480,7 @@ function McqEditor({ initial }: { initial: Mcq[] }) {
       </div>
 
       {ai && (
-        <div className="space-y-4 rounded-lg border border-border bg-surface p-4">
+        <div className="space-y-4 rounded-xl border border-border bg-surface p-4">
           <Field label="Topic">
             <input
               value={gen.topic}

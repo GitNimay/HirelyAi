@@ -29,7 +29,8 @@ const STATE_LABEL: Record<AgentState, string> = {
 // Same processing in the mic check as in the call, so the check hears what the interviewer will
 export const CAPTURE = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
 const mic = icons.mic;
-const field = (bad: boolean) => `${input} h-10 ${bad ? "border-danger" : "border-border"}`;
+const field = (bad: boolean) =>
+  `${input} h-10 ${bad ? "border-danger" : "border-line-control hover:border-line-control-hover"}`;
 
 /** Live input level from the chosen mic, plus a device picker. `children` gets whether they may start: we heard them, or a quiet mic had 10 s. */
 export function MicCheck({
@@ -127,7 +128,7 @@ export function MicCheck({
 
   return (
     <>
-      <div className="space-y-4 rounded-lg border border-border p-4">
+      <div className="space-y-4 rounded-xl border border-border p-4">
         <div className="flex items-center gap-3">
           <span
             className={`flex size-10 shrink-0 items-center justify-center rounded-md border border-border ${heard ? "text-success" : "text-muted"}`}

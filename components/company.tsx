@@ -49,7 +49,7 @@ const camera = icons.camera;
 const control = `${field} max-sm:text-base`; // 16px on phones so iOS doesn't zoom on focus
 const select = `${control} bg-surface`;
 const overlay =
-  "flex size-9 items-center justify-center rounded-full bg-black/60 text-white transition-colors hover:bg-black/80 disabled:opacity-50";
+  "flex size-9 items-center justify-center rounded-md bg-black/60 text-white transition-colors hover:bg-black/80 disabled:opacity-50";
 
 type PageName = { name: string; slug: string };
 
@@ -82,7 +82,7 @@ function PageIdentity({
   return (
     <>
       <div className="px-4">
-        <div className="relative -mt-12 w-fit rounded-lg border-4 border-background bg-background">
+        <div className="relative -mt-12 w-fit rounded-xl border-4 border-background bg-background">
           <CompanyLogo name={name || "?"} src={logoSrc} size={80} loading="eager" />
           <button
             type="button"
@@ -122,7 +122,7 @@ function PageIdentity({
           />
         </Field>
         <Field label="Page URL" hint="3-30 letters, numbers, hyphens">
-          <div className="flex h-10 items-center rounded-md border border-border pl-3 text-sm text-muted transition-colors focus-within:border-ring">
+          <div className="flex h-10 items-center rounded-md border border-line-control shadow-(--elev-control) hover:border-line-control-hover pl-3 text-sm text-muted transition-[border-color,box-shadow] focus-within:border-ring">
             <span>/company/</span>
             <input
               required
@@ -191,7 +191,7 @@ export function CompanyHeader({ company: c }: { company: Company }) {
 
   return (
     <>
-      <header className="sticky top-14 sm:top-0 z-10 flex h-14 items-center gap-4 border-b border-border bg-background/80 px-4 backdrop-blur">
+      <header className="sticky top-14 sm:top-0 z-10 flex h-14 items-center gap-4 border-b border-border bg-background px-4">
         <BackButton />
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-sm font-medium leading-tight">{c.name}</h1>
@@ -206,7 +206,7 @@ export function CompanyHeader({ company: c }: { company: Company }) {
         </div>
         <div className="px-4">
           <div className="flex items-end justify-between gap-3">
-            <div className="-mt-10 rounded-lg border-4 border-background bg-background">
+            <div className="-mt-10 rounded-xl border-4 border-background bg-background">
               <CompanyLogo name={c.name} src={c.logoUrl} size={80} loading="eager" />
             </div>
             <div className="flex flex-wrap justify-end gap-2 pt-3">
@@ -400,7 +400,7 @@ export function CompanyForm({ company: c }: { company?: Company }) {
 
   return (
     <form onSubmit={submit} onChange={() => setDirty(true)} className="space-y-4 pb-8">
-      <header className="sticky top-14 sm:top-0 z-10 flex h-14 items-center gap-4 border-b border-border bg-background/80 px-4 backdrop-blur">
+      <header className="sticky top-14 sm:top-0 z-10 flex h-14 items-center gap-4 border-b border-border bg-background px-4">
         <Link href={back} onClick={leave} aria-label="Back" className={backBtn}>
           <Icon d={icons.back} size={18} />
         </Link>
@@ -578,7 +578,7 @@ export function AdminList({ company, admins, viewerId }: { company: Company; adm
           Admins edit the page and post as the company. Keep at least two, like LinkedIn recommends.
         </p>
       </div>
-      <ul className="divide-y divide-border rounded-lg border border-border">
+      <ul className="divide-y divide-border rounded-xl border border-border">
         {admins.map((a) => (
           <li key={a.id} className="flex items-center gap-3 px-3 py-2">
             <Avatar name={a.name} src={a.imageUrl ?? undefined} size={32} />

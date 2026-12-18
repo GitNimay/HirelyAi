@@ -460,7 +460,7 @@ function SystemCheck({ rejoin, onDone }: { rejoin: boolean; onDone: () => void }
           autoPlay
           muted
           playsInline
-          className="aspect-video w-full -scale-x-100 rounded-lg border border-border bg-surface object-cover sm:aspect-[3/4]"
+          className="aspect-video w-full -scale-x-100 rounded-xl border border-border bg-surface object-cover sm:aspect-[3/4]"
           aria-label="Camera preview"
         />
       </div>
@@ -600,7 +600,7 @@ function Consent({ company, onDone, onBack }: { company: string; onDone: () => v
           type="checkbox"
           checked={a}
           onChange={(e) => setA(e.target.checked)}
-          className="mt-0.5 size-4 shrink-0 accent-foreground"
+          className="mt-0.5 size-4 shrink-0"
         />
         <span>I agree to be interviewed by an AI interviewer and to the recording described above.</span>
       </label>
@@ -609,7 +609,7 @@ function Consent({ company, onDone, onBack }: { company: string; onDone: () => v
           type="checkbox"
           checked={b}
           onChange={(e) => setB(e.target.checked)}
-          className="mt-0.5 size-4 shrink-0 accent-foreground"
+          className="mt-0.5 size-4 shrink-0"
         />
         <span>I&apos;ll take the interview myself, without help from other people or tools.</span>
       </label>
@@ -1089,7 +1089,7 @@ function Room({
             )}
             <button
               type="button"
-              className="inline-flex h-8 items-center rounded-lg border border-danger/40 px-3.5 font-medium text-danger transition-colors outline-none hover:bg-danger/10 focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex h-8 items-center rounded-md border border-danger/40 px-3.5 font-medium text-danger transition-colors outline-none hover:bg-danger/10 focus-visible:ring-2 focus-visible:ring-ring"
               onClick={async () =>
                 (await ask({
                   title: "End the interview now?",
@@ -1139,7 +1139,7 @@ function Room({
                   </div>
                   <motion.span
                     {...tile}
-                    className="absolute bottom-2.5 left-2.5 flex items-center gap-1.5 rounded-full bg-surface-hover px-2.5 py-1 text-xs font-medium"
+                    className="absolute bottom-2.5 left-2.5 flex items-center gap-1.5 rounded-sm bg-surface-hover px-2.5 py-1 text-xs font-medium"
                   >
                     <span
                       className={`size-1.5 rounded-full ${agent === "speaking" ? "bg-success" : "bg-muted"}`}
@@ -1182,7 +1182,7 @@ function Room({
                   />
                   <motion.span
                     {...tile}
-                    className="absolute bottom-2.5 left-2.5 rounded-full bg-surface/90 px-2.5 py-1 text-xs font-medium"
+                    className="absolute bottom-2.5 left-2.5 rounded-sm bg-surface/90 px-2.5 py-1 text-xs font-medium"
                   >
                     You
                   </motion.span>
@@ -1193,7 +1193,7 @@ function Room({
                     aria-pressed={!micOn}
                     aria-label={micOn ? "Mute microphone" : "Unmute microphone"}
                     title={micOn ? "Mute" : "Unmute: the interviewer can't hear you"}
-                    className={`absolute right-2.5 bottom-2.5 flex size-8 items-center justify-center rounded-full shadow-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring ${micOn ? "bg-surface text-foreground hover:bg-surface-hover" : "bg-danger text-white"}`}
+                    className={`absolute right-2.5 bottom-2.5 flex size-8 items-center justify-center rounded-md shadow-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring ${micOn ? "bg-surface text-foreground hover:bg-surface-hover" : "bg-danger text-white"}`}
                   >
                     <Icon d={micOn ? icons.mic : MIC_OFF} size={15} />
                   </motion.button>
@@ -1536,7 +1536,7 @@ function TextChat({
         {chat.map((l, i) => (
           <li
             key={i}
-            className={`max-w-[80%] rounded-lg px-3 py-2 text-sm ${l.role === "agent" ? "bg-surface" : "ml-auto border border-border"}`}
+            className={`max-w-[80%] rounded-xl px-3 py-2 text-sm ${l.role === "agent" ? "bg-surface" : "ml-auto border border-border"}`}
           >
             {l.text}
           </li>
@@ -1558,7 +1558,7 @@ function TextChat({
           maxLength={2000}
           placeholder="Type your answer"
           aria-label="Your answer"
-          className="h-10 flex-1 rounded-md border border-border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-10 flex-1 rounded-md border border-line-control shadow-(--elev-control) hover:border-line-control-hover bg-background px-3 text-sm font-medium outline-none focus:border-ring"
         />
         <button type="submit" className={primary}>
           Send
@@ -1589,7 +1589,7 @@ function PauseOverlay({ reason }: { reason: string }) {
       role="alertdialog"
       aria-modal
       aria-labelledby="pause-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-background/90 p-4 backdrop-blur"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-background p-4"
     >
       <div className="w-full max-w-sm space-y-4 border border-border bg-background p-6 text-center">
         <h2 id="pause-title" className="font-display text-xl font-normal">

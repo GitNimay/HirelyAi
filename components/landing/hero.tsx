@@ -119,13 +119,13 @@ function Phone() {
           </div>
 
           {/* Phone top bar (app/dashboard/layout.tsx) */}
-          <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-background/80 px-4 backdrop-blur">
+          <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-4">
             <span className="flex items-center gap-2">
               <LogoMark size={20} still className="size-5" />
               <span className="text-sm font-medium tracking-tight">Hirely AI</span>
             </span>
             <span className="flex items-center gap-2">
-              <span className={`${btnPrimary} h-8 max-sm:h-8 gap-1 rounded-full px-3`}>
+              <span className={`${btnPrimary} h-8 max-sm:h-8 gap-1 px-3`}>
                 <Icon d={icons.plus} size={16} className="size-4" />
                 Post
               </span>
@@ -139,7 +139,7 @@ function Phone() {
 
           {/* Job page, as an applicant sees it (components/jobs.tsx) */}
           <div className="min-h-0 flex-1 overflow-hidden">
-            <header className="border-b border-border bg-background/80">
+            <header className="border-b border-border bg-background">
               <div className="flex h-12 items-center justify-between px-4">
                 <span className="text-sm font-medium">Jobs</span>
                 <span className={`${btnOutline} h-8 max-sm:h-8`}>
@@ -155,7 +155,7 @@ function Phone() {
                   >
                     <span className="relative flex h-full items-center">
                       {t}
-                      {i === 0 && <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-link" />}
+                      {i === 0 && <span className="absolute inset-x-0 bottom-0 h-0.5 bg-link" />}
                     </span>
                   </span>
                 ))}
@@ -201,7 +201,7 @@ function Phone() {
                   Share
                 </span>
               </div>
-              <section className="hp-iv space-y-3 rounded-lg border border-border p-3 text-sm">
+              <section className="hp-iv space-y-3 rounded-xl border border-border p-3 text-sm">
                 <div className="min-w-0">
                   <p className="font-medium">Voice interview</p>
                   <p className="text-xs text-muted">3 questions · 5 min · Open until Dec 18, 2026, 6:00 PM</p>
@@ -240,7 +240,7 @@ function Phone() {
                 <span className="relative flex">
                   <Icon d={icon} size={20} className="size-5" />
                   {slug === "notifications" && (
-                    <span className="hp-iv absolute -top-[1.9cqw] -right-[2.4cqw] h-[4.3cqw] min-w-[4.3cqw] rounded-full bg-danger px-[1cqw] text-center text-[2.9cqw] leading-[4.3cqw] font-medium text-background">
+                    <span className="hp-iv absolute -top-[1.9cqw] -right-[2.4cqw] h-[4.3cqw] min-w-[4.3cqw] rounded-[1cqw] bg-danger px-[1cqw] text-center text-[2.9cqw] leading-[4.3cqw] font-medium text-background">
                       1
                     </span>
                   )}

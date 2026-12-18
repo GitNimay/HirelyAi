@@ -156,7 +156,7 @@ export function McqTest({
                 aria-checked={on}
                 disabled={busy}
                 onClick={() => pick(i)}
-                className={`flex w-full items-start gap-3 rounded-lg border px-3.5 py-3 text-left text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring ${on ? "border-foreground bg-surface" : "border-border hover:bg-surface-hover"}`}
+                className={`flex w-full items-start gap-3 rounded-xl border px-3.5 py-3 text-left text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring ${on ? "border-foreground bg-surface" : "border-border hover:bg-surface-hover"}`}
               >
                 <span
                   className={`flex size-6 shrink-0 items-center justify-center rounded-md border text-xs font-medium ${on ? "border-foreground bg-foreground text-background" : "border-border text-muted"}`}

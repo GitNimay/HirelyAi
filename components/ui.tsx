@@ -127,33 +127,35 @@ export type IconDef = keyof typeof set;
 /** `icons.home` is "home": call sites keep reading `<Icon d={icons.home} />`. */
 export const icons = Object.fromEntries(Object.keys(set).map((k) => [k, k])) as { [K in IconDef]: K };
 
-// A quick ease-out, a press that sinks, icons thicken on hover. Focus uses the global :focus-visible outline.
-// On phones the 32px height grows to a 40px tap target (max-sm: is phone-only, so desktop is unchanged).
+// Quartz button: 6px corners, the label role (14px, weight 400), a 120ms step ease and a 0.98 press.
+// Focus uses the global :focus-visible outline. On phones the 32px height grows to a 40px tap target
+// (max-sm: is phone-only, so desktop is unchanged).
 export const btn =
-  "inline-flex h-8 max-sm:h-10 shrink-0 select-none items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-[background-color,color,box-shadow,transform,scale,opacity] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:duration-75 motion-safe:active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 [&_svg]:transition-[stroke-width] [&_svg]:duration-100 hover:[&_svg]:stroke-[2.25]";
-// Texture look (cult-ui texture-button), see tx-* in globals.css. Ghost stays flat for toolbar/icon actions.
+  "inline-flex h-8 max-sm:h-10 shrink-0 select-none items-center justify-center gap-1.5 rounded-md px-3 text-sm font-medium whitespace-nowrap transition-[background-color,color,box-shadow,scale,opacity] duration-[120ms] ease-(--ease-step) active:duration-[60ms] motion-safe:active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 [&_svg]:shrink-0";
+// Quartz keys, see tx-* in globals.css. Ghost stays flat for toolbar/icon actions.
 export const btnPrimary = `${btn} tx-primary`;
 export const btnOutline = `${btn} tx-secondary`;
-export const btnGhost = `${btn} text-muted hover:bg-surface-hover hover:text-foreground active:bg-surface`;
+export const btnGhost = `${btn} text-muted hover:bg-surface-hover hover:text-foreground active:bg-surface-pressed`;
 export const btnDanger = `${btn} tx-danger`;
 /** Phones: a header's labelled outline action ("+ Post a job") folds to a quiet round 40px icon button, flush with
  *  the header's edge. Pair with a label wrapped in `<span className="max-sm:sr-only">`. Wider screens are untouched. */
 export const phoneIconAction =
-  "max-sm:-mr-2.5 max-sm:size-10 max-sm:rounded-full max-sm:px-0 max-sm:bg-none! max-sm:shadow-none! max-sm:hover:bg-surface-hover max-sm:[&_svg]:size-5";
-/** Phones: an inline action beside content (Follow, Connect, Accept, Edit profile) is a quiet 36px pill, like the
- *  Follow pills in X and Threads, with an invisible hit area that keeps the tap target at 44px. Merge with `cn()` so it
- *  wins over `btn`'s phone height. Wider screens are untouched. */
+  "max-sm:-mr-2.5 max-sm:size-10 max-sm:rounded-md max-sm:px-0 max-sm:bg-none! max-sm:shadow-none! max-sm:hover:bg-surface-hover max-sm:[&_svg]:size-5";
+/** Phones: an inline action beside content (Follow, Connect, Accept, Edit profile) is a quiet 36px button with an
+ *  invisible hit area that keeps the tap target at 44px. Merge with `cn()` so it wins over `btn`'s phone height.
+ *  Wider screens are untouched. */
 export const phoneCompact =
-  "max-sm:relative max-sm:h-9 max-sm:rounded-full max-sm:px-4 max-sm:before:absolute max-sm:before:-inset-y-1 max-sm:before:inset-x-0 max-sm:before:content-['']";
+  "max-sm:relative max-sm:h-9 max-sm:px-4 max-sm:before:absolute max-sm:before:-inset-y-1 max-sm:before:inset-x-0 max-sm:before:content-['']";
 /** Form controls are 40px (Geist medium); toolbar and inline buttons stay 32px on desktop (`btn`, 40px on phones). */
 export const btnLg = "h-10 px-4";
 /** Icon-only back button in sticky page headers: 32px target, optically aligned to the header's padding. */
 export const backBtn =
-  "-ml-1.5 max-sm:-ml-2.5 flex size-8 max-sm:size-10 shrink-0 items-center justify-center rounded-md text-muted outline-none transition-[background-color,color,transform,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-surface hover:text-foreground motion-safe:active:scale-[0.94] focus-visible:ring-2 focus-visible:ring-ring [&_svg]:transition-[stroke-width] hover:[&_svg]:stroke-[2.25]";
+  "-ml-1.5 max-sm:-ml-2.5 flex size-8 max-sm:size-10 shrink-0 items-center justify-center rounded-md text-muted transition-[background-color,color,scale] duration-[120ms] ease-(--ease-step) hover:bg-surface-hover hover:text-foreground active:bg-surface-pressed active:duration-[60ms] motion-safe:active:scale-[0.98]";
 /** One row in a dropdown menu (see Menu in kit.tsx). */
-// No hover fill: Menu's fluid highlight slides under the rows (hence `relative`, to paint above it)
+// Quartz menu row: 4px corners, the label role. No hover fill: Menu's fluid highlight slides under the rows
+// (hence `relative`, to paint above it), and it follows keyboard focus too, so the row draws no outline.
 export const menuItem =
-  "dd-item relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 max-sm:py-2.5 text-left outline-none";
+  "dd-item relative flex w-full items-center gap-2.5 rounded-sm px-2.5 py-2 max-sm:py-2.5 text-left font-medium outline-none";
 
 // Fixed locale, so the server's render and the browser's hydration agree on the separator
 const grouped = new Intl.NumberFormat("en-US");
@@ -217,7 +219,7 @@ export function Avatar({
     />
   ) : (
     <span
-      className="flex shrink-0 items-center justify-center rounded-full bg-surface-hover text-xs font-medium text-muted"
+      className="flex shrink-0 items-center justify-center rounded-full bg-background text-xs font-medium text-foreground shadow-[inset_0_0_0_1px_var(--line-control)]"
       style={{ width: size, height: size }}
     >
       {initials}

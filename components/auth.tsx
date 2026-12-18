@@ -30,14 +30,14 @@ const navigate: SetActiveNavigate = ({ decorateUrl }) => window.location.assign(
 
 /* ---------- Shared UI ---------- */
 
-// Phones: 44px pills and fields (the platform tap size, 16px text so iOS never zooms), the X / Threads sign-in look
+// Phones: 44px buttons and fields (the platform tap size, 16px text so iOS never zooms)
 const btn =
-  "flex h-10 w-full items-center justify-center gap-2 rounded-lg text-sm font-medium max-sm:h-11 max-sm:rounded-full max-sm:text-[15px] transition-[box-shadow,transform,scale] duration-150 motion-safe:active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60";
-// Texture look, same tx-* utilities as the app's buttons (globals.css)
+  "flex h-10 w-full items-center justify-center gap-2 rounded-md text-sm font-medium max-sm:h-11 max-sm:text-[15px] transition-[background-color,box-shadow,scale] duration-[120ms] ease-(--ease-step) motion-safe:active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60";
+// Quartz keys, same tx-* utilities as the app's buttons (globals.css)
 const btnSecondary = `${btn} relative tx-secondary`;
 const btnPrimary = `${btn} tx-primary`;
 const input =
-  "h-10 w-full rounded-lg border border-border bg-surface px-3 text-base max-sm:h-11 max-sm:rounded-xl max-sm:px-4 text-foreground placeholder:text-muted outline-none transition-shadow focus:border-ring focus:ring-1 focus:ring-ring sm:text-sm";
+  "h-10 w-full rounded-md border border-line-control shadow-(--elev-control) hover:border-line-control-hover bg-surface px-3 text-base font-medium max-sm:h-11 max-sm:px-4 text-foreground placeholder:text-muted outline-none focus:border-ring sm:text-sm";
 
 /** Under the sign-in / sign-up footers: back to the landing page. */
 const homeLink = (
@@ -115,7 +115,7 @@ export function Shell({
             <Loading label={busy}>
               <div className="space-y-3">
                 {times(3, (i) => (
-                  <Skeleton key={i} className="h-10 max-sm:h-11 max-sm:rounded-full" />
+                  <Skeleton key={i} className="h-10 max-sm:h-11" />
                 ))}
               </div>
               <div className="my-6 flex items-center gap-3 text-xs uppercase text-muted">
@@ -124,8 +124,8 @@ export function Shell({
                 <span className="h-px flex-1 bg-border" />
               </div>
               <div className="space-y-3">
-                <Skeleton className="h-10 max-sm:h-11 max-sm:rounded-xl" />
-                <Skeleton className="h-10 max-sm:h-11 max-sm:rounded-full" />
+                <Skeleton className="h-10 max-sm:h-11" />
+                <Skeleton className="h-10 max-sm:h-11" />
               </div>
             </Loading>
           )}
@@ -306,7 +306,7 @@ function AuthBody({
 }
 
 const LastUsed = () => (
-  <span className="absolute right-3 rounded-full border border-current/20 px-2 py-0.5 text-xs font-normal opacity-70">
+  <span className="absolute right-3 rounded-sm border border-current/20 px-2 py-0.5 text-xs font-normal opacity-70">
     Last used
   </span>
 );

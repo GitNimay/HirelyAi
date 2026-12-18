@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { STATUSES, type Status } from "@/lib/resume-fields";
 
 export const input =
-  "h-10 w-full rounded-md border bg-transparent px-3 text-base text-foreground placeholder:text-muted outline-none transition-colors duration-150 focus:border-ring disabled:opacity-50 sm:text-sm";
+  "h-10 w-full rounded-md border bg-transparent px-3 text-base font-medium text-foreground shadow-(--elev-control) placeholder:text-muted outline-none transition-colors duration-150 focus:border-ring disabled:opacity-50 sm:text-sm";
 
 /** One labelled control. `bad` outlines it and says why. */
 export function F({
@@ -41,7 +41,7 @@ export function StatusPicker({ value, onChange }: { value: Status; onChange: (s:
     <div
       role="radiogroup"
       aria-label="Current status"
-      className="grid grid-cols-3 gap-1 rounded-lg border border-border p-1"
+      className="grid grid-cols-3 gap-1 rounded-md border border-border p-1"
     >
       {(Object.keys(STATUSES) as Status[]).map((s) => (
         <button
@@ -50,7 +50,7 @@ export function StatusPicker({ value, onChange }: { value: Status; onChange: (s:
           role="radio"
           aria-checked={value === s}
           onClick={() => onChange(s)}
-          className={`min-h-10 rounded-md px-1.5 py-1 text-sm transition-colors duration-150 sm:h-8 sm:min-h-0 sm:px-0 sm:py-0 outline-none focus-visible:ring-2 focus-visible:ring-ring ${value === s ? "bg-foreground font-medium text-background" : "text-muted hover:bg-surface-hover hover:text-foreground"}`}
+          className={`min-h-10 rounded-sm px-1.5 py-1 text-sm transition-colors duration-150 sm:h-8 sm:min-h-0 sm:px-0 sm:py-0 outline-none focus-visible:ring-2 focus-visible:ring-ring ${value === s ? "bg-foreground font-medium text-background" : "text-muted hover:bg-surface-hover hover:text-foreground"}`}
         >
           {STATUSES[s]}
         </button>

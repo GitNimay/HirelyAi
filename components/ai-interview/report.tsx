@@ -305,7 +305,7 @@ export function AiReportView({ data, shareKey }: { data: AiReportData; shareKey?
               <ScoreRing score={ai.overall} />
               {ai.recommendation && (
                 <p
-                  className={`inline-flex h-7 items-center gap-1.5 rounded-full border border-border px-3 text-sm font-medium ${REC_TONE[ai.recommendation]}`}
+                  className={`inline-flex h-7 items-center gap-1.5 rounded-sm border border-border px-3 text-sm font-medium ${REC_TONE[ai.recommendation]}`}
                 >
                   <Icon
                     d={ai.recommendation === "strong_hire" || ai.recommendation === "hire" ? icons.check : icons.close}
@@ -535,7 +535,7 @@ function TopBar({
   }
 
   return (
-    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 border-b border-border bg-background/90 px-4 backdrop-blur sm:px-6 print:hidden">
+    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 border-b border-border bg-background px-4 sm:px-6 print:hidden">
       <Link
         href={data.access === "owner" ? `/dashboard/jobs/${data.jobId}/applicants/${data.applicantId}` : "/"}
         className="flex min-w-0 items-center gap-2.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -615,7 +615,7 @@ function ShareDialog({
                 value={url}
                 aria-label="Share link"
                 onFocus={(e) => e.currentTarget.select()}
-                className="h-10 min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="h-10 min-w-0 flex-1 rounded-md border border-line-control shadow-(--elev-control) hover:border-line-control-hover bg-surface px-3 text-sm font-medium outline-none focus:border-ring"
               />
               <button
                 type="button"
@@ -688,7 +688,7 @@ function Timeline({
   return (
     <div
       ref={onSeek ? barRef : undefined}
-      className={`relative h-9 overflow-hidden rounded-lg border border-border ${onSeek ? "cursor-pointer" : ""}`}
+      className={`relative h-9 overflow-hidden rounded-md border border-border ${onSeek ? "cursor-pointer" : ""}`}
       role={onSeek ? "slider" : "img"}
       aria-label="Interview timeline"
       {...(onSeek && {
@@ -767,14 +767,14 @@ function Recording({
         full &&
         data.segments.length > 0 && (
           <div className="flex items-center gap-1">
-            <div className="flex rounded-full border border-border p-0.5" role="tablist" aria-label="Recording">
+            <div className="flex rounded-md border border-border p-0.5" role="tablist" aria-label="Recording">
               {(["cam", "screen"] as const).map((k) => (
                 <button
                   key={k}
                   type="button"
                   role="tab"
                   aria-selected={track === k}
-                  className={`h-7 rounded-full px-3 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring ${track === k ? "bg-surface font-medium text-foreground" : "text-muted hover:text-foreground"}`}
+                  className={`h-7 rounded-sm px-3 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring ${track === k ? "bg-surface font-medium text-foreground" : "text-muted hover:text-foreground"}`}
                   onClick={() => setTrack(k)}
                 >
                   {k === "cam" ? "Camera" : "Screen"}
@@ -976,7 +976,7 @@ function Coding({ data, start }: { data: AiReportData; start: number }) {
                 {p.visible.length > 0 && !(p.env && ENVS[p.env].grade === "checks") && (
                   <div className="grid gap-3 sm:grid-cols-2 print:grid-cols-2">
                     {p.visible.slice(0, 2).map((x, j) => (
-                      <div key={j} className="rounded-lg bg-surface p-3">
+                      <div key={j} className="rounded-xl bg-surface p-3">
                         <p className="mb-1 text-xs text-muted">Example {j + 1}</p>
                         <pre className="font-mono text-xs whitespace-pre-wrap">{x.input}</pre>
                         <p className="mt-2 mb-1 text-xs text-muted">Expected</p>
@@ -998,7 +998,7 @@ function Coding({ data, start }: { data: AiReportData; start: number }) {
                       r && (
                         <p
                           key={r.suite}
-                          className={`inline-flex h-7 items-center gap-1.5 rounded-full border border-border px-3 text-xs ${r.passed === r.total ? "text-success" : "text-danger"}`}
+                          className={`inline-flex h-7 items-center gap-1.5 rounded-sm border border-border px-3 text-xs ${r.passed === r.total ? "text-success" : "text-danger"}`}
                         >
                           <Icon d={r.passed === r.total ? icons.check : icons.close} size={13} />
                           <span className="font-medium tabular-nums">
@@ -1035,7 +1035,7 @@ function Coding({ data, start }: { data: AiReportData; start: number }) {
                   </ul>
                 )}
                 {(vis?.error || hid?.error) && (
-                  <pre className="max-h-40 overflow-auto rounded-lg bg-surface p-3 font-mono text-xs whitespace-pre-wrap text-danger">
+                  <pre className="max-h-40 overflow-auto rounded-xl bg-surface p-3 font-mono text-xs whitespace-pre-wrap text-danger">
                     {(hid?.error || vis?.error)!.slice(0, 1200)}
                   </pre>
                 )}
@@ -1186,7 +1186,7 @@ function Transcript({
       <FluidList
         as="ol"
         selector="[data-line]"
-        highlight="rounded-lg bg-surface light:bg-surface-hover"
+        highlight="rounded-md bg-surface light:bg-surface-hover"
         className="max-h-[70dvh] space-y-1 overflow-y-auto p-3 text-sm"
       >
         {rows.map((l, i) => {
@@ -1211,7 +1211,7 @@ function Transcript({
                   type="button"
                   onClick={() => onSeek(l.at)}
                   data-line
-                  className="relative block w-full rounded-lg px-2 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="relative block w-full rounded-md px-2 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {body}
                 </button>
@@ -1250,12 +1250,12 @@ function EvidenceList({ items, start, onSeek }: { items: Evidence[]; start: numb
               <button
                 type="button"
                 onClick={() => onSeek(e.at)}
-                className="w-full rounded-lg border border-border px-3 py-2 text-left hover:bg-surface-hover"
+                className="w-full rounded-xl border border-border px-3 py-2 text-left hover:bg-surface-hover"
               >
                 {body}
               </button>
             ) : (
-              <div className="rounded-lg border border-border px-3 py-2">{body}</div>
+              <div className="rounded-xl border border-border px-3 py-2">{body}</div>
             )}
           </li>
         );
@@ -1364,7 +1364,7 @@ function Decision({ data }: { data: AiReportData }) {
           {Object.entries(DECISIONS).map(([k, label]) => (
             <label
               key={k}
-              className={`flex h-9 cursor-pointer items-center gap-2 rounded-full border px-4 text-sm has-focus-visible:ring-2 has-focus-visible:ring-ring ${value === k ? "border-foreground bg-surface font-medium" : "border-border"}`}
+              className={`flex h-9 cursor-pointer items-center gap-2 rounded-md border px-4 text-sm font-medium has-focus-visible:ring-2 has-focus-visible:ring-ring ${value === k ? "border-foreground bg-surface" : "border-line-control hover:border-line-control-hover"}`}
             >
               <input
                 type="radio"

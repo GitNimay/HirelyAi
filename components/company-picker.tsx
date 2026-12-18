@@ -37,7 +37,7 @@ export function CompanyPicker({
   return (
     <div className="relative">
       <div
-        className={`flex h-10 items-center gap-2 rounded-md border px-2 transition-colors focus-within:border-ring ${invalid ? "border-danger" : "border-border"}`}
+        className={`flex h-10 items-center gap-2 rounded-md border px-2 shadow-(--elev-control) transition-[border-color,box-shadow] focus-within:border-ring ${invalid ? "border-danger" : "border-line-control hover:border-line-control-hover"}`}
       >
         <CompanyLogo name={value || "?"} src={companyId ? logoUrl : null} size={24} />
         <input
@@ -60,7 +60,7 @@ export function CompanyPicker({
           id={listId}
           role="listbox"
           selector="[data-option]"
-          className="absolute inset-x-0 top-11 z-20 max-h-64 overflow-auto rounded-md border border-border bg-background py-1 shadow-lg"
+          className="absolute inset-x-0 top-11 z-20 max-h-64 overflow-auto rounded-xl border border-border bg-background py-1 shadow-(--shadow-pop)"
         >
           {shown.map((h) => (
             <li key={h.id} role="option" aria-selected={h.id === companyId}>

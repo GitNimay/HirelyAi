@@ -164,7 +164,7 @@ export function HookSidebar({
             onBlur: () => setFocusInside(false),
             onClick: () => select(index),
             className: cn(
-              "rounded-lg py-1.5 pl-5 pr-2 text-left text-sm transition-colors duration-150 motion-reduce:transition-none",
+              "rounded-md py-1.5 pl-5 pr-2 text-left text-sm transition-colors duration-150 motion-reduce:transition-none",
               isActive ? "font-medium text-foreground" : "text-muted hover:text-foreground",
             ),
           };

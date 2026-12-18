@@ -17,10 +17,10 @@ export default function NetworkLoading() {
           <Line className="mt-0.5 text-sm" w="55%" />
           <Skeleton className="mt-3 h-3 w-56 max-w-[70%]" />
         </div>
-        <Skeleton className="mt-0.5 h-8 w-24 rounded-full" />
+        <Skeleton className="mt-0.5 h-8 w-24 rounded-md" />
       </header>
-      <div className="sticky top-14 z-10 flex gap-1 border-b border-border bg-background/80 px-4 py-3 backdrop-blur sm:top-0">
-        <span className="flex h-8 items-center rounded-full bg-foreground px-3.5 text-sm font-medium text-background max-sm:h-10">
+      <div className="sticky top-14 z-10 flex gap-1 border-b border-border bg-background px-4 py-3 sm:top-0">
+        <span className="flex h-8 items-center rounded-md bg-foreground px-3.5 text-sm font-medium text-background max-sm:h-10">
           Grow
         </span>
         {["Connections", "Invitations"].map((t) => (
@@ -30,7 +30,7 @@ export default function NetworkLoading() {
         ))}
       </div>
       <div className="px-4 pt-4">
-        <div className="flex h-10 items-center gap-2 rounded-lg border border-transparent bg-surface px-3 text-sm text-muted light:border-border">
+        <div className="flex h-10 items-center gap-2 rounded-md border border-line-control bg-surface px-3 text-sm text-muted shadow-(--elev-control)">
           <Icon d={icons.search} size={16} />
           Search people by name or headline
         </div>
@@ -46,11 +46,11 @@ export default function NetworkLoading() {
           {heading("36%")}
           <div className="grid grid-cols-2 gap-2 px-4 sm:grid-cols-3">
             {times(6, (i) => (
-              <div key={i} className="flex flex-col items-center rounded-lg bg-surface px-3 pb-3 pt-5">
+              <div key={i} className="flex flex-col items-center rounded-xl bg-surface px-3 pb-3 pt-5">
                 <Skeleton className="size-16 rounded-full" />
                 <Line className="mt-3 w-full justify-center text-sm" w="60%" />
                 <Line className="mt-1 w-full justify-center text-sm" w="80%" />
-                <Skeleton className="mt-6 h-8 w-full rounded-lg max-sm:h-10" />
+                <Skeleton className="mt-6 h-8 w-full rounded-md max-sm:h-10" />
               </div>
             ))}
           </div>

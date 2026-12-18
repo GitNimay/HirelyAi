@@ -22,7 +22,7 @@ import { Block, ExperienceItem } from "./resume-view";
 import { backBtn, btnGhost, btnPrimary, Icon, icons } from "./ui";
 
 const area = `${input} h-auto resize-y py-2`;
-const ring = (bad: boolean) => (bad ? "border-danger" : "border-border");
+const ring = (bad: boolean) => (bad ? "border-danger" : "border-line-control hover:border-line-control-hover");
 
 /** Chips you add with Enter or a comma, and remove with × or Backspace. */
 export function Tags({
@@ -53,7 +53,7 @@ export function Tags({
   return (
     <div>
       <div
-        className={`flex min-h-10 flex-wrap items-center gap-1.5 rounded-md border px-2 py-1.5 transition-colors duration-150 focus-within:border-ring ${ring(!!bad)}`}
+        className={`flex min-h-10 flex-wrap items-center gap-1.5 rounded-md border px-2 py-1.5 shadow-(--elev-control) transition-[border-color,box-shadow] duration-150 focus-within:border-ring ${ring(!!bad)}`}
       >
         {value.map((t) => (
           <span key={t} className="inline-flex h-6 items-center gap-1 rounded-md bg-surface-hover pl-2 pr-1 text-xs">
@@ -90,7 +90,7 @@ export function Tags({
               key={s}
               type="button"
               onClick={() => add(s)}
-              className="inline-flex min-h-10 items-center gap-1 rounded-full border border-dashed border-border px-3 text-xs text-muted hover:border-foreground hover:text-foreground sm:h-6 sm:min-h-0 sm:px-2"
+              className="inline-flex min-h-10 items-center gap-1 rounded-md border border-dashed border-border px-3 text-xs text-muted hover:border-foreground hover:text-foreground sm:h-6 sm:min-h-0 sm:px-2"
             >
               <Icon d={icons.plus} size={11} />
               {s}
@@ -143,7 +143,7 @@ function Section({
 /** A removable card for one list entry. */
 function Entry({ label, onRemove, children }: { label: string; onRemove: () => void; children: ReactNode }) {
   return (
-    <div className="relative grid gap-3 rounded-lg border border-border bg-surface/50 p-4 pr-10 max-sm:bg-transparent sm:grid-cols-2">
+    <div className="relative grid gap-3 rounded-xl border border-border bg-surface/50 p-4 pr-10 max-sm:bg-transparent sm:grid-cols-2">
       <button
         type="button"
         aria-label={`Remove ${label}`}
@@ -219,7 +219,7 @@ const ExperienceRow = memo(function ExperienceRow({
           type="checkbox"
           checked={e.current}
           onChange={(ev) => onPatch(i, { current: ev.target.checked, end: "" })}
-          className="size-4 accent-[var(--foreground)]"
+          className="size-4"
         />
         I currently work here
       </label>
@@ -594,7 +594,7 @@ export function ResumeForm({ initial }: { initial: Resume }) {
 
   return (
     <form onSubmit={save} noValidate className="pb-8">
-      <header className="sticky top-14 z-10 flex h-14 items-center gap-4 border-b border-border bg-background/80 px-4 backdrop-blur sm:top-0">
+      <header className="sticky top-14 z-10 flex h-14 items-center gap-4 border-b border-border bg-background px-4 sm:top-0">
         <button
           type="button"
           aria-label="Back"
@@ -798,7 +798,7 @@ function ExperienceDialog({
             type="checkbox"
             checked={e.current}
             onChange={(ev) => set({ current: ev.target.checked, end: "" })}
-            className="size-4 accent-[var(--foreground)]"
+            className="size-4"
           />
           I currently work here
         </label>

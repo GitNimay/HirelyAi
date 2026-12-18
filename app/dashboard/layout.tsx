@@ -36,7 +36,7 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
     <>
       {/* Phone app bar (X-style): your avatar opens the account menu, the mark sits centred. It slides away while
           you read and returns on the first scroll up (PhoneChrome). No hairline: the page header below closes the block. */}
-      <header className="app-bar sticky top-0 z-20 grid h-14 shrink-0 grid-cols-[1fr_auto_1fr] items-center bg-background/85 px-4 backdrop-blur-xl backdrop-saturate-150 sm:hidden">
+      <header className="app-bar sticky top-0 z-20 grid h-14 shrink-0 grid-cols-[1fr_auto_1fr] items-center bg-background px-4 sm:hidden">
         <AccountMenu compact name={name} email={email} imageUrl={me?.imageUrl} />
         <Link
           href="/dashboard"

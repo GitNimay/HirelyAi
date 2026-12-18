@@ -15,7 +15,7 @@
   --danger: #ff6166;
   --success: #34d399;
   --primary-hover: #ffffff;
-  --shadow-pop: 0 12px 32px rgb(0 0 0 / 0.35);
+  --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23161616' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8.5 6.75 11 12 5'/%3E%3C/svg%3E"); /* Quartz checkbox tick, in the paper color */
   color-scheme: dark;
 }
 
@@ -33,7 +33,7 @@
   --danger: #d93036;
   --success: #059669;
   --primary-hover: #3a3a36;
-  --shadow-pop: 0 8px 24px rgb(28 28 25 / 0.08), 0 1px 3px rgb(28 28 25 / 0.06);
+  --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23f7f7f4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8.5 6.75 11 12 5'/%3E%3C/svg%3E");
   color-scheme: light;
 }
 @media (prefers-color-scheme: light) {
@@ -50,9 +50,25 @@
     --danger: #d93036;
     --success: #059669;
     --primary-hover: #3a3a36;
-    --shadow-pop: 0 8px 24px rgb(28 28 25 / 0.08), 0 1px 3px rgb(28 28 25 / 0.06);
+    --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23f7f7f4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8.5 6.75 11 12 5'/%3E%3C/svg%3E");
     color-scheme: light;
   }
+}
+
+/* Quartz treatments (design.how/systems/quartz), built from the palette above so both themes keep their colors.
+   Controls get a stronger edge than rows, sit a pixel above the page, and overlays lift with one short shadow.
+   light-dark() follows the color-scheme each theme block sets. */
+:root {
+  --line-control: color-mix(in oklab, var(--foreground) 16%, transparent);
+  --line-control-hover: color-mix(in oklab, var(--foreground) 32%, transparent);
+  --surface-pressed: color-mix(in oklab, var(--foreground) 8%, transparent);
+  --surface-frame: color-mix(in oklab, var(--surface) 55%, var(--background)); /* dialog shell */
+  --elev-control: 0 1px 2px -1px light-dark(rgb(28 28 25 / 0.12), rgb(0 0 0 / 0.36));
+  --elev-thumb:
+    0 0 0 1px light-dark(transparent, color-mix(in oklab, var(--foreground) 16%, transparent)),
+    0 1px 2px light-dark(rgb(28 28 25 / 0.1), rgb(0 0 0 / 0.3));
+  --shadow-pop: 0 12px 24px -12px light-dark(rgb(28 28 25 / 0.2), rgb(0 0 0 / 0.6));
+  --ease-step: cubic-bezier(0.2, 0, 0, 1);
 }
 
 /* `light:` utilities, for the few things that aren't a color token (the logo image) */
@@ -92,6 +108,16 @@
   --color-danger: var(--danger);
   --color-success: var(--success);
   --color-primary-hover: var(--primary-hover);
+  --color-line-control: var(--line-control);
+  --color-line-control-hover: var(--line-control-hover);
+  --color-surface-pressed: var(--surface-pressed);
+  --color-surface-frame: var(--surface-frame);
+  /* Quartz weights: body 340, medium 400, strong 500 (Geist is variable, so these render exactly) */
+  --font-weight-normal: 340;
+  --font-weight-medium: 400;
+  --font-weight-semibold: 500;
+  /* Quartz corners: 4px marks (rounded-sm), 6px controls (rounded-md), 10px frames (rounded-xl) */
+  --radius-xl: 10px;
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
   --font-display: var(--font-geist-sans); /* one family everywhere; kept as an alias for existing classes */
@@ -102,6 +128,17 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans), system-ui, sans-serif;
+}
+/* In the base layer so a font-* utility on the element still wins */
+@layer base {
+  body {
+    font-weight: var(--font-weight-normal);
+  }
+  /* `bolder` from a 340 body only reaches 400; Quartz's strong weight is 500 */
+  b,
+  strong {
+    font-weight: var(--font-weight-semibold);
+  }
 }
 
 /* Mobile: no text inflation when a phone rotates, and no grey flash on tap (buttons draw their own feedback) */
@@ -122,78 +159,135 @@ body {
   }
 }
 
-/* Texture buttons: the look of cult-ui's texture-button (a dark rim, a vertical gradient face and a lit top edge),
-   as single-element utilities so they work on <button>, <Link> and <label> alike. light-dark() follows the
-   color-scheme each theme block sets above, so they track data-theme, not just the OS. */
-@utility tx-primary {
-  color: light-dark(rgb(255 255 255 / 0.92), rgb(0 0 0 / 0.82));
-  background-image: linear-gradient(light-dark(#2a2a2a, #fafafa), light-dark(#000, #e5e5e5));
-  box-shadow:
-    0 0 0 1px light-dark(rgb(0 0 0 / 0.14), #0a0a0a),
-    inset 0 1px 0 light-dark(rgb(255 255 255 / 0.16), #fff),
-    0 1px 2px rgb(0 0 0 / 0.25);
-  &:hover {
-    background-image: linear-gradient(light-dark(#3a3a3a, #f5f5f4), light-dark(#1a1a1a, #d6d3d1));
-  }
-  &:active {
-    background-image: linear-gradient(light-dark(#000, #d6d3d1), light-dark(#000, #d4d4d4));
+/* Quartz checkbox and radio on the native inputs: a paper box with a half-ink edge, a 6px checkbox and a round radio,
+   full ink when checked. Sizes still come from the size-4 on each input. Visually hidden inputs (sr-only) and anything
+   inside the Excalidraw board keep their own look. */
+@layer base {
+  input:is([type="checkbox"], [type="radio"]):not(.sr-only, .excalidraw *) {
+    appearance: none;
+    width: 1rem;
+    height: 1rem;
+    border-radius: 6px;
+    background-color: var(--background);
+    background-position: center;
+    background-repeat: no-repeat;
     box-shadow:
-      0 0 0 1px light-dark(rgb(0 0 0 / 0.14), #0a0a0a),
-      inset 0 1px 2px rgb(0 0 0 / 0.3);
-  }
-}
-@utility tx-secondary {
-  color: var(--foreground);
-  background-image: linear-gradient(light-dark(#fff, #2a2a2a), light-dark(#f7f7f7, #1f1f1f));
-  box-shadow:
-    0 0 0 1px light-dark(rgb(0 0 0 / 0.14), #0a0a0a),
-    inset 0 1px 0 light-dark(#fff, rgb(255 255 255 / 0.08)),
-    0 1px 2px rgb(0 0 0 / 0.15);
-  &:hover {
-    background-image: linear-gradient(light-dark(#fafafa, #363636), light-dark(#efefef, #262626));
-  }
-  &:active {
-    background-image: linear-gradient(light-dark(#ececec, #1f1f1f), light-dark(#f2f2f2, #222));
-    box-shadow:
-      0 0 0 1px light-dark(rgb(0 0 0 / 0.14), #0a0a0a),
-      inset 0 1px 2px rgb(0 0 0 / 0.2);
-  }
-}
-@utility tx-danger {
-  color: #fff;
-  background-image: linear-gradient(#f87171, #e5484d);
-  box-shadow:
-    0 0 0 1px light-dark(rgb(0 0 0 / 0.14), #0a0a0a),
-    inset 0 1px 0 rgb(255 255 255 / 0.28),
-    0 1px 2px rgb(0 0 0 / 0.25);
-  &:hover {
-    background-image: linear-gradient(#fb8a8a, #ef5257);
-  }
-  &:active {
-    background-image: linear-gradient(#e5484d, #dc3a3f);
-    box-shadow:
-      0 0 0 1px light-dark(rgb(0 0 0 / 0.14), #0a0a0a),
-      inset 0 1px 2px rgb(0 0 0 / 0.3);
+      inset 0 0 0 1px color-mix(in oklab, var(--foreground) 50%, transparent),
+      var(--elev-control);
+    cursor: pointer;
+    transition:
+      background-color 120ms var(--ease-step),
+      box-shadow 120ms var(--ease-step);
+    &[type="radio"] {
+      border-radius: 9999px;
+    }
+    &:hover:not(:checked, :disabled) {
+      box-shadow:
+        inset 0 0 0 1px var(--foreground),
+        var(--elev-control);
+    }
+    &:active:not(:disabled, :checked) {
+      background-color: var(--surface-pressed);
+    }
+    &:checked {
+      background-color: var(--foreground);
+    }
+    &[type="checkbox"]:checked {
+      background-image: var(--check-mark);
+      background-size: 12px;
+    }
+    &[type="radio"]:checked {
+      background-image: radial-gradient(circle, var(--background) 3px, transparent 3.5px);
+    }
+    &:disabled {
+      cursor: not-allowed;
+      opacity: 0.4;
+      box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 50%, transparent);
+    }
   }
 }
 
-/* Accent texture: the tx-danger treatment in the theme's blue. The hexes mirror --ring's two theme values
-   (#3b82f6 dark, #2563eb light), pinned exactly as designed — color-mix derivations render lighter and flatter. */
-@utility tx-accent {
-  color: #fff;
-  background-image: linear-gradient(#3b82f6, #2563eb);
+/* Buttons as Quartz keys, as single-element utilities so they work on <button>, <Link> and <label> alike, and never
+   set position (the compose button is `fixed`). Ink is --foreground and paper is --background, so the primary key is
+   dark on light and light on dark. Hover swaps the face; a press sinks the edge and dims the sheen. */
+@utility tx-primary {
+  --key-sheen-line: linear-gradient(90deg, transparent 14%, rgb(255 255 255 / 0.42) 50%, transparent 86%);
+  --key-sheen-gloss: linear-gradient(180deg, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0) 55%);
+  --key-face: linear-gradient(
+    180deg,
+    color-mix(in oklch, var(--foreground) 84%, white),
+    color-mix(in oklch, var(--foreground) 94%, black)
+  );
+  --key-rim: color-mix(in oklch, var(--foreground) 88%, black);
+  color: var(--background);
+  background-image: var(--key-sheen-line), var(--key-sheen-gloss), var(--key-face);
+  background-size:
+    100% 1px,
+    100% 100%,
+    100% 100%;
+  background-position: top;
+  background-repeat: no-repeat;
   box-shadow:
-    0 0 0 1px light-dark(rgb(0 0 0 / 0.14), #0a0a0a),
-    inset 0 1px 0 rgb(255 255 255 / 0.28),
-    0 1px 2px rgb(0 0 0 / 0.25);
+    inset 0 2px 0 -1px rgb(255 255 255 / 0.2),
+    inset 0 -2px 0 -1px rgb(0 0 0 / 0.3),
+    inset 0 0 0 1px var(--key-rim),
+    0 1px 1px light-dark(rgb(28 28 25 / 0.22), rgb(0 0 0 / 0.66)),
+    0 2px 5px -2px light-dark(rgb(28 28 25 / 0.3), rgb(0 0 0 / 0.9));
   &:hover {
-    background-image: linear-gradient(#60a5fa, #3b82f6);
+    --key-face: linear-gradient(
+      180deg,
+      color-mix(in oklch, var(--foreground) 76%, white),
+      color-mix(in oklch, var(--foreground) 90%, white)
+    );
   }
   &:active {
-    background-image: linear-gradient(#2563eb, #1d4fd8);
+    --key-sheen-line: linear-gradient(90deg, transparent 14%, rgb(255 255 255 / 0.17) 50%, transparent 86%);
+    --key-sheen-gloss: linear-gradient(180deg, rgb(255 255 255 / 0.04), rgb(255 255 255 / 0) 55%);
     box-shadow:
-      0 0 0 1px light-dark(rgb(0 0 0 / 0.14), #0a0a0a),
-      inset 0 1px 2px rgb(0 0 0 / 0.3);
+      inset 0 0 0 1px var(--key-rim),
+      inset 0 1px 2px rgb(0 0 0 / 0.42);
+  }
+}
+/* Secondary: a paper key with the control edge, one pixel above the page */
+@utility tx-secondary {
+  --key-edge: var(--line-control);
+  color: var(--foreground);
+  background-color: var(--background);
+  box-shadow:
+    inset 0 0 0 1px var(--key-edge),
+    var(--elev-control);
+  &:hover {
+    --key-edge: var(--line-control-hover);
+    background-image: linear-gradient(
+      color-mix(in oklab, var(--foreground) 3%, transparent),
+      color-mix(in oklab, var(--foreground) 3%, transparent)
+    );
+  }
+  &:active {
+    box-shadow:
+      inset 0 0 0 1px var(--key-edge),
+      inset 0 1px 2px color-mix(in oklab, var(--foreground) 12%, transparent);
+  }
+}
+/* Destructive: Quartz never fills it red; the secondary key with a red edge and red text */
+@utility tx-danger {
+  --key-edge: color-mix(in oklab, var(--danger) 55%, transparent);
+  color: var(--danger);
+  background-color: var(--background);
+  box-shadow:
+    inset 0 0 0 1px var(--key-edge),
+    var(--elev-control);
+  &:hover {
+    --key-edge: var(--danger);
+    background-image: linear-gradient(
+      color-mix(in oklab, var(--foreground) 3%, transparent),
+      color-mix(in oklab, var(--foreground) 3%, transparent)
+    );
+  }
+  &:active {
+    box-shadow:
+      inset 0 0 0 1px var(--key-edge),
+      inset 0 1px 2px color-mix(in oklab, var(--foreground) 12%, transparent);
   }
 }
 
@@ -390,30 +484,19 @@ select option {
   color: var(--foreground);
 }
 
-/* Skeletons (components/skeleton.tsx): a calm pulse on the surface tokens, so both themes match.
+/* Skeletons (components/skeleton.tsx): Quartz holds the shape still, a flat block on the surface tokens (no pulse).
    Regions fade in after 150ms, so fast loads never flash a placeholder. */
 .skeleton {
   display: block;
   border-radius: 0.375rem;
   background-color: var(--surface-hover);
-  animation: skeleton-pulse 1.6s ease-in-out infinite;
 }
 .skeleton-in {
   animation: skeleton-in 150ms ease-out 150ms both;
 }
-@keyframes skeleton-pulse {
-  50% {
-    opacity: 0.55;
-  }
-}
 @keyframes skeleton-in {
   from {
     opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .skeleton {
-    animation: none;
   }
 }
 
@@ -428,63 +511,13 @@ select option {
   );
 }
 
-/* Toast action ("See it", "Again"): a glint sweeps across the label while the icon nudges or spins in step.
-   The base colour comes from currentColor (text-success / text-danger), so it follows the theme. */
-.toast-action {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 4px;
-  font-weight: 600;
-  white-space: nowrap;
+/* Toast (kit.tsx): Quartz's timer, the time left draining along the bottom edge. Matches the 4s dismiss in Feedback. */
+.toast-drain {
+  animation: toast-drain 4000ms linear forwards;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .toast-shimmer {
-    background-image: linear-gradient(
-      100deg,
-      currentColor 35%,
-      color-mix(in oklab, currentColor 45%, white) 50%,
-      currentColor 65%
-    );
-    background-size: 250% 100%;
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
-    animation: toast-sweep 2.4s linear infinite;
-  }
-  .toast-nudge {
-    animation: toast-nudge 2.4s ease-in-out infinite;
-  }
-  .toast-spin {
-    animation: toast-spin 2.4s cubic-bezier(0.5, 0, 0.3, 1) infinite;
-  }
-}
-@keyframes toast-sweep {
-  from {
-    background-position: 100% 0;
-  }
+@keyframes toast-drain {
   to {
-    background-position: -150% 0;
-  }
-}
-@keyframes toast-nudge {
-  0%,
-  60%,
-  100% {
-    transform: translate(0);
-  }
-  70% {
-    transform: translate(2px, -2px);
-  }
-}
-@keyframes toast-spin {
-  0%,
-  55% {
-    transform: rotate(0);
-  }
-  85%,
-  100% {
-    transform: rotate(360deg);
+    scale: 0 1;
   }
 }
 
@@ -839,14 +872,6 @@ html {
     transition-duration: 0s;
   }
 }
-/* Frosted bars fall back to solid where the OS asks for less transparency */
-@media (width < 40rem) and (prefers-reduced-transparency: reduce) {
-  .app-bar,
-  nav[aria-label="Main"] {
-    background-color: var(--background);
-    backdrop-filter: none;
-  }
-}
 
 /* Dialogs (Modal in kit.tsx) become sheets on phones: full width, anchored to the bottom edge, rising on the iOS curve
    over a backdrop that fades in. .sheet-full is nearly full height so the keyboard never covers its top (composer).
@@ -860,7 +885,7 @@ html {
     overflow-y: auto;
     overscroll-behavior: contain;
     border-width: 1px 0 0;
-    border-radius: 1.25rem 1.25rem 0 0;
+    border-radius: 10px 10px 0 0;
     padding-bottom: env(safe-area-inset-bottom);
     transition:
       translate 420ms var(--ease-drawer),

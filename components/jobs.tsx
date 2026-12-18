@@ -259,7 +259,7 @@ export function Jobs({
 
   return (
     <>
-      <header className="sticky top-14 z-10 border-b border-border bg-background/80 backdrop-blur sm:top-0">
+      <header className="sticky top-14 z-10 border-b border-border bg-background sm:top-0">
         <div className="flex h-14 items-center justify-between px-4">
           <h1 className="text-sm font-medium">Jobs</h1>
           <Link href="/dashboard/jobs/post" className={`${btnOutline} ${phoneIconAction} h-10 sm:h-8`}>
@@ -389,7 +389,7 @@ function SearchForm({
       }}
     >
       <div className="flex flex-col gap-2 sm:flex-row">
-        <label className="flex h-10 min-w-0 items-center gap-2 rounded-md border border-border px-3 text-muted focus-within:border-ring sm:flex-[3]">
+        <label className="flex h-10 min-w-0 items-center gap-2 rounded-md border border-line-control shadow-(--elev-control) hover:border-line-control-hover px-3 text-muted transition-[border-color,box-shadow] focus-within:border-ring sm:flex-[3]">
           <Icon d={icons.search} size={16} />
           <input
             type="search"
@@ -400,7 +400,7 @@ function SearchForm({
             className="min-w-0 flex-1 bg-transparent text-base text-foreground placeholder:text-muted outline-none sm:text-sm"
           />
         </label>
-        <label className="flex h-10 min-w-0 items-center gap-2 rounded-md border border-border px-3 text-muted focus-within:border-ring sm:flex-[2]">
+        <label className="flex h-10 min-w-0 items-center gap-2 rounded-md border border-line-control shadow-(--elev-control) hover:border-line-control-hover px-3 text-muted transition-[border-color,box-shadow] focus-within:border-ring sm:flex-[2]">
           <Icon d={icons.pin} size={16} />
           <input
             type="search"
@@ -423,7 +423,7 @@ function SearchForm({
             value={filters[key] ?? ""}
             onChange={(v) => onChange({ ...filters, [key]: v || undefined })}
             options={[{ value: "", label }, ...Object.entries(opts).map(([value, l]) => ({ value, label: l }))]}
-            className={`h-10 rounded-full border px-3 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-8 ${filters[key] ? "border-link bg-link/10 text-foreground" : "border-border bg-background text-muted hover:text-foreground"}`}
+            className={`h-10 rounded-md border px-3 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-8 ${filters[key] ? "border-link bg-link/10 text-foreground" : "border-line-control hover:border-line-control-hover bg-background text-muted hover:text-foreground"}`}
           />
         ))}
         {hasFilters && (
@@ -673,7 +673,7 @@ function JobDetail({
       )}
 
       {canApply && actionsGone && (
-        <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-10 flex gap-2 border-t border-border bg-background/90 px-4 py-3 backdrop-blur sm:hidden">
+        <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-10 flex gap-2 border-t border-border bg-background px-4 py-3 sm:hidden">
           <button type="button" className={`${btnPrimary} ${btnLg} flex-1`} onClick={onApply}>
             Easy Apply
           </button>
@@ -764,7 +764,7 @@ function ApplicantList({
               type="button"
               aria-pressed={stage === s.id}
               onClick={() => setStage(s.id)}
-              className={`inline-flex h-10 items-center gap-1.5 rounded-full border px-3 text-xs transition-colors sm:h-8 outline-none focus-visible:ring-2 focus-visible:ring-ring ${stage === s.id ? "border-link bg-link/10 text-foreground" : "border-border text-muted hover:text-foreground"}`}
+              className={`inline-flex h-10 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors sm:h-8 outline-none focus-visible:ring-2 focus-visible:ring-ring ${stage === s.id ? "border-link bg-link/10 text-foreground" : "border-line-control hover:border-line-control-hover text-muted hover:text-foreground"}`}
             >
               {s.label}
               <span className="tabular-nums">{n}</span>
@@ -777,7 +777,7 @@ function ApplicantList({
               type="checkbox"
               checked={byScore}
               onChange={(e) => setByScore(e.target.checked)}
-              className="size-4 accent-foreground"
+              className="size-4"
             />
             Sort by score
           </label>
@@ -836,7 +836,7 @@ function ApplicantList({
                     value: s,
                     label: s === "viewed" ? "Under review" : STATUSES[s],
                   }))}
-                  className="h-10 shrink-0 rounded-md border border-border bg-surface px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-8"
+                  className="h-10 shrink-0 rounded-md border border-line-control hover:border-line-control-hover bg-surface px-2 text-xs font-medium shadow-(--elev-control) outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-8"
                   panelClassName="left-auto right-0"
                 />
               </div>
@@ -951,7 +951,7 @@ function ApplyDialog({
         {profile ? (
           <ProfileLoaded p={profile} />
         ) : (
-          <p role="alert" className="rounded-md border border-border p-3 text-sm">
+          <p role="alert" className="rounded-xl border border-border p-3 text-sm">
             Finish your profile first: it&apos;s what {job.company} sees.{" "}
             <Link href="/onboarding" className="font-medium text-link hover:underline underline-offset-2">
               Set it up
@@ -983,7 +983,7 @@ function ApplyDialog({
           <span className="text-sm font-medium">
             Resume<span className="font-normal text-muted"> · optional</span>
           </span>
-          <div className="flex items-center gap-3 rounded-md border border-dashed border-border px-3 py-2.5">
+          <div className="flex items-center gap-3 rounded-xl border border-dashed border-border px-3 py-2.5">
             <Icon d={icons.file} size={18} className="text-muted" />
             <span className="min-w-0 flex-1 truncate text-sm">
               {file ? file.name : <span className="text-muted">Attach a PDF alongside your profile</span>}
@@ -1037,7 +1037,7 @@ function ProfileLoaded({ p }: { p: NonNullable<ApplyProfile> }) {
     n(p.counts.skills, "skill"),
   ].filter(Boolean);
   return (
-    <div className="space-y-3 rounded-md border border-border bg-surface p-3">
+    <div className="space-y-3 rounded-xl border border-border bg-surface p-3">
       <p className="flex items-center gap-1.5 text-xs font-medium text-success">
         <Icon d={icons.check} size={14} />
         Profile loaded successfully
@@ -1080,7 +1080,7 @@ function InterviewPanel({ interview: iv, mine }: { interview: NonNullable<Job["i
     setTimeout(() => setCopied(false), 2000);
   };
   return (
-    <section className="space-y-3 rounded-lg border border-border p-3 text-sm">
+    <section className="space-y-3 rounded-xl border border-border p-3 text-sm">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="font-medium">{KINDS[iv.kind]}</p>
