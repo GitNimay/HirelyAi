@@ -11,7 +11,7 @@ const gear = icons.gear;
 
 export type Theme = "light" | "dark" | "system";
 /** Shared by every theme UI (account menu, landing picker), labels included, so the pickers can't drift.
-    `label` is the short form; the account menu spells light/dark out as "Light mode" / "Dark mode". */
+    The account menu shows them as icons (label = tooltip), the landing picker as rows. */
 export const themeOptions: { value: Theme; label: string; icon: IconDef }[] = [
   { value: "light", label: "Light", icon: icons.sun },
   { value: "dark", label: "Dark", icon: icons.moon },
@@ -79,7 +79,9 @@ export function AccountMenu({
             ? "-ml-1.5 flex size-11 items-center justify-center rounded-full outline-none transition-[opacity,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:opacity-80 motion-safe:active:scale-[0.94] focus-visible:ring-2 focus-visible:ring-ring"
             : "flex w-full items-center justify-center gap-2.5 rounded-md p-2 text-left transition-colors outline-none hover:bg-surface light:hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-ring xl:justify-start"
         }
-        panelClassName={compact ? "left-0 top-full mt-1 w-64 origin-top-left" : "bottom-full left-0 mb-2 w-60"}
+        panelClassName={
+          compact ? "left-0 top-full mt-1 w-64 origin-top-left" : "bottom-full left-0 mb-2 w-60 xl:w-full"
+        }
         button={
           compact ? (
             <Avatar name={name} src={imageUrl} size={32} />
@@ -105,25 +107,32 @@ export function AccountMenu({
           <Icon d={icons.notifications} size={16} className="text-muted" />
           Notification settings
         </Link>
-        <div className="my-1 h-px bg-border" />
-        {themeOptions.map(({ value, label, icon }) => (
-          <button
-            key={value}
-            type="button"
-            role="menuitemradio"
-            aria-checked={theme === value}
-            onClick={() => pickTheme(value)}
-            className={menuItem}
-          >
-            <Icon d={icon} size={16} className="text-muted" />
-            {value === "system" ? label : `${label} mode`}
-            {theme === value && <Icon d={icons.check} size={14} className="ml-auto" />}
-          </button>
-        ))}
-        <div className="my-1 h-px bg-border" />
+        <div className="-mx-1 my-1 h-px bg-border" />
+        {/* Theme on one row: a segmented track of three icons. They're menuitemradios, so arrows reach them and
+            picking one keeps the menu open. The track is `relative` with a fill, so it paints over the fluid highlight. */}
+        <div className="flex items-center justify-between gap-2 py-1 pl-2.5 pr-1">
+          <span className="text-muted">Theme</span>
+          <div role="group" aria-label="Theme" className="relative flex gap-0.5 rounded-md bg-surface-pressed p-0.5">
+            {themeOptions.map(({ value, label, icon }) => (
+              <button
+                key={value}
+                type="button"
+                role="menuitemradio"
+                aria-checked={theme === value}
+                aria-label={label}
+                title={label}
+                onClick={() => pickTheme(value)}
+                className={`dd-item flex size-7 items-center justify-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring ${theme === value ? "bg-surface-hover text-foreground shadow-(--elev-thumb) light:bg-surface" : "text-muted hover:text-foreground"}`}
+              >
+                <Icon d={icon} size={15} />
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="-mx-1 my-1 h-px bg-border" />
         <SignOutButton>
-          <button type="button" role="menuitem" className={menuItem}>
-            <Icon d={icons.logout} size={16} className="text-muted" />
+          <button type="button" role="menuitem" className={`${menuItem} text-danger`}>
+            <Icon d={icons.logout} size={16} />
             Log out
           </button>
         </SignOutButton>
