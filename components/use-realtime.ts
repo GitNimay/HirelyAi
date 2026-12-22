@@ -10,10 +10,12 @@ import type { RealtimeEvent } from "@/lib/realtime";
 export type ClientEvent = RealtimeEvent | { t: "resync" };
 type Handler = (e: ClientEvent) => void;
 const handlers = new Set<Handler>();
+/** Like handlers, but they don't keep the socket open. Called first. */
+const listeners = new Set<Handler>();
 let close: (() => void) | undefined;
 
 const emit = (event: ClientEvent) =>
-  handlers.forEach((h) => {
+  [...listeners, ...handlers].forEach((h) => {
     try {
       h(event);
     } catch (e) {
@@ -88,6 +90,12 @@ function open() {
     clearInterval(ping);
     ws?.close();
   };
+}
+
+/** Hear every pushed event without opening the socket yourself (components/prefetch.tsx). */
+export function onPush(handler: Handler) {
+  listeners.add(handler);
+  return () => void listeners.delete(handler);
 }
 
 /** Subscribe to pushed events while mounted. The socket opens with the first subscriber and closes after the last. */

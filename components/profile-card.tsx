@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import type { Summary, Viewer } from "@/lib/profile";
 import { FluidList } from "@/lib/fluid-hover";
 import { Avatar, CompanyLogo, fmt } from "./ui";

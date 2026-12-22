@@ -1,5 +1,5 @@
 import { auth } from "@clerk/nextjs/server";
-import Link from "next/link";
+import Link from "@/components/link";
 import { FluidList, fluidRow } from "@/lib/fluid-hover";
 import { notFound } from "next/navigation";
 import { btnOutline, CompanyLogo, Icon, icons } from "@/components/ui";

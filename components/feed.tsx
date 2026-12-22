@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { useRouter } from "next/navigation";
 import { memo, useEffect, useEffectEvent, useRef, useState } from "react";
 import * as actions from "@/app/dashboard/actions";
@@ -536,6 +536,7 @@ const PostCard = memo(function PostCard({
     <>
       <button
         type="button"
+        data-href={detail ? undefined : href}
         aria-label={named("Comment", p.comments)}
         onClick={() => (detail ? document.getElementById("reply")?.focus() : router.push(href))}
         className={cn(act, "hover:bg-link/10 hover:text-link")}
@@ -622,6 +623,7 @@ const PostCard = memo(function PostCard({
 
   return (
     <article
+      data-href={href}
       onClick={open}
       className={cn(
         "feed-card relative cursor-pointer border-b border-border px-4 pb-1",

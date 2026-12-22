@@ -1,12 +1,13 @@
 import { auth } from "@clerk/nextjs/server";
 import { waitUntil } from "cloudflare:workers";
-import Link from "next/link";
+import Link from "@/components/link";
 import { redirect } from "next/navigation";
 import { AccountMenu } from "@/components/account-menu";
 import { Logo } from "@/components/hero-logo";
 import { Nav } from "@/components/nav";
 import { PhoneChrome } from "@/components/phone-chrome";
 import { PostButton } from "@/components/post-button";
+import { Prefetch } from "@/components/prefetch";
 import { QuickNotifications } from "@/components/notifications";
 import { ProfileCard } from "@/components/profile-card";
 import { TourLoader } from "@/components/tour-loader";
@@ -47,6 +48,7 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
         </Link>
       </header>
       <PhoneChrome />
+      <Prefetch />
       <div className="mx-auto flex w-full max-w-[1200px] flex-1 justify-center">
         <a
           href="#main"

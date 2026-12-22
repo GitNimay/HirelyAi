@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { JOB_TYPES, LEVELS, WORKPLACES } from "@/lib/job-fields";
 import type { Job, PublicJob } from "@/lib/jobs";
 import { parseInline, parseProse } from "@/lib/prose";

@@ -1,5 +1,5 @@
 import { auth } from "@clerk/nextjs/server";
-import Link from "next/link";
+import Link from "@/components/link";
 import { PostJobForm } from "@/components/post-job-form";
 import { backBtn, btnPrimary, Icon, icons } from "@/components/ui";
 import { myCompanies } from "@/lib/companies";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { splitMentions } from "@/lib/mentions";
 
 /** Post or comment text with @handles linked to profiles (they're notified too: lib/notification-events.ts). */

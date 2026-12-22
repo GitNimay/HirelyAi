@@ -116,10 +116,11 @@ async function following(viewerId: string, cursor?: string) {
   return { posts, next: posts.length === PAGE && last ? `${last.entryAt}:${last.entryId}` : null };
 }
 
-// The ranked list from a viewer's first page, kept briefly (Cache API: per data center, no KV writes) so "load more"
-// pages through the same order instead of re-ranking 400 candidates, and entries don't shift between pages.
+// The ranking from a viewer's first page, kept briefly (Cache API: per data center, no KV writes) so "load more" pages
+// through the same order instead of re-ranking 400 candidates, and entries don't shift between pages. Entry ids only:
+// each page reads its posts when it's shown.
 const RANKED_TTL = 120;
-const rankedKey = (viewerId: string) => `${env.APP_URL}/__cache/for-you/${encodeURIComponent(viewerId)}`;
+const rankedKey = (viewerId: string) => `${env.APP_URL}/__cache/for-you-ids/${encodeURIComponent(viewerId)}`;
 
 /**
  * For you: candidate generation (recent posts from everyone) → personalised ranking → page.
@@ -130,27 +131,49 @@ async function forYou(viewerId: string, cursor?: string) {
   const offset = Number(cursor) || 0;
   const cache = await caches.open("for-you");
   const hit = offset > 0 ? await cache.match(rankedKey(viewerId)) : undefined;
-  const ranked: FeedPost[] = hit ? await hit.json() : await rankForYou(viewerId);
+  const ranked: string[] = hit ? await hit.json() : await rankForYou(viewerId);
   if (!hit)
     waitUntil(
-      (async () => {
-        // Response.json stringifies synchronously. Yield so that work isn't on the response path.
-        await new Promise((r) => setTimeout(r, 0));
-        await cache.put(
-          rankedKey(viewerId),
-          Response.json(ranked, { headers: { "Cache-Control": `max-age=${RANKED_TTL}` } }),
-        );
-      })().catch(() => {}),
+      cache
+        .put(rankedKey(viewerId), Response.json(ranked, { headers: { "Cache-Control": `max-age=${RANKED_TTL}` } }))
+        .catch(() => {}),
     );
-  const page = ranked.slice(offset, offset + PAGE);
-  return { posts: page, next: offset + PAGE < ranked.length ? String(offset + PAGE) : null };
+  const posts = await entries(viewerId, ranked.slice(offset, offset + PAGE));
+  return { posts, next: offset + PAGE < ranked.length ? String(offset + PAGE) : null };
 }
 
-async function rankForYou(viewerId: string): Promise<FeedPost[]> {
+/** Timeline entries by id, in the order given. One deleted since it was ranked is left out. */
+async function entries(viewerId: string, ids: string[]) {
+  if (!ids.length) return [];
+  const { results } = await env.DB.prepare(`${SELECT} WHERE p.id IN (SELECT value FROM json_each(?2))`)
+    .bind(viewerId, JSON.stringify(ids))
+    .all<Row>();
+  const byId = new Map(results.map((r) => [r.entry_id, r]));
+  return ids.flatMap((id) => byId.get(id) ?? []).map(toPost);
+}
+
+type RankRow = {
+  entry_id: string;
+  entry_at: number;
+  entry_author: string;
+  id: string;
+  author_id: string;
+  like_count: number;
+  comment_count: number;
+  repost_count: number;
+};
+
+/** Entry ids, best first. Reads only what ranking needs: 400 candidates, of which 20 are shown. */
+async function rankForYou(viewerId: string): Promise<string[]> {
   const since = Date.now() - 14 * DAY;
   // Affinity: how much the viewer interacted with each author lately. Follows count most, then reposts, comments, likes.
-  const [candidates, affinity] = await env.DB.batch<Row | { author_id: string; w: number }>([
-    env.DB.prepare(`${SELECT} WHERE p.created_at > ?2 ORDER BY p.created_at DESC LIMIT 400`).bind(viewerId, since),
+  const [candidates, affinity] = await env.DB.batch<RankRow | { author_id: string; w: number }>([
+    env.DB.prepare(
+      `SELECT p.id AS entry_id, p.created_at AS entry_at, p.author_id AS entry_author,
+              t.id, t.author_id, t.like_count, t.comment_count, t.repost_count
+       FROM posts p JOIN posts t ON t.id = COALESCE(p.repost_of, p.id)
+       WHERE p.created_at > ?1 ORDER BY p.created_at DESC LIMIT 400`,
+    ).bind(since),
     env.DB.prepare(
       `SELECT author_id, SUM(w) AS w FROM (
          SELECT followee_id AS author_id, 8.0 AS w FROM follows WHERE follower_id = ?1
@@ -162,8 +185,7 @@ async function rankForYou(viewerId: string): Promise<FeedPost[]> {
   ]);
   const aff = new Map((affinity.results as { author_id: string; w: number }[]).map((a) => [a.author_id, a.w]));
   const ranked = rank(
-    (candidates.results as Row[]).map((r) => ({
-      row: r,
+    (candidates.results as RankRow[]).map((r) => ({
       entryId: r.entry_id,
       targetId: r.id,
       entryAuthor: r.entry_author,
@@ -176,7 +198,7 @@ async function rankForYou(viewerId: string): Promise<FeedPost[]> {
     viewerId,
     aff,
   );
-  return ranked.map((c) => toPost(c.row));
+  return ranked.map((c) => c.entryId);
 }
 
 export const getFeed = (viewerId: string, tab: FeedTab, cursor?: string) =>
