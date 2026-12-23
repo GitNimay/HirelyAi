@@ -41,6 +41,7 @@ import {
   Icon,
   icons,
   phoneCompact,
+  ErrorText,
 } from "./ui";
 
 const errMsg = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong");
@@ -48,7 +49,7 @@ const camera = icons.camera;
 const control = `${field} max-sm:text-base`; // 16px on phones so iOS doesn't zoom on focus
 const select = `${control} bg-surface`;
 const overlay =
-  "flex size-9 items-center justify-center rounded-md bg-black/60 text-white transition-colors hover:bg-black/80 disabled:opacity-50";
+  "flex size-9 items-center justify-center rounded-md bg-black/60 text-white press hover:bg-black/80 disabled:opacity-50";
 
 type PageName = { name: string; slug: string };
 
@@ -523,11 +524,7 @@ export function CompanyForm({ company: c }: { company?: Company }) {
             owner.
           </p>
         )}
-        {error && (
-          <p role="alert" className="text-sm text-danger">
-            {error}
-          </p>
-        )}
+        {error && <ErrorText>{error}</ErrorText>}
         <div className="flex justify-end gap-2">
           <Link href={back} onClick={leave} className={`${btnGhost} ${btnLg}`}>
             Cancel

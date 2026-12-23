@@ -3,7 +3,7 @@
 import Script from "next/script";
 import { useEffect, useRef, useState } from "react";
 import { Logo } from "./hero-logo";
-import { btnLg, btnOutline } from "./ui";
+import { btnLg, btnOutline, ErrorText } from "./ui";
 
 type Turnstile = {
   render: (el: HTMLElement, o: Record<string, unknown>) => string;
@@ -70,11 +70,7 @@ export function TurnstileField({
         onReady={render}
       />
       <div ref={box} className="min-h-[65px]" />
-      {error && (
-        <p role="alert" className="mt-1 text-sm text-danger">
-          {error}
-        </p>
-      )}
+      {error && <ErrorText className="mt-1">{error}</ErrorText>}
     </div>
   );
 }
@@ -135,9 +131,7 @@ export function HumanCheck({ sitekey, action, next }: { sitekey: string; action:
           A quick check before you continue. This keeps bots away from Hirely AI.
         </p>
         <div ref={box} className="mt-8 flex min-h-[65px] justify-center" />
-        <p role="alert" className="mt-3 min-h-5 text-sm text-danger">
-          {error}
-        </p>
+        <div className="mt-3 min-h-5">{error && <ErrorText className="text-left">{error}</ErrorText>}</div>
         {error && (
           <button type="button" onClick={retry} className={`${btnOutline} ${btnLg} mt-2 w-full`}>
             Try again

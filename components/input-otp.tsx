@@ -423,6 +423,7 @@ function CodeField({
       aria-label={label}
       autoComplete="one-time-code"
       autoFocus
+      data-autofocus // inside a Modal, which can only move focus once it is open
       containerClassName="w-full justify-center gap-2"
     >
       <InputOTPGroup className="w-full max-w-sm gap-1.5 sm:gap-2">

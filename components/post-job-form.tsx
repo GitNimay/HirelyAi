@@ -14,7 +14,7 @@ import { AiConfigEditor } from "./ai-interview/config";
 import { field, Field, FormSection } from "./form-field";
 import { leaveIfClean, Select, Tabs, toast, useUnsavedGuard } from "./kit";
 import { Prose } from "./job-present";
-import { backBtn, btnGhost, btnLg, btnOutline, btnPrimary, Icon, icons } from "./ui";
+import { backBtn, btnGhost, btnLg, btnOutline, btnPrimary, Icon, icons, ErrorText } from "./ui";
 
 const select = `${field} bg-surface`;
 const errMsg = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong");
@@ -242,11 +242,7 @@ export function PostJobForm({
         )}
 
         <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] flex flex-wrap items-center justify-end gap-2 border-t border-border bg-background px-4 py-3 sm:bottom-0">
-          {error && (
-            <p role="alert" className="w-full text-sm text-danger sm:mr-auto sm:w-auto">
-              {error}
-            </p>
-          )}
+          {error && <ErrorText className="w-full sm:mr-auto sm:w-auto">{error}</ErrorText>}
           <Link href={back} onClick={leave} className={`${btnGhost} ${btnLg}`}>
             Cancel
           </Link>
@@ -323,7 +319,7 @@ function DescriptionField({ initial }: { initial: string }) {
 type Draft = { id: string; q: string; options: string[]; answer: number };
 const LETTERS = "ABCDEF";
 const small =
-  "inline-flex h-10 min-w-[2.5rem] items-center justify-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted transition-colors outline-none hover:bg-surface-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 sm:h-8 sm:min-w-0";
+  "inline-flex h-10 min-w-[2.5rem] items-center justify-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted press outline-none hover:bg-surface-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 sm:h-8 sm:min-w-0";
 
 /** One question. Memo'd so a keystroke in another question does not re-render this row. */
 const QuestionRow = memo(function QuestionRow({
@@ -519,11 +515,7 @@ function McqEditor({ initial }: { initial: Mcq[] }) {
               className={`${field} h-auto resize-y py-2 leading-relaxed`}
             />
           </Field>
-          {error && (
-            <p role="alert" className="text-sm text-danger">
-              {error}
-            </p>
-          )}
+          {error && <ErrorText>{error}</ErrorText>}
           <div className="flex flex-wrap items-center justify-end gap-3">
             {busy && (
               <span className="text-xs text-muted" aria-live="polite">

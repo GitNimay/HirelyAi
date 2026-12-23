@@ -1,7 +1,8 @@
 "use client";
 
+import { AnimatePresence } from "motion/react";
 import { useRouter } from "next/navigation";
-import { memo, useCallback, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { memo, useCallback, useState, type Dispatch, type ReactNode, type SetStateAction, useId } from "react";
 import { saveMyResume } from "@/app/onboarding/actions";
 import type { CompanyCard } from "@/lib/companies";
 import {
@@ -15,11 +16,12 @@ import {
   type Project,
   type Resume,
 } from "@/lib/resume-fields";
+import { cn } from "@/lib/utils";
 import { CompanyPicker } from "./company-picker";
 import { ask, leaveIfClean, Modal, toast, useUnsavedGuard } from "./kit";
 import { F, input, StatusPicker } from "./resume-fields-ui";
 import { Block, ExperienceItem } from "./resume-view";
-import { backBtn, btnGhost, btnPrimary, Icon, icons } from "./ui";
+import { backBtn, btnGhost, btnPrimary, Icon, icons, ErrorText } from "./ui";
 
 const area = `${input} h-auto resize-y py-2`;
 const ring = (bad: boolean) => (bad ? "border-danger" : "border-line-control hover:border-line-control-hover");
@@ -62,7 +64,7 @@ export function Tags({
               type="button"
               aria-label={`Remove ${t}`}
               onClick={() => onChange(value.filter((v) => v !== t))}
-              className="rounded p-1 text-muted hover:text-foreground sm:p-0.5"
+              className="press rounded p-1 text-muted hover:text-foreground sm:p-0.5"
             >
               <Icon d={icons.close} size={12} />
             </button>
@@ -90,7 +92,7 @@ export function Tags({
               key={s}
               type="button"
               onClick={() => add(s)}
-              className="inline-flex min-h-10 items-center gap-1 rounded-md border border-dashed border-border px-3 text-xs text-muted hover:border-foreground hover:text-foreground sm:h-6 sm:min-h-0 sm:px-2"
+              className="press inline-flex min-h-10 items-center gap-1 rounded-md border border-dashed border-border px-3 text-xs text-muted hover:border-foreground hover:text-foreground sm:h-6 sm:min-h-0 sm:px-2"
             >
               <Icon d={icons.plus} size={11} />
               {s}
@@ -149,7 +151,7 @@ function Entry({ label, onRemove, children }: { label: string; onRemove: () => v
         aria-label={`Remove ${label}`}
         title="Remove"
         onClick={onRemove}
-        className="absolute right-0 top-0 flex size-10 items-center justify-center rounded-md text-muted hover:bg-surface-hover hover:text-danger sm:right-2 sm:top-2 sm:block sm:size-auto sm:p-1.5"
+        className="press absolute right-0 top-0 flex size-10 items-center justify-center rounded-md text-muted hover:bg-surface-hover hover:text-danger sm:right-2 sm:top-2 sm:block sm:size-auto sm:p-1.5"
       >
         <Icon d={icons.trash} size={14} />
       </button>
@@ -610,11 +612,7 @@ export function ResumeForm({ initial }: { initial: Resume }) {
       </header>
       <div className="space-y-4 px-4 pt-5">
         <ResumeEditor value={r} onChange={setR} missing={missing} show={show} />
-        {error && (
-          <p role="alert" className="text-sm text-danger">
-            {error}
-          </p>
-        )}
+        {error && <ErrorText>{error}</ErrorText>}
       </div>
     </form>
   );
@@ -647,7 +645,7 @@ export function ExperienceManager({ resume, companies }: { resume: Resume; compa
       title="Edit"
       disabled={busy}
       onClick={() => setEditing({ i, e: resume.experience[i] })}
-      className="rounded-md p-2 text-muted hover:bg-surface-hover hover:text-foreground sm:p-1"
+      className="press rounded-md p-2 text-muted hover:bg-surface-hover hover:text-foreground sm:p-1"
     >
       <Icon d={icons.edit} size={14} />
     </button>
@@ -672,35 +670,37 @@ export function ExperienceManager({ resume, companies }: { resume: Resume; compa
       {resume.experience.map((e, i) => (
         <ExperienceItem key={i} e={e} page={e.companyId ? companies[e.companyId] : undefined} action={edit(i)} />
       ))}
-      {editing && (
-        <ExperienceDialog
-          initial={editing.e}
-          logoUrl={editing.e.companyId ? companies[editing.e.companyId]?.logoUrl : null}
-          onClose={() => setEditing(null)}
-          onSave={(e) =>
-            save(
-              editing.i < 0 ? [e, ...resume.experience] : resume.experience.map((x, j) => (j === editing.i ? e : x)),
-              "Experience saved",
-            )
-          }
-          onDelete={
-            editing.i < 0
-              ? undefined
-              : async () =>
-                  (await ask({
-                    title: "Delete this experience?",
-                    body: "It's removed from your profile and resume.",
-                    confirm: "Delete",
-                    danger: true,
-                  }))
-                    ? save(
-                        resume.experience.filter((_, j) => j !== editing.i),
-                        "Experience deleted",
-                      )
-                    : null
-          }
-        />
-      )}
+      <AnimatePresence>
+        {editing && (
+          <ExperienceDialog
+            initial={editing.e}
+            logoUrl={editing.e.companyId ? companies[editing.e.companyId]?.logoUrl : null}
+            onClose={() => setEditing(null)}
+            onSave={(e) =>
+              save(
+                editing.i < 0 ? [e, ...resume.experience] : resume.experience.map((x, j) => (j === editing.i ? e : x)),
+                "Experience saved",
+              )
+            }
+            onDelete={
+              editing.i < 0
+                ? undefined
+                : async () =>
+                    (await ask({
+                      title: "Delete this experience?",
+                      body: "It's removed from your profile and resume.",
+                      confirm: "Delete",
+                      danger: true,
+                    }))
+                      ? save(
+                          resume.experience.filter((_, j) => j !== editing.i),
+                          "Experience deleted",
+                        )
+                      : null
+            }
+          />
+        )}
+      </AnimatePresence>
     </Block>
   );
 }
@@ -723,6 +723,7 @@ function ExperienceDialog({
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const formId = useId();
   const set = (patch: Partial<Experience>) => setE((x) => ({ ...x, ...patch }));
   const bad = {
     title: !e.title.trim(),
@@ -739,8 +740,33 @@ function ExperienceDialog({
   }
 
   return (
-    <Modal title={initial.title ? "Edit experience" : "Add experience"} onClose={onClose}>
+    <Modal
+      title={initial.title ? "Edit experience" : "Add experience"}
+      onClose={onClose}
+      footer={
+        <>
+          {onDelete && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => run(onDelete)}
+              className={cn(btnGhost, "mr-auto text-danger hover:text-danger")}
+            >
+              <Icon d={icons.trash} size={14} />
+              Delete
+            </button>
+          )}
+          <button type="button" className={btnGhost} onClick={onClose} disabled={busy}>
+            Cancel
+          </button>
+          <button aria-busy={busy} type="submit" form={formId} className={btnPrimary} disabled={busy}>
+            Save
+          </button>
+        </>
+      }
+    >
       <form
+        id={formId}
         noValidate
         onSubmit={(ev) => {
           ev.preventDefault();
@@ -819,31 +845,7 @@ function ExperienceDialog({
             className={`${area} ${ring(false)}`}
           />
         </F>
-        {error && (
-          <p role="alert" className="text-sm text-danger sm:col-span-2">
-            {error}
-          </p>
-        )}
-        <div className="flex items-center gap-2 pt-1 sm:col-span-2 [&_button]:min-h-10 sm:[&_button]:min-h-0">
-          {onDelete && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => run(onDelete)}
-              className={`${btnGhost} text-danger hover:text-danger`}
-            >
-              <Icon d={icons.trash} size={14} />
-              Delete
-            </button>
-          )}
-          <span className="flex-1" />
-          <button type="button" className={btnGhost} onClick={onClose} disabled={busy}>
-            Cancel
-          </button>
-          <button aria-busy={busy} type="submit" className={btnPrimary} disabled={busy}>
-            Save
-          </button>
-        </div>
+        {error && <ErrorText className="sm:col-span-2">{error}</ErrorText>}
       </form>
     </Modal>
   );

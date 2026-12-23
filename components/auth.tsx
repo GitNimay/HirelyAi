@@ -10,6 +10,7 @@ import { MadeBy } from "./made-by";
 import { CodeField } from "./input-otp";
 import { useClientValue } from "./kit";
 import { Loading, Skeleton, times } from "./skeleton";
+import { ErrorText } from "./ui";
 
 // Callers that already load the auth chunk keep this path. Shells that only need the mark import hero-logo.
 export { Logo } from "./hero-logo";
@@ -212,11 +213,7 @@ function AuthBody({
           We sent a 6-digit code to <span className="text-foreground">{email}</span>
         </p>
         <CodeField value={code} onChange={setCode} processing={pending === "code"} invalid={!!error} />
-        {error && (
-          <p role="alert" className="text-sm text-danger">
-            {error}
-          </p>
-        )}
+        {error && <ErrorText>{error}</ErrorText>}
         <button
           aria-busy={pending === "code"}
           type="submit"
@@ -291,11 +288,7 @@ function AuthBody({
           autoFocus
           required
         />
-        {error && (
-          <p role="alert" className="text-sm text-danger">
-            {error}
-          </p>
-        )}
+        {error && <ErrorText>{error}</ErrorText>}
         <button aria-busy={pending === "email"} type="submit" className={`${btnPrimary} relative`} disabled={disabled}>
           {cta}
           {last === "email" && <LastUsed />}

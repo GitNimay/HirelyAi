@@ -1,7 +1,8 @@
 "use client";
 
+import { AnimatePresence } from "motion/react";
 import { useRouter } from "next/navigation";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, useId } from "react";
 import type { MediaInput } from "@/app/dashboard/actions";
 import type { FeedPost } from "@/lib/feed";
 import { FluidList } from "@/lib/fluid-hover";
@@ -10,7 +11,7 @@ import { unlockSfx } from "@/lib/sfx";
 import { cn } from "@/lib/utils";
 import { Modal } from "./kit";
 import { sendPost } from "./outbox";
-import { Avatar, btnGhost, btnPrimary, CompanyLogo, Icon, icons } from "./ui";
+import { Avatar, btnGhost, btnPrimary, CompanyLogo, Icon, icons, ErrorText } from "./ui";
 import { Upload } from "./upload";
 import { UploadRing, useOwnUploads } from "./upload-ui";
 
@@ -116,7 +117,7 @@ export function MediaPreviews({ draft, disabled }: { draft: MediaDraft; disabled
             aria-label="Remove"
             onClick={() => draft.remove(i)}
             disabled={disabled}
-            className="absolute right-2 top-2 min-h-10 min-w-10 rounded-md bg-black/70 p-1.5 text-white hover:bg-black sm:min-h-0 sm:min-w-0"
+            className="press absolute right-2 top-2 min-h-10 min-w-10 rounded-md bg-black/70 p-1.5 text-white hover:bg-black sm:min-h-0 sm:min-w-0"
           >
             <Icon d={icons.close} size={14} />
           </button>
@@ -127,7 +128,7 @@ export function MediaPreviews({ draft, disabled }: { draft: MediaDraft; disabled
               disabled={disabled}
               onClick={() => setDescribing(i)}
               aria-label={it.alt ? `Edit image description: ${it.alt}` : "Add image description"}
-              className="absolute bottom-2 left-2 inline-flex h-6 min-h-10 items-center gap-1 rounded-md bg-black/70 px-2 text-xs font-medium text-white hover:bg-black sm:min-h-0"
+              className="press absolute bottom-2 left-2 inline-flex h-6 min-h-10 items-center gap-1 rounded-md bg-black/70 px-2 text-xs font-medium text-white hover:bg-black sm:min-h-0"
             >
               {it.alt && <Icon d={icons.check} size={12} />}
               ALT
@@ -135,14 +136,16 @@ export function MediaPreviews({ draft, disabled }: { draft: MediaDraft; disabled
           )}
         </div>
       ))}
-      {describing !== null && items[describing] && (
-        <AltDialog
-          url={items[describing].url}
-          initial={items[describing].alt}
-          onSave={(alt) => draft.setAlt(describing, alt)}
-          onClose={() => setDescribing(null)}
-        />
-      )}
+      <AnimatePresence>
+        {describing !== null && items[describing] && (
+          <AltDialog
+            url={items[describing].url}
+            initial={items[describing].alt}
+            onSave={(alt) => draft.setAlt(describing, alt)}
+            onClose={() => setDescribing(null)}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -159,9 +162,24 @@ function AltDialog({
   onClose: () => void;
 }) {
   const [alt, setAlt] = useState(initial);
+  const formId = useId();
   return (
-    <Modal title="Image description" onClose={onClose}>
+    <Modal
+      title="Image description"
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className={btnGhost} onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" form={formId} className={btnPrimary}>
+            Save
+          </button>
+        </>
+      }
+    >
       <form
+        id={formId}
         className="space-y-4 px-6 pb-6 pt-3"
         onSubmit={(e) => {
           e.preventDefault();
@@ -188,14 +206,6 @@ function AltDialog({
             className="w-full resize-none rounded-md border border-line-control shadow-(--elev-control) hover:border-line-control-hover bg-surface px-3 py-2 text-sm font-medium leading-relaxed outline-none placeholder:text-muted focus:border-ring"
           />
         </label>
-        <div className="flex justify-end gap-2">
-          <button type="button" className={`${btnGhost} min-h-10 sm:min-h-0`} onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" className={`${btnPrimary} min-h-10 sm:min-h-0`}>
-            Save
-          </button>
-        </div>
       </form>
     </Modal>
   );
@@ -311,11 +321,7 @@ export function Composer({ viewer, company, onClose }: { viewer: Viewer; company
   const attachments = (
     <>
       <MediaPreviews draft={media} />
-      {media.error && (
-        <p role="alert" className="mt-2 text-sm text-danger">
-          {media.error}
-        </p>
-      )}
+      {media.error && <ErrorText className="mt-2">{media.error}</ErrorText>}
     </>
   );
   const send = (

@@ -65,7 +65,7 @@ function Choice<T extends string | number>({
           role="radio"
           aria-checked={value === v}
           onClick={() => onChange(v)}
-          className={`h-8 rounded-md border px-3 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring ${value === v ? "border-foreground bg-surface" : "border-line-control hover:border-line-control-hover text-muted hover:bg-surface-hover"}`}
+          className={`h-8 rounded-md border px-3 text-xs font-medium press outline-none focus-visible:ring-2 focus-visible:ring-ring ${value === v ? "border-foreground bg-surface" : "border-line-control hover:border-line-control-hover text-muted hover:bg-surface-hover"}`}
         >
           {text}
         </button>
@@ -319,7 +319,7 @@ export function AiConfigEditor({
                                 },
                               })
                             }
-                            className={`h-8 rounded-md border px-3 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 ${on ? "border-foreground bg-surface" : "border-line-control hover:border-line-control-hover text-muted hover:bg-surface-hover"}`}
+                            className={`h-8 rounded-md border px-3 text-xs font-medium press outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 ${on ? "border-foreground bg-surface" : "border-line-control hover:border-line-control-hover text-muted hover:bg-surface-hover"}`}
                           >
                             {text}
                           </button>
@@ -437,7 +437,7 @@ function RubricEditor({ rubric, onChange }: { rubric: Competency[]; onChange: (r
             <button
               type="button"
               aria-label={`Remove ${c.name}`}
-              className="text-muted hover:text-danger"
+              className="press text-muted hover:text-danger"
               onClick={(e) => {
                 e.preventDefault();
                 onChange(rubric.filter((_, k) => k !== i));

@@ -1,5 +1,6 @@
 "use client";
 
+import { AnimatePresence } from "motion/react";
 import Link from "@/components/link";
 import { useRouter } from "next/navigation";
 import { memo, useEffect, useEffectEvent, useRef, useState } from "react";
@@ -19,7 +20,19 @@ import { MentionText } from "./mention-text";
 import { FeedVideo } from "./feed-video";
 import { ReactionButton } from "./reaction-button";
 import { CommentsSkeleton, PostsSkeleton } from "./skeleton";
-import { ago, Avatar, btnGhost, btnOutline, btnPrimary, CompanyLogo, Icon, icons, menuItem, phoneCompact } from "./ui";
+import {
+  ago,
+  Avatar,
+  btnGhost,
+  btnOutline,
+  btnPrimary,
+  CompanyLogo,
+  Icon,
+  icons,
+  menuItem,
+  phoneCompact,
+  ErrorText,
+} from "./ui";
 import { useRealtime } from "./use-realtime";
 
 type Viewer = { id: string; name: string; imageUrl?: string };
@@ -389,11 +402,7 @@ function PostEditor({ post, save, onDone }: { post: FeedPost; save: Handlers["ed
         className="w-full resize-none rounded-md border border-line-control shadow-(--elev-control) hover:border-line-control-hover bg-surface px-3 py-2 text-sm leading-relaxed outline-none focus:border-ring"
       />
       <MediaPreviews draft={media} disabled={busy} />
-      {media.error && (
-        <p role="alert" className="mt-2 text-sm text-danger">
-          {media.error}
-        </p>
-      )}
+      {media.error && <ErrorText className="mt-2">{media.error}</ErrorText>}
       <div className="mt-2 flex items-center justify-between">
         <MediaButtons draft={media} disabled={busy} />
         <div className="flex gap-2">
@@ -419,7 +428,7 @@ function PostEditor({ post, save, onDone }: { post: FeedPost; save: Handlers["ed
 const act =
   "flex h-9 items-center gap-1.5 rounded-md px-2 text-[13px] text-muted outline-none transition-[background-color,color,scale] duration-150 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 motion-safe:active:scale-[0.94] max-sm:relative max-sm:before:absolute max-sm:before:-inset-1 max-sm:before:content-['']";
 const moreBtn =
-  "flex size-9 items-center justify-center rounded-md text-muted outline-none transition-colors hover:bg-link/10 hover:text-link focus-visible:ring-2 focus-visible:ring-ring max-sm:relative max-sm:before:absolute max-sm:before:-inset-0.5 max-sm:before:content-['']";
+  "flex size-9 items-center justify-center rounded-md text-muted outline-none press hover:bg-link/10 hover:text-link focus-visible:ring-2 focus-visible:ring-ring max-sm:relative max-sm:before:absolute max-sm:before:-inset-0.5 max-sm:before:content-['']";
 const named = (label: string, n: number) => (n > 0 ? `${label}, ${n}` : label);
 
 /** A timeline card, or the post page's focused post (`detail`): author on top, full-width text, stats, comments. */
@@ -723,38 +732,40 @@ function MediaGrid({ media }: { media: FeedPost["media"] }) {
           );
         })}
       </div>
-      {open !== null && (
-        <Modal title={n > 1 ? `Image ${open + 1} of ${n}` : "Image"} wide onClose={() => setOpen(null)}>
-          <div className="flex items-center justify-center gap-2 rounded-b-[5px] bg-black/40 p-2">
-            {n > 1 && (
-              <button
-                type="button"
-                aria-label="Previous image"
-                onClick={() => setOpen((open + n - 1) % n)}
-                className={`${btnGhost} min-h-10 min-w-10 px-2 sm:min-h-0 sm:min-w-0`}
-              >
-                <Icon d={icons.back} size={18} />
-              </button>
-            )}
-            {/* eslint-disable-next-line @next/next/no-img-element -- auth-gated R2 media, served by /api/media */}
-            <img
-              src={src(media[open].key)}
-              alt={media[open].alt ?? ""}
-              className="max-h-[75vh] min-w-0 flex-1 object-contain"
-            />
-            {n > 1 && (
-              <button
-                type="button"
-                aria-label="Next image"
-                onClick={() => setOpen((open + 1) % n)}
-                className={`${btnGhost} min-h-10 min-w-10 px-2 sm:min-h-0 sm:min-w-0`}
-              >
-                <Icon d={icons.back} size={18} className="rotate-180" />
-              </button>
-            )}
-          </div>
-        </Modal>
-      )}
+      <AnimatePresence>
+        {open !== null && (
+          <Modal title={n > 1 ? `Image ${open + 1} of ${n}` : "Image"} wide onClose={() => setOpen(null)}>
+            <div className="flex items-center justify-center gap-2 rounded-b-[5px] bg-black/40 p-2">
+              {n > 1 && (
+                <button
+                  type="button"
+                  aria-label="Previous image"
+                  onClick={() => setOpen((open + n - 1) % n)}
+                  className={`${btnGhost} min-h-10 min-w-10 px-2 sm:min-h-0 sm:min-w-0`}
+                >
+                  <Icon d={icons.back} size={18} />
+                </button>
+              )}
+              {/* eslint-disable-next-line @next/next/no-img-element -- auth-gated R2 media, served by /api/media */}
+              <img
+                src={src(media[open].key)}
+                alt={media[open].alt ?? ""}
+                className="max-h-[75vh] min-w-0 flex-1 object-contain"
+              />
+              {n > 1 && (
+                <button
+                  type="button"
+                  aria-label="Next image"
+                  onClick={() => setOpen((open + 1) % n)}
+                  className={`${btnGhost} min-h-10 min-w-10 px-2 sm:min-h-0 sm:min-w-0`}
+                >
+                  <Icon d={icons.back} size={18} className="rotate-180" />
+                </button>
+              )}
+            </div>
+          </Modal>
+        )}
+      </AnimatePresence>
     </>
   );
 }
@@ -874,11 +885,7 @@ function Comments({
           Reply
         </button>
       </form>
-      {error && (
-        <p role="alert" className="border-b border-border px-4 py-3 text-sm text-danger">
-          {error}
-        </p>
-      )}
+      {error && <ErrorText className="border-b border-border px-4 py-3">{error}</ErrorText>}
       {items === null ? (
         <div className="p-4">
           <CommentsSkeleton />
@@ -1011,11 +1018,7 @@ function CommentRow({
               aria-label="Edit comment"
               className="max-h-60 w-full resize-none rounded-md border border-line-control shadow-(--elev-control) hover:border-line-control-hover bg-surface px-3 py-2 text-[15px] leading-[22px] outline-none focus:border-ring [field-sizing:content]"
             />
-            {error && (
-              <p role="alert" className="mt-1 text-sm text-danger">
-                {error}
-              </p>
-            )}
+            {error && <ErrorText className="mt-1">{error}</ErrorText>}
             <div className="mt-2 flex justify-end gap-2">
               <button type="button" onClick={() => setDraft(null)} disabled={busy} className={btnGhost}>
                 Cancel

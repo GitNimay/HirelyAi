@@ -15,7 +15,7 @@ import { CAPTURE, MicCheck } from "../screening/voice";
 import { ask } from "../kit";
 import { Logo } from "../hero-logo";
 import { Alert, Head, primary, StepFrame, ThemeToggle } from "../step-frame";
-import { btnGhost, Icon, icons } from "../ui";
+import { btnGhost, Icon, icons, ErrorText } from "../ui";
 
 // Heavy and only needed in their rounds: loaded when the round starts
 // memo: captions and agent state update the room many times a second; the workspaces' props rarely change
@@ -1089,7 +1089,7 @@ function Room({
             )}
             <button
               type="button"
-              className="inline-flex h-8 items-center rounded-md border border-danger/40 px-3.5 font-medium text-danger transition-colors outline-none hover:bg-danger/10 focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex h-8 items-center rounded-md border border-danger/40 px-3.5 font-medium text-danger press outline-none hover:bg-danger/10 focus-visible:ring-2 focus-visible:ring-ring"
               onClick={async () =>
                 (await ask({
                   title: "End the interview now?",
@@ -1193,7 +1193,7 @@ function Room({
                     aria-pressed={!micOn}
                     aria-label={micOn ? "Mute microphone" : "Unmute microphone"}
                     title={micOn ? "Mute" : "Unmute: the interviewer can't hear you"}
-                    className={`absolute right-2.5 bottom-2.5 flex size-8 items-center justify-center rounded-md shadow-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring ${micOn ? "bg-surface text-foreground hover:bg-surface-hover" : "bg-danger text-white"}`}
+                    className={`absolute right-2.5 bottom-2.5 flex size-8 items-center justify-center rounded-md shadow-sm press outline-none focus-visible:ring-2 focus-visible:ring-ring ${micOn ? "bg-surface text-foreground hover:bg-surface-hover" : "bg-danger text-white"}`}
                   >
                     <Icon d={micOn ? icons.mic : MIC_OFF} size={15} />
                   </motion.button>
@@ -1623,11 +1623,7 @@ function PauseOverlay({ reason }: { reason: string }) {
             Share screen again
           </button>
         )}
-        {shareErr && (
-          <p role="alert" className="text-sm text-danger">
-            {shareErr}
-          </p>
-        )}
+        {shareErr && <ErrorText>{shareErr}</ErrorText>}
       </div>
     </div>
   );

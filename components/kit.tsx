@@ -5,6 +5,7 @@ import {
   AnimatePresence,
   LayoutGroup,
   motion,
+  usePresence,
   useReducedMotion,
   useSpring,
   useTransform,
@@ -12,6 +13,7 @@ import {
 } from "motion/react";
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useId,
@@ -33,9 +35,11 @@ import { backBtn, btnDanger, btnGhost, btnOutline, btnPrimary, fmt, Icon, icons 
  *  On phones it is a sheet that rises from the bottom edge (.sheet in globals.css); `full` makes that sheet nearly
  *  full height, so a text field at its top stays above the on-screen keyboard (the composer). `card` keeps the
  *  centred card on phones too (the landing page's demo video). Quartz's shell: a grey frame holding the title and
- *  content on one paper card; `footer` (the confirm's buttons) sits on the grey below it. No header bar or divider:
+ *  content on one paper card; `footer` (every dialog's buttons) sits on the grey below it. No header bar or divider:
  *  the title and a quiet close button over the content, which pads itself `px-6 pb-6 pt-3`. `bare` drops the title
- *  row: confirms (ask) and the post dialog, whose composer heads itself. */
+ *  row: confirms (ask) and the post dialog, whose composer heads itself.
+ *  Mount it inside `<AnimatePresence>` and it fades out when its owner removes it, however that happened (Escape, the
+ *  backdrop, Cancel, a finished save); without one it still works and just closes at once. */
 export function Modal({
   title,
   onClose,
@@ -56,18 +60,39 @@ export function Modal({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const [present, gone] = usePresence();
   useEffect(() => {
-    ref.current?.showModal();
-    ref.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
-  }, []);
+    const el = ref.current;
+    if (!el) return;
+    if (present) {
+      if (el.open) return;
+      el.showModal();
+      el.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+      return;
+    }
+    // Closing first hands focus and the page back right away; the CSS fade (.modal) plays out on top
+    el.close();
+    let current = true;
+    void Promise.allSettled(el.getAnimations?.().map((a) => a.finished) ?? []).then(() => current && gone());
+    return () => {
+      current = false;
+    };
+  }, [present, gone]);
   return (
     <dialog
       ref={ref}
-      onClose={onClose}
+      // Escape asks the owner to close, so one that refuses (busy) keeps its dialog. A file input's own `cancel`
+      // bubbles here too: not ours.
+      onCancel={(e) => {
+        if (e.target !== ref.current) return;
+        e.preventDefault();
+        onClose();
+      }}
+      onClose={() => present && onClose()}
       onClick={(e) => e.target === ref.current && onClose()}
       aria-label={title}
       role={bare && !full ? "alertdialog" : undefined}
-      className={`${card ? "max-sm:max-h-[85dvh] max-sm:overflow-y-auto" : full ? "sheet sheet-full" : "sheet"} m-auto w-[calc(100%-2rem)] rounded-xl border border-border bg-surface-frame p-1 text-foreground shadow-(--shadow-pop) backdrop:bg-black/60 light:backdrop:bg-black/30 transition-[opacity,scale] duration-150 ease-(--ease-step) starting:open:opacity-0 motion-safe:starting:open:scale-[0.98] ${wide ? "max-w-4xl" : full ? "max-w-[35rem]" : bare ? "max-w-md" : "max-w-lg"}`}
+      className={`modal ${card ? "max-sm:max-h-[85dvh] max-sm:overflow-y-auto" : full ? "sheet sheet-full" : "sheet"} m-auto w-[calc(100%-2rem)] rounded-xl border border-border bg-surface-frame p-1 text-foreground shadow-(--shadow-pop) backdrop:bg-black/60 light:backdrop:bg-black/30 ${wide ? "max-w-4xl" : full ? "max-w-[35rem]" : bare ? "max-w-md" : "max-w-lg"}`}
     >
       <div className="min-h-full rounded-md border border-border bg-background">
         {!bare && (
@@ -135,6 +160,91 @@ function ToastProgress({ value }: { value: MotionValue<number> }) {
   );
 }
 
+const TOAST_MS = 4000;
+const onVisibility = (cb: () => void) => {
+  document.addEventListener("visibilitychange", cb);
+  return () => document.removeEventListener("visibilitychange", cb);
+};
+
+/** Quartz toast: a paper card with the frame line and the overlay shadow; a failure says so with an icon and red text.
+ *  Its countdown waits while you point at it, tab into it, or look at another browser tab. Flick it back toward the
+ *  edge it came from to dismiss it; a live one belongs to its owner and stays. */
+function ToastCard({ t, phone, dismiss }: { t: Toast; phone: boolean; dismiss: (id: number) => void }) {
+  const reduce = useReducedMotion();
+  const [held, setHeld] = useState(false);
+  const away = useSyncExternalStore(
+    onVisibility,
+    () => document.hidden,
+    () => false,
+  );
+  const paused = held || away;
+  const left = useRef(TOAST_MS);
+  useEffect(() => {
+    if (t.live || paused) return;
+    const start = Date.now();
+    const timer = setTimeout(() => dismiss(t.id), left.current);
+    return () => {
+      clearTimeout(timer);
+      left.current -= Date.now() - start;
+    };
+  }, [t.id, t.live, paused, dismiss]);
+  // Toasts enter from the edge they sit on: the right on wider screens, the top on phones
+  const from = phone ? { y: -12 } : { x: 16 };
+  return (
+    <motion.div
+      layout={!reduce}
+      initial={reduce ? { opacity: 0 } : { opacity: 0, ...from, scale: 0.96 }}
+      animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
+      exit={{ opacity: 0, ...(reduce ? {} : { ...from, scale: 0.96 }), transition: spring.moderate.exit }}
+      transition={reduce ? { duration: 0.12 } : spring.slow}
+      drag={t.live ? false : phone ? "y" : "x"}
+      dragConstraints={{ top: 0, right: 0, bottom: 0, left: 0 }}
+      dragElastic={phone ? { top: 1, bottom: 0.08 } : { right: 1, left: 0.08 }}
+      onDragEnd={(_, { offset, velocity }) => {
+        const [far, fast] = phone ? [-offset.y, -velocity.y] : [offset.x, velocity.x];
+        if (far > 48 || fast > 400) dismiss(t.id);
+      }}
+      onPointerEnter={() => setHeld(true)}
+      onPointerLeave={() => setHeld(false)}
+      onFocus={() => setHeld(true)}
+      onBlur={() => setHeld(false)}
+      className="pointer-events-auto relative flex max-w-full items-center gap-3 overflow-hidden rounded-xl border border-border bg-surface py-2 pl-4 pr-4 text-sm font-medium text-foreground shadow-(--shadow-pop) has-[button]:pr-2"
+    >
+      <p className={cn("flex min-w-0 items-start gap-2", t.tone && "text-danger")}>
+        {t.tone && <Icon d={icons.alert} size={16} className="mt-0.5 shrink-0" />}
+        {/* Two lines before cutting off, so a phone shows the whole message */}
+        <span className="line-clamp-2 min-w-0 break-words">{t.text}</span>
+      </p>
+      {t.progress && <ToastProgress value={t.progress} />}
+      {t.actions.length > 0 && (
+        <span className="flex shrink-0 gap-1.5">
+          {t.actions.map((a) => (
+            <button
+              key={a.label}
+              type="button"
+              onClick={() => {
+                if (!t.live) dismiss(t.id);
+                a.run();
+              }}
+              className={cn(btnOutline, "h-6 px-2 text-xs max-sm:h-6")}
+            >
+              {a.label}
+            </button>
+          ))}
+        </span>
+      )}
+      {/* the time left, draining along the bottom edge */}
+      {!t.live && (
+        <span
+          aria-hidden
+          style={{ animationDuration: `${TOAST_MS}ms`, animationPlayState: paused ? "paused" : "running" }}
+          className="toast-drain pointer-events-none absolute inset-x-0 bottom-0 h-0.5 origin-left bg-muted/50 motion-reduce:hidden"
+        />
+      )}
+    </motion.div>
+  );
+}
+
 /** Styled replacement for window.confirm. Resolves true when the action is confirmed. */
 export function ask(o: Omit<Ask, "resolve">): Promise<boolean> {
   return new Promise((resolve) => (openAsk ? openAsk({ ...o, resolve }) : resolve(window.confirm(o.title))));
@@ -144,11 +254,8 @@ export function ask(o: Omit<Ask, "resolve">): Promise<boolean> {
 export function Feedback() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [q, setQ] = useState<Ask | null>(null);
-  const reduce = useReducedMotion();
-  // Toasts enter from the edge they sit on: the right on wider screens, the top on phones
   const phone = useClientValue(() => matchMedia("(width < 40rem)").matches, false);
-  const from = phone ? { y: -12 } : { x: 16 };
-  const dismiss = (id: number) => setToasts((ts) => ts.filter((x) => x.id !== id));
+  const dismiss = useCallback((id: number) => setToasts((ts) => ts.filter((x) => x.id !== id)), []);
 
   useEffect(() => {
     pushToast = (t) => {
@@ -157,14 +264,13 @@ export function Feedback() {
         const recent = ts.filter((x) => !x.live).slice(-2); // live ones are never pushed out
         return [...ts.filter((x) => x.live || recent.includes(x)), t];
       });
-      if (!t.live) setTimeout(() => dismiss(t.id), 4000);
     };
     dropToast = dismiss;
     openAsk = setQ;
     return () => {
       pushToast = dropToast = openAsk = null;
     };
-  }, []);
+  }, [dismiss]);
 
   const answer = (ok: boolean) => {
     q?.resolve(ok);
@@ -182,71 +288,37 @@ export function Feedback() {
       >
         <AnimatePresence initial={false}>
           {toasts.map((t) => (
-            <motion.div
-              key={t.id}
-              layout={!reduce}
-              initial={reduce ? { opacity: 0 } : { opacity: 0, ...from, scale: 0.96 }}
-              animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
-              exit={{ opacity: 0, ...(reduce ? {} : { ...from, scale: 0.96 }), transition: spring.moderate.exit }}
-              transition={reduce ? { duration: 0.12 } : spring.slow}
-              // Quartz toast: a paper card with the frame line and the overlay shadow; a failure says so in red text
-              className="pointer-events-auto relative flex max-w-full items-center gap-3 overflow-hidden rounded-xl border border-border bg-surface py-2 pl-4 pr-4 text-sm font-medium text-foreground shadow-(--shadow-pop) has-[button]:pr-2"
-            >
-              <p className={cn("min-w-0 truncate", t.tone && "text-danger")}>{t.text}</p>
-              {t.progress && <ToastProgress value={t.progress} />}
-              {t.actions.length > 0 && (
-                <span className="flex shrink-0 gap-1.5">
-                  {t.actions.map((a) => (
-                    <button
-                      key={a.label}
-                      type="button"
-                      onClick={() => {
-                        if (!t.live) dismiss(t.id);
-                        a.run();
-                      }}
-                      className={cn(btnOutline, "h-6 px-2 text-xs max-sm:h-6")}
-                    >
-                      {a.label}
-                    </button>
-                  ))}
-                </span>
-              )}
-              {/* the time left, draining along the bottom edge */}
-              {!t.live && (
-                <span
-                  aria-hidden
-                  className="toast-drain pointer-events-none absolute inset-x-0 bottom-0 h-0.5 origin-left bg-muted/70 motion-reduce:hidden"
-                />
-              )}
-            </motion.div>
+            <ToastCard key={t.id} t={t} phone={phone} dismiss={dismiss} />
           ))}
         </AnimatePresence>
       </div>
-      {q && (
-        <Modal
-          title={q.title}
-          bare
-          onClose={() => answer(false)}
-          footer={
-            <>
-              <button type="button" data-autofocus className={btnOutline} onClick={() => answer(false)}>
-                Cancel
-              </button>
-              <button type="button" className={q.danger ? btnDanger : btnPrimary} onClick={() => answer(true)}>
-                {q.confirm}
-              </button>
-            </>
-          }
-        >
-          <div className="p-5">
-            <h2 className="flex items-center gap-2.5 text-base font-medium tracking-[-0.015em]">
-              {q.danger && <Icon d={icons.diamondAlert} size={18} className="shrink-0 text-danger" />}
-              {q.title}
-            </h2>
-            {q.body && <p className="mt-2.5 text-sm/relaxed text-muted">{q.body}</p>}
-          </div>
-        </Modal>
-      )}
+      <AnimatePresence>
+        {q && (
+          <Modal
+            title={q.title}
+            bare
+            onClose={() => answer(false)}
+            footer={
+              <>
+                <button type="button" data-autofocus className={btnOutline} onClick={() => answer(false)}>
+                  Cancel
+                </button>
+                <button type="button" className={q.danger ? btnDanger : btnPrimary} onClick={() => answer(true)}>
+                  {q.confirm}
+                </button>
+              </>
+            }
+          >
+            <div className="p-5">
+              <h2 className="flex items-center gap-2.5 text-base font-medium tracking-[-0.015em]">
+                {q.danger && <Icon d={icons.diamondAlert} size={18} className="shrink-0 text-danger" />}
+                {q.title}
+              </h2>
+              {q.body && <p className="mt-2.5 text-sm/relaxed text-muted">{q.body}</p>}
+            </div>
+          </Modal>
+        )}
+      </AnimatePresence>
     </>
   );
 }
@@ -393,11 +465,31 @@ export function Select({
     0,
     options.findIndex((o) => o.value === current),
   );
+  // The same gliding highlight as Menu, but it follows `active`, so arrows and typing move it like the pointer does
+  const hover = useFluidHover(list, { selector: '[role="option"]' });
+  const { show: light } = hover;
+  useLayoutEffect(() => {
+    light(open ? list.current?.querySelectorAll<HTMLElement>('[role="option"]')[active] : null);
+  }, [open, active, light]);
+  /** Keyboard moves bring the option into view. Scrolls the list alone: scrollIntoView would move the page as well. */
+  function move(i: number) {
+    setActive(i);
+    const box = list.current;
+    const el = box?.querySelectorAll<HTMLElement>('[role="option"]')[i];
+    if (!box || !el) return;
+    const top = el.offsetTop - 4;
+    const bottom = el.offsetTop + el.offsetHeight + 4;
+    if (top < box.scrollTop) box.scrollTop = top;
+    else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight;
+  }
 
   function show() {
     setActive(at);
     setOpen(true);
-    requestAnimationFrame(() => list.current?.focus());
+    requestAnimationFrame(() => {
+      list.current?.focus();
+      move(at);
+    });
   }
   function close() {
     setOpen(false);
@@ -417,7 +509,7 @@ export function Select({
     const to = (
       { ArrowDown: active + 1, ArrowUp: active - 1, Home: 0, End: options.length - 1 } as Record<string, number>
     )[e.key];
-    if (to !== undefined) setActive(Math.min(options.length - 1, Math.max(0, to)));
+    if (to !== undefined) move(Math.min(options.length - 1, Math.max(0, to)));
     else if (e.key === "Enter" || e.key === " ") {
       if (options[active]) pick(options[active].value);
     } else if (e.key === "Escape") close();
@@ -429,7 +521,7 @@ export function Select({
       const after = options.findIndex((o, j) => j > active && o.label.toLowerCase().startsWith(k));
       const j = after >= 0 ? after : options.findIndex((o) => o.label.toLowerCase().startsWith(k));
       if (j < 0) return;
-      setActive(j);
+      move(j);
     }
     e.preventDefault();
   }
@@ -486,8 +578,9 @@ export function Select({
             aria-label={ariaLabel}
             aria-activedescendant={open ? `${id}-${active}` : undefined}
             onKeyDown={onKeyDown}
-            className="max-h-72 overflow-y-auto p-1 outline-none"
+            className="relative max-h-72 overflow-y-auto p-1 outline-none"
           >
+            <FluidHoverHighlight hover={hover} className="rounded-sm" />
             {options.map((o, i) => (
               <li
                 key={o.value}
@@ -497,10 +590,7 @@ export function Select({
                 onMouseEnter={() => setActive(i)}
                 onClick={() => pick(o.value)}
                 style={{ "--i": Math.min(i, 8) } as CSSProperties}
-                className={cn(
-                  "dd-item flex cursor-pointer items-center justify-between gap-3 rounded-sm px-2.5 py-2 font-medium max-sm:py-2.5",
-                  i === active && "bg-surface-hover",
-                )}
+                className="dd-item relative flex cursor-pointer items-center justify-between gap-3 rounded-sm px-2.5 py-2 font-medium max-sm:py-2.5"
               >
                 {o.label}
                 {o.value === current && <Icon d={icons.check} size={14} className="shrink-0" />}
@@ -695,6 +785,35 @@ export function TabLabel({ on, children }: { on: boolean; children: ReactNode })
         />
       )}
     </span>
+  );
+}
+
+/** On/off switch (settings pages). The visible track is small; the ::after area makes the tap target 40px for touch. */
+export function Switch({
+  on,
+  labelledBy,
+  describedBy,
+  onChange,
+}: {
+  on: boolean;
+  labelledBy: string;
+  describedBy?: string;
+  onChange: (on: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-labelledby={labelledBy}
+      aria-describedby={describedBy}
+      onClick={() => onChange(!on)}
+      className={`group relative mt-0.5 inline-flex h-6 w-10 shrink-0 cursor-pointer items-center rounded-full border transition-[background-color,border-color] duration-200 ease-(--ease-out) outline-none after:absolute after:-inset-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${on ? "border-foreground bg-foreground" : "border-foreground/50 bg-background hover:border-foreground"}`}
+    >
+      <span
+        className={`size-[18px] rounded-full transition-[translate,scale,background-color] duration-200 ease-(--ease-out) motion-safe:group-active:scale-90 motion-reduce:transition-none ${on ? "translate-x-[18px] bg-background" : "translate-x-0.5 bg-foreground/80"}`}
+      />
+    </button>
   );
 }
 

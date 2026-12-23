@@ -1,20 +1,21 @@
 "use client";
 
+import { AnimatePresence } from "motion/react";
 import { useClerk, useReverification, useSession, useUser } from "@clerk/nextjs";
 import { isReverificationCancelledError } from "@clerk/nextjs/errors";
 import type { EmailAddressResource, OAuthStrategy, SessionWithActivitiesResource } from "@clerk/nextjs/types";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode, useId } from "react";
 import { deleteAccount, refreshMember } from "@/app/settings/actions";
 import { maskEmail, maskPhone } from "@/lib/profile-fields";
 import { validPhone } from "@/lib/resume-fields";
 import { analyticsOn, setAnalytics } from "./analytics";
 import { errorText, providerIcons, providers } from "./auth-shared";
 import { field, Field } from "./form-field";
-import { Modal } from "./kit";
+import { Modal, Switch } from "./kit";
 import { CodeField } from "./input-otp";
 import { Line, Loading, Skeleton, times } from "./skeleton";
-import { ago, btnDanger, btnGhost, btnOutline, btnPrimary } from "./ui";
+import { ago, btnDanger, btnGhost, btnOutline, btnPrimary, ErrorText } from "./ui";
 
 type NeedsReverification = {
   level?: "first_factor" | "second_factor" | "multi_factor";
@@ -50,7 +51,7 @@ export function AccountSettings() {
           <DeleteAccount run={run} />
         </>
       )}
-      {verify && <Reverify {...verify} onDone={() => setVerify(null)} />}
+      <AnimatePresence>{verify && <Reverify {...verify} onDone={() => setVerify(null)} />}</AnimatePresence>
     </div>
   );
 }
@@ -153,12 +154,7 @@ function Row({ children, actions }: { children: ReactNode; actions?: ReactNode }
   );
 }
 
-const Alert = ({ text }: { text: string }) =>
-  text ? (
-    <p role="alert" className="mt-3 text-sm text-danger">
-      {text}
-    </p>
-  ) : null;
+const Alert = ({ text }: { text: string }) => (text ? <ErrorText className="mt-3">{text}</ErrorText> : null);
 
 function Emails({ run }: { run: Run }) {
   const { user } = useUser();
@@ -537,20 +533,7 @@ function UsageAnalytics() {
             Your email, resume and messages are never sent.
           </p>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={on}
-          aria-labelledby="analytics-title"
-          aria-describedby="analytics-desc"
-          onClick={flip}
-          // The visible track is small; the ::after area makes the tap target 40px for touch
-          className={`relative mt-0.5 inline-flex h-6 w-10 shrink-0 cursor-pointer items-center rounded-full border transition-[background-color,border-color] duration-[120ms] ease-(--ease-step) outline-none after:absolute after:-inset-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none ${on ? "border-foreground bg-foreground" : "border-foreground/50 bg-background hover:border-foreground"}`}
-        >
-          <span
-            className={`size-[18px] rounded-full transition-[translate,background-color] duration-[120ms] ease-(--ease-step) motion-reduce:transition-none ${on ? "translate-x-[18px] bg-background" : "translate-x-0.5 bg-foreground/80"}`}
-          />
-        </button>
+        <Switch on={on} labelledBy="analytics-title" describedBy="analytics-desc" onChange={flip} />
       </div>
       <p className="mt-3 flex items-center gap-2 text-xs text-muted" aria-live="polite">
         <span className={`size-1.5 rounded-full ${on ? "bg-success" : "bg-muted/60"}`} aria-hidden />
@@ -565,6 +548,7 @@ function DeleteAccount({ run }: { run: Run }) {
   const { busy, error, go } = useTask();
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
+  const formId = useId();
 
   async function confirm(e: FormEvent) {
     e.preventDefault();
@@ -583,34 +567,52 @@ function DeleteAccount({ run }: { run: Run }) {
       <button type="button" className={`${btnOutline} min-h-10 text-danger sm:min-h-0`} onClick={() => setOpen(true)}>
         Delete account
       </button>
-      {open && (
-        <Modal title="Delete account" onClose={() => !busy && (setOpen(false), setTyped(""))}>
-          <form onSubmit={confirm} className="space-y-4 px-6 pb-6 pt-3">
-            <p className="text-sm text-muted">
-              Your profile, posts, comments, connections, job posts and applications will be deleted for good, and
-              you&apos;ll be signed out everywhere.
-            </p>
-            <Field label="Type DELETE to confirm">
-              <input
-                value={typed}
-                onChange={(e) => setTyped(e.target.value)}
-                autoFocus
-                autoComplete="off"
-                className={field}
-              />
-            </Field>
-            <Alert text={error} />
-            <div className="flex flex-col gap-2 sm:flex-row sm:justify-end [&_button]:min-h-10 sm:[&_button]:min-h-0">
-              <button type="button" className={btnGhost} disabled={busy} onClick={() => (setOpen(false), setTyped(""))}>
-                Cancel
-              </button>
-              <button aria-busy={busy} type="submit" className={btnDanger} disabled={busy || typed !== "DELETE"}>
-                Delete my account
-              </button>
-            </div>
-          </form>
-        </Modal>
-      )}
+      <AnimatePresence>
+        {open && (
+          <Modal
+            title="Delete account"
+            onClose={() => !busy && (setOpen(false), setTyped(""))}
+            footer={
+              <>
+                <button
+                  type="button"
+                  className={btnGhost}
+                  disabled={busy}
+                  onClick={() => (setOpen(false), setTyped(""))}
+                >
+                  Cancel
+                </button>
+                <button
+                  aria-busy={busy}
+                  type="submit"
+                  form={formId}
+                  className={btnDanger}
+                  disabled={busy || typed !== "DELETE"}
+                >
+                  Delete my account
+                </button>
+              </>
+            }
+          >
+            <form id={formId} onSubmit={confirm} className="space-y-4 px-6 pb-6 pt-3">
+              <p className="text-sm text-muted">
+                Your profile, posts, comments, connections, job posts and applications will be deleted for good, and
+                you&apos;ll be signed out everywhere.
+              </p>
+              <Field label="Type DELETE to confirm">
+                <input
+                  value={typed}
+                  onChange={(e) => setTyped(e.target.value)}
+                  data-autofocus
+                  autoComplete="off"
+                  className={field}
+                />
+              </Field>
+              <Alert text={error} />
+            </form>
+          </Modal>
+        )}
+      </AnimatePresence>
     </Section>
   );
 }
@@ -669,10 +671,38 @@ function Reverify({ level, complete, cancel, onDone }: NeedsReverification & { o
     }
   }
 
+  const formId = useId();
   const close = () => (onDone(), cancel());
   return (
-    <Modal title="Confirm it's you" onClose={close}>
-      <form onSubmit={submit} className="space-y-4 px-6 pb-6 pt-3">
+    <Modal
+      title="Confirm it's you"
+      onClose={close}
+      footer={
+        <>
+          <button
+            type="button"
+            className="mr-auto min-h-10 pl-3 text-sm text-link hover:underline disabled:opacity-60 sm:min-h-0"
+            disabled={busy}
+            onClick={start}
+          >
+            Resend code
+          </button>
+          <button type="button" className={btnGhost} onClick={close}>
+            Cancel
+          </button>
+          <button
+            aria-busy={busy}
+            type="submit"
+            form={formId}
+            className={btnPrimary}
+            disabled={busy || code.length !== 6}
+          >
+            Continue
+          </button>
+        </>
+      }
+    >
+      <form id={formId} onSubmit={submit} className="space-y-4 px-6 pb-6 pt-3">
         <p className="text-sm text-muted">
           {sentTo ? (
             <>
@@ -684,24 +714,6 @@ function Reverify({ level, complete, cancel, onDone }: NeedsReverification & { o
         </p>
         <CodeField value={code} onChange={setCode} processing={busy} invalid={!!error} />
         <Alert text={error} />
-        <div className="flex flex-wrap items-center justify-between gap-3 [&_button]:min-h-10 sm:[&_button]:min-h-0">
-          <button
-            type="button"
-            className="text-sm text-link hover:underline disabled:opacity-60"
-            disabled={busy}
-            onClick={start}
-          >
-            Resend code
-          </button>
-          <div className="flex gap-2">
-            <button type="button" className={btnGhost} onClick={close}>
-              Cancel
-            </button>
-            <button aria-busy={busy} type="submit" className={btnPrimary} disabled={busy || code.length !== 6}>
-              Continue
-            </button>
-          </div>
-        </div>
       </form>
     </Modal>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import { AnimatePresence } from "motion/react";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
@@ -63,11 +64,13 @@ export function PostButton({
         <Icon d={icons.plus} size={fab ? 22 : 18} />
         {!fab && <span className="hidden xl:inline">Write a post</span>}
       </button>
-      {open && (
-        <Modal title="Create a post" full bare onClose={() => setOpen(false)}>
-          <Composer viewer={viewer} onClose={() => setOpen(false)} />
-        </Modal>
-      )}
+      <AnimatePresence>
+        {open && (
+          <Modal title="Create a post" full bare onClose={() => setOpen(false)}>
+            <Composer viewer={viewer} onClose={() => setOpen(false)} />
+          </Modal>
+        )}
+      </AnimatePresence>
     </>
   );
 }

@@ -17,7 +17,20 @@ import { ask, BackButton, Count, leaveIfClean, TabLabel, toast, useUnsavedGuard 
 import { PendingButton } from "./network";
 import { MediaTilesSkeleton, RepliesSkeleton } from "./skeleton";
 import { cn } from "@/lib/utils";
-import { ago, Avatar, backBtn, btn, btnGhost, btnOutline, btnPrimary, fmt, Icon, icons, phoneCompact } from "./ui";
+import {
+  ago,
+  Avatar,
+  backBtn,
+  btn,
+  btnGhost,
+  btnOutline,
+  btnPrimary,
+  fmt,
+  Icon,
+  icons,
+  phoneCompact,
+  ErrorText,
+} from "./ui";
 import { useRealtime } from "./use-realtime";
 
 const errMsg = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong");
@@ -358,7 +371,7 @@ export function ProfileForm({ profile }: { profile: Profile }) {
 
   const coverSrc = cover.upload?.url ?? (coverRemoved ? null : profile.coverUrl);
   const overlay =
-    "absolute flex size-10 items-center sm:size-9 justify-center rounded-md bg-black/60 text-white transition-colors hover:bg-black/80 disabled:opacity-50";
+    "absolute flex size-10 items-center sm:size-9 justify-center rounded-md bg-black/60 text-white press hover:bg-black/80 disabled:opacity-50";
 
   return (
     <form onSubmit={submit} onChange={() => setDirty(true)} className="space-y-4 pb-8">
@@ -503,11 +516,7 @@ export function ProfileForm({ profile }: { profile: Profile }) {
             />
           </div>
         </Field>
-        {error && (
-          <p role="alert" className="text-sm text-danger">
-            {error}
-          </p>
-        )}
+        {error && <ErrorText>{error}</ErrorText>}
         <div className="flex justify-end gap-2">
           <Link href={back} onClick={leave} className={`${btnGhost} min-h-10 sm:min-h-0`}>
             Cancel

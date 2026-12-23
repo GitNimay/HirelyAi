@@ -156,7 +156,7 @@ function observeNear(v: HTMLVideoElement) {
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const chip =
-  "pointer-events-auto flex size-8 max-sm:size-10 items-center justify-center rounded-md bg-black/70 text-white outline-none transition-colors hover:bg-black focus-visible:ring-2 focus-visible:ring-white";
+  "pointer-events-auto flex size-8 max-sm:size-10 items-center justify-center rounded-md bg-black/70 text-white outline-none press hover:bg-black focus-visible:ring-2 focus-visible:ring-white";
 // Shown on hover, keyboard focus or while paused (touch has no hover: tap to pause, then scrub)
 const extra =
   "pointer-events-none opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-data-paused:pointer-events-auto group-data-paused:opacity-100";

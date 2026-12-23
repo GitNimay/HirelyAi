@@ -1,5 +1,6 @@
 "use client";
 
+import { AnimatePresence } from "motion/react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -9,6 +10,7 @@ import { RECOMMENDATIONS, type Evidence } from "@/lib/ai-interview/evaluator";
 import { phaseLabel, type PhaseId } from "@/lib/ai-interview/harness";
 import { ENVS, LANGUAGES, type Language, type RunResult } from "@/lib/ai-interview/workspace";
 import { FluidList } from "@/lib/fluid-hover";
+import { cn } from "@/lib/utils";
 import { ThemeToggle } from "../account-menu";
 import { Logo } from "../hero-logo";
 import { ask, Modal, toast } from "../kit";
@@ -497,15 +499,17 @@ export function AiReportView({ data, shareKey }: { data: AiReportData; shareKey?
         </footer>
       </main>
 
-      {transcript && full && (
-        <Transcript
-          lines={data.lines}
-          start={start}
-          phases={data.phases}
-          onClose={() => setTranscript(false)}
-          onSeek={canPlay ? (ms) => (setTranscript(false), seek(ms)) : undefined}
-        />
-      )}
+      <AnimatePresence>
+        {transcript && full && (
+          <Transcript
+            lines={data.lines}
+            start={start}
+            phases={data.phases}
+            onClose={() => setTranscript(false)}
+            onSeek={canPlay ? (ms) => (setTranscript(false), seek(ms)) : undefined}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -575,7 +579,9 @@ function TopBar({
         </button>
         <ThemeToggle className={`${btnGhost} w-8 px-0 max-sm:w-10`} />
       </div>
-      {sharing && <ShareDialog data={data} token={token} setToken={setToken} onClose={() => setSharing(false)} />}
+      <AnimatePresence>
+        {sharing && <ShareDialog data={data} token={token} setToken={setToken} onClose={() => setSharing(false)} />}
+      </AnimatePresence>
     </header>
   );
 }
@@ -601,40 +607,19 @@ function ShareDialog({
     setToken(r.token);
   }
   return (
-    <Modal title="Share report" onClose={onClose}>
-      <div className="space-y-4 px-6 pb-6 pt-3 text-sm">
-        <p className="text-muted">
-          Anyone with the link sees the scores, feedback and work. The recording and transcript ask them to sign in.
-          Your decision and notes stay private.
-        </p>
-        {token ? (
-          <>
-            <div className="flex gap-2">
-              <input
-                readOnly
-                value={url}
-                aria-label="Share link"
-                onFocus={(e) => e.currentTarget.select()}
-                className="h-10 min-w-0 flex-1 rounded-md border border-line-control shadow-(--elev-control) hover:border-line-control-hover bg-surface px-3 text-sm font-medium outline-none focus:border-ring"
-              />
-              <button
-                type="button"
-                data-autofocus
-                className={`${btnPrimary} h-10`}
-                onClick={() => void navigator.clipboard.writeText(url).then(() => toast("Link copied"))}
-              >
-                Copy link
-              </button>
-            </div>
-            <button
-              type="button"
-              disabled={busy}
-              className={`${btnGhost} -ml-3 text-danger hover:text-danger`}
-              onClick={() => void set(false)}
-            >
-              Stop sharing
-            </button>
-          </>
+    <Modal
+      title="Share report"
+      onClose={onClose}
+      footer={
+        token ? (
+          <button
+            type="button"
+            disabled={busy}
+            className={cn(btnGhost, "mr-auto text-danger hover:text-danger")}
+            onClick={() => void set(false)}
+          >
+            Stop sharing
+          </button>
         ) : (
           <button
             type="button"
@@ -647,6 +632,32 @@ function ShareDialog({
             <Icon d={icons.link} size={16} />
             Create link
           </button>
+        )
+      }
+    >
+      <div className="space-y-4 px-6 pb-6 pt-3 text-sm">
+        <p className="text-muted">
+          Anyone with the link sees the scores, feedback and work. The recording and transcript ask them to sign in.
+          Your decision and notes stay private.
+        </p>
+        {token && (
+          <div className="flex gap-2">
+            <input
+              readOnly
+              value={url}
+              aria-label="Share link"
+              onFocus={(e) => e.currentTarget.select()}
+              className="h-10 min-w-0 flex-1 rounded-md border border-line-control shadow-(--elev-control) hover:border-line-control-hover bg-surface px-3 text-sm font-medium outline-none focus:border-ring"
+            />
+            <button
+              type="button"
+              data-autofocus
+              className={`${btnPrimary} h-10`}
+              onClick={() => void navigator.clipboard.writeText(url).then(() => toast("Link copied"))}
+            >
+              Copy link
+            </button>
+          </div>
         )}
       </div>
     </Modal>
@@ -774,7 +785,7 @@ function Recording({
                   type="button"
                   role="tab"
                   aria-selected={track === k}
-                  className={`h-7 rounded-sm px-3 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring ${track === k ? "bg-surface font-medium text-foreground" : "text-muted hover:text-foreground"}`}
+                  className={`press h-7 rounded-sm px-3 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring ${track === k ? "bg-surface font-medium text-foreground" : "text-muted hover:text-foreground"}`}
                   onClick={() => setTrack(k)}
                 >
                   {k === "cam" ? "Camera" : "Screen"}
@@ -942,7 +953,7 @@ function Coding({ data, start }: { data: AiReportData; start: number }) {
                 <Icon
                   d={icons.plus}
                   size={14}
-                  className="shrink-0 text-muted transition-transform group-open:rotate-45 print:hidden"
+                  className="shrink-0 text-muted transition-transform duration-200 ease-(--ease-out) group-open:rotate-45 motion-reduce:transition-none print:hidden"
                 />
               </summary>
               <div className="space-y-4 border-t border-border px-4 py-4 text-sm leading-relaxed">
