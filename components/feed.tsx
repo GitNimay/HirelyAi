@@ -144,23 +144,21 @@ export function Feed({
       setFresh((n) => n + 1);
   });
 
-  /** Your own new post, on top at once. */
-  const prepend = (p: FeedPost) => {
-    setArrived(new Set([p.entryId]));
-    setPage((pg) => ({ ...pg, posts: [p, ...pg.posts] }));
-  };
-
-  // Posts made from the sidebar's Post button (PostButton) land at the top of the home timeline
+  // Your own new post, once the outbox has sent it (components/outbox.ts): on top of the home timeline, or of the
+  // company page it was posted as
+  const composeAs = list?.compose?.id;
   useEffect(() => {
-    if (single || list) return;
+    if (single || (list && !composeAs)) return;
     const onPost = (e: Event) => {
       const p = (e as CustomEvent<FeedPost>).detail;
+      if (composeAs && p.company?.id !== composeAs) return;
       setArrived(new Set([p.entryId]));
-      setPage((pg) => ({ ...pg, posts: [p, ...pg.posts] }));
+      // Uploads can finish after a move to this page, which may have loaded the post already
+      setPage((pg) => ({ ...pg, posts: [p, ...pg.posts.filter((q) => q.entryId !== p.entryId)] }));
     };
     window.addEventListener("posted", onPost);
     return () => window.removeEventListener("posted", onPost);
-  }, [single, list]);
+  }, [single, list, composeAs]);
 
   const loadMore = useEffectEvent(() => {
     if (page.next && !loading) load(tab, { append: true });
@@ -291,12 +289,12 @@ export function Feed({
           </header>
           {/* Phones post from the floating compose button instead (one entry point, more feed above the fold) */}
           <div className="max-sm:hidden">
-            <Composer viewer={viewer} onPosted={prepend} />
+            <Composer viewer={viewer} />
           </div>
         </>
       )}
 
-      {list?.compose && <Composer viewer={viewer} company={list.compose} onPosted={prepend} />}
+      {list?.compose && <Composer viewer={viewer} company={list.compose} />}
 
       {fresh > 0 && (
         <div className="sticky top-28 z-10 flex justify-center sm:top-16" aria-live="polite">
@@ -361,18 +359,14 @@ function PostEditor({ post, save, onDone }: { post: FeedPost; save: Handlers["ed
   const changed = body.trim() !== post.body || media.hasNew || sig(media.items) !== sig(post.media);
   const canSave = !busy && changed && (body.trim().length > 0 || media.items.length > 0);
 
-  function close() {
-    media.clear();
-    onDone();
-  }
-
   async function submit() {
     setBusy(true);
     media.setError("");
     try {
       const err = await save(post, body, await media.upload());
       if (err) throw new Error(err);
-      close();
+      media.release();
+      onDone();
     } catch (e) {
       media.setError(errMsg(e));
       setBusy(false);
@@ -388,7 +382,7 @@ function PostEditor({ post, save, onDone }: { post: FeedPost; save: Handlers["ed
         maxLength={MAX_POST_CHARS}
         onChange={(e) => setBody(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Escape" && !busy) close();
+          if (e.key === "Escape" && !busy) onDone();
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && canSave) submit();
         }}
         aria-label="Edit post"
@@ -403,7 +397,7 @@ function PostEditor({ post, save, onDone }: { post: FeedPost; save: Handlers["ed
       <div className="mt-2 flex items-center justify-between">
         <MediaButtons draft={media} disabled={busy} />
         <div className="flex gap-2">
-          <button type="button" onClick={close} disabled={busy} className={`${btnGhost} min-h-10 sm:min-h-0`}>
+          <button type="button" onClick={onDone} disabled={busy} className={`${btnGhost} min-h-10 sm:min-h-0`}>
             Cancel
           </button>
           <button

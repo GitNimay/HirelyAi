@@ -5,23 +5,14 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import * as actions from "@/app/dashboard/actions";
 import { loadFollows, loadReplies, loadUserPosts, saveProfile, setProfileVisibility } from "@/app/in/actions";
-import { cropImage } from "@/lib/crop-image";
 import type { FeedPost } from "@/lib/feed";
 import type { FollowDir, FollowPerson } from "@/lib/network";
 import { isVideo } from "@/lib/media";
 import type { Connection, Profile, Reply } from "@/lib/profile";
 import { FluidList } from "@/lib/fluid-hover";
-import {
-  AVATAR_PX,
-  COVER_PX,
-  LIMITS,
-  MAX_PROFILE_IMAGE_BYTES,
-  PROFILE_IMAGE_TYPES,
-  profileHref,
-  shortUrl,
-} from "@/lib/profile-fields";
+import { AVATAR_PX, COVER_PX, LIMITS, PROFILE_IMAGE_TYPES, profileHref, shortUrl } from "@/lib/profile-fields";
 import { field, Field } from "./form-field";
-import { uploadImage } from "./upload-image";
+import { UploadRing, useImageUpload } from "./upload-ui";
 import { ask, BackButton, Count, leaveIfClean, TabLabel, toast, useUnsavedGuard } from "./kit";
 import { PendingButton } from "./network";
 import { MediaTilesSkeleton, RepliesSkeleton } from "./skeleton";
@@ -305,23 +296,21 @@ export function ProfileHeader({ profile, own }: { profile: Profile; own: boolean
   );
 }
 
-type Picked = { blob: Blob; url: string };
-
 /**
  * The /settings/profile page: everything about the profile that members can change.
- * Images are cropped in the browser (1:1 avatar, 3:1 cover), uploaded, then the text fields are saved.
+ * Images are cropped in the browser (1:1 avatar, 3:1 cover) and upload as soon as they are picked; Save attaches them.
  */
 export function ProfileForm({ profile }: { profile: Profile }) {
   const router = useRouter();
   const back = profileHref(profile);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [avatar, setAvatar] = useState<Picked | null>(null);
-  const [cover, setCover] = useState<Picked | null>(null);
+  const avatar = useImageUpload("profile", AVATAR_PX, setError);
+  const cover = useImageUpload("profile", COVER_PX, setError);
   const [coverRemoved, setCoverRemoved] = useState(false);
   const [bio, setBio] = useState(profile.bio ?? "");
   const [dirty, setDirty] = useState(false);
-  const unsaved = dirty || !!avatar || !!cover || coverRemoved;
+  const unsaved = dirty || !!avatar.upload || !!cover.upload || coverRemoved;
   useUnsavedGuard(unsaved);
   /** Back / Cancel ask before dropping unsaved edits. */
   function leave(e: React.MouseEvent) {
@@ -332,19 +321,6 @@ export function ProfileForm({ profile }: { profile: Profile }) {
   const coverInput = useRef<HTMLInputElement>(null);
   const avatarInput = useRef<HTMLInputElement>(null);
 
-  async function pick(file: File | undefined, size: { w: number; h: number }, set: (p: Picked) => void) {
-    if (!file) return;
-    setError("");
-    if (!PROFILE_IMAGE_TYPES.includes(file.type)) return setError("Use a JPEG, PNG or WebP image");
-    if (file.size > MAX_PROFILE_IMAGE_BYTES * 2) return setError("That image is too large (max 10 MB)");
-    try {
-      const blob = await cropImage(file, size.w, size.h);
-      set({ blob, url: URL.createObjectURL(blob) });
-    } catch (e) {
-      setError(errMsg(e));
-    }
-  }
-
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
@@ -352,10 +328,7 @@ export function ProfileForm({ profile }: { profile: Profile }) {
     setBusy(true);
     setError("");
     try {
-      const [avatarKey, coverKey] = await Promise.all([
-        avatar && uploadImage(avatar.blob),
-        cover && uploadImage(cover.blob),
-      ]);
+      const [avatarKey, coverKey] = await Promise.all([avatar.upload?.key(), cover.upload?.key()]);
       const res = await saveProfile({
         name: val("name"),
         handle: val("handle"),
@@ -363,11 +336,13 @@ export function ProfileForm({ profile }: { profile: Profile }) {
         bio,
         location: val("location"),
         website: val("website"),
-        avatarKey: avatarKey || undefined,
-        coverKey: coverKey || undefined,
-        removeCover: coverRemoved && !cover,
+        avatarKey,
+        coverKey,
+        removeCover: coverRemoved && !cover.upload,
       });
       if ("error" in res) throw new Error(res.error);
+      avatar.keep();
+      cover.keep();
       setDirty(false);
       toast("Profile saved");
       // A new handle means a new URL, and the nav's Me link (in a shared layout) needs it too: one full load
@@ -381,7 +356,7 @@ export function ProfileForm({ profile }: { profile: Profile }) {
     }
   }
 
-  const coverSrc = cover?.url ?? (coverRemoved ? null : profile.coverUrl);
+  const coverSrc = cover.upload?.url ?? (coverRemoved ? null : profile.coverUrl);
   const overlay =
     "absolute flex size-10 items-center sm:size-9 justify-center rounded-md bg-black/60 text-white transition-colors hover:bg-black/80 disabled:opacity-50";
 
@@ -399,7 +374,8 @@ export function ProfileForm({ profile }: { profile: Profile }) {
       <div className="relative aspect-[3/1] bg-gradient-to-br from-surface-hover to-surface">
         {/* eslint-disable-next-line @next/next/no-img-element -- blob preview or auth-gated R2 media */}
         {coverSrc && <img src={coverSrc} alt="" className="size-full object-cover" />}
-        <div className="absolute inset-0 flex items-center justify-center gap-2">
+        {cover.upload && <UploadRing upload={cover.upload} className="bottom-2 right-2" />}
+        <div className="absolute inset-0 m-auto flex size-fit items-center justify-center gap-2">
           <button
             type="button"
             aria-label="Change cover photo"
@@ -414,7 +390,7 @@ export function ProfileForm({ profile }: { profile: Profile }) {
               type="button"
               aria-label="Remove cover photo"
               disabled={busy}
-              onClick={() => (setCover(null), setCoverRemoved(true))}
+              onClick={() => (cover.clear(), setCoverRemoved(true))}
               className={`${overlay} static`}
             >
               <Icon d={icons.close} size={18} />
@@ -427,7 +403,7 @@ export function ProfileForm({ profile }: { profile: Profile }) {
           hidden
           accept={PROFILE_IMAGE_TYPES.join()}
           onChange={(e) => (
-            pick(e.target.files?.[0], COVER_PX, (p) => (setCover(p), setCoverRemoved(false))),
+            cover.pick(e.target.files?.[0]).then((ok) => ok && setCoverRemoved(false)),
             (e.target.value = "")
           )}
         />
@@ -435,7 +411,12 @@ export function ProfileForm({ profile }: { profile: Profile }) {
 
       <div className="px-4">
         <div className="relative -mt-14 w-fit rounded-full border-4 border-background bg-background">
-          <Avatar name={profile.name} src={avatar?.url ?? profile.imageUrl ?? undefined} size={88} loading="eager" />
+          <Avatar
+            name={profile.name}
+            src={avatar.upload?.url ?? profile.imageUrl ?? undefined}
+            size={88}
+            loading="eager"
+          />
           <button
             type="button"
             aria-label="Change profile photo"
@@ -445,12 +426,13 @@ export function ProfileForm({ profile }: { profile: Profile }) {
           >
             <Icon d={camera} size={18} />
           </button>
+          {avatar.upload && <UploadRing upload={avatar.upload} className="-bottom-1 -right-1" />}
           <input
             ref={avatarInput}
             type="file"
             hidden
             accept={PROFILE_IMAGE_TYPES.join()}
-            onChange={(e) => (pick(e.target.files?.[0], AVATAR_PX, setAvatar), (e.target.value = ""))}
+            onChange={(e) => (avatar.pick(e.target.files?.[0]), (e.target.value = ""))}
           />
         </div>
       </div>

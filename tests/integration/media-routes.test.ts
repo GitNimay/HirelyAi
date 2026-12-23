@@ -3,8 +3,8 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { GET as getJobExport } from "@/app/api/jobs/[id]/export/route";
 import { GET as getMedia } from "@/app/api/media/[...key]/route";
 import { GET as getResumePdf } from "@/app/api/resume/route";
-import { PUT as upload } from "@/app/api/uploads/route";
-import { DAILY_UPLOAD_BYTES, newKey } from "@/lib/media";
+import { DELETE as drop, POST as uploadParts, PUT as upload } from "@/app/api/uploads/route";
+import { DAILY_UPLOAD_BYTES, MAX_PARTS, newKey, PART_BYTES } from "@/lib/media";
 import { job, uid, user } from "./factories";
 import { putMedia, rateLimit, signIn } from "./helpers";
 
@@ -39,7 +39,17 @@ function bufferUploads() {
       prop === "put"
         ? async (key: string, body: ReadableStream, opts: R2PutOptions) =>
             target.put(key, await new Response(body).arrayBuffer(), opts)
-        : Reflect.get(target, prop),
+        : prop === "resumeMultipartUpload"
+          ? (key: string, id: string) => {
+              const up = target.resumeMultipartUpload(key, id);
+              return {
+                uploadPart: async (n: number, body: ReadableStream) =>
+                  up.uploadPart(n, await new Response(body).arrayBuffer()),
+                complete: (parts: R2UploadedPart[]) => up.complete(parts),
+                abort: () => up.abort(),
+              };
+            }
+          : Reflect.get(target, prop),
   });
   onTestFinished(() => {
     env.MEDIA = real;
@@ -94,6 +104,134 @@ describe("PUT /api/uploads", () => {
     expect(stored?.customMetadata).toEqual({ owner: me });
     expect(stored?.httpMetadata?.contentType).toBe(type);
     expect(await stored?.text()).toBe("hello");
+  });
+});
+
+describe("videos in parts", () => {
+  const post = (body: unknown) =>
+    uploadParts(new Request(`${ORIGIN}/api/uploads`, { method: "POST", body: JSON.stringify(body) }));
+  type Open = { key: string; uploadId: string };
+  const start = async () => (await (await post({ type: "video/mp4" })).json()) as Open;
+  const part = (o: Open, n: number, body: Uint8Array, length?: number) =>
+    put(body, "video/mp4", `?${new URLSearchParams({ ...o, part: String(n) })}`, length);
+
+  function ready() {
+    const me = uid("user");
+    signIn(me);
+    rateLimit("WRITE_LIMIT");
+    bufferUploads();
+    return me;
+  }
+
+  it("puts parts together in order, whatever order they arrive in", async () => {
+    const me = ready();
+    const open = await start();
+    expect(open.key).toMatch(new RegExp(`^posts/${me}/[0-9a-f-]+\\.mp4$`));
+    const parts = [];
+    for (const [n, bytes] of [
+      [2, new Uint8Array(10).fill(2)],
+      [1, new Uint8Array(PART_BYTES).fill(1)],
+    ] as const) {
+      const res = await part(open, n, bytes);
+      expect(res.status).toBe(200);
+      parts.push({ partNumber: n, ...((await res.json()) as { etag: string }) });
+    }
+    parts.sort((a, b) => a.partNumber - b.partNumber);
+    expect((await post({ ...open, parts })).status).toBe(200);
+
+    const stored = await env.MEDIA.head(open.key);
+    expect(stored).toMatchObject({
+      size: PART_BYTES + 10,
+      httpMetadata: { contentType: "video/mp4" },
+      customMetadata: { owner: me },
+    });
+    // The answer got lost and the browser asks again: still a success
+    expect(await (await post({ ...open, parts })).json()).toEqual({ key: open.key });
+    const used = await env.DB.prepare("SELECT bytes FROM upload_usage WHERE user_id = ?").bind(me).first("bytes");
+    expect(used).toBe(PART_BYTES + 10);
+  });
+
+  it("only starts for videos, and only for signed-in members", async () => {
+    signIn(null);
+    expect((await post({ type: "video/mp4" })).status).toBe(401);
+    ready();
+    expect((await post({ type: "image/png" })).status).toBe(415);
+    expect((await post({ type: "toString" })).status).toBe(415);
+  });
+
+  it("caps the size of a part and how many there are", async () => {
+    ready();
+    const open = await start();
+    expect((await part(open, 1, new Uint8Array(1), PART_BYTES + 1)).status).toBe(413);
+    expect((await part(open, MAX_PARTS + 1, new Uint8Array(1))).status).toBe(413);
+    expect((await part(open, 0, new Uint8Array(1))).status).toBe(400);
+  });
+
+  it("keeps members out of each other's uploads", async () => {
+    ready();
+    const open = await start();
+    ready();
+    expect((await part(open, 1, new Uint8Array(1))).status).toBe(400);
+    expect((await post({ ...open, parts: [{ partNumber: 1, etag: "x" }] })).status).toBe(400);
+    expect((await dropKey(open.key, open.uploadId)).status).toBe(404);
+  });
+
+  it("forgets the parts of a canceled upload", async () => {
+    ready();
+    const open = await start();
+    expect((await dropKey(open.key, open.uploadId)).status).toBe(204);
+    expect((await part(open, 1, new Uint8Array(1))).status).toBe(502);
+  });
+});
+
+const dropKey = (key: string, uploadId?: string) =>
+  drop(
+    new Request(`${ORIGIN}/api/uploads?${new URLSearchParams({ key, ...(uploadId ? { uploadId } : {}) })}`, {
+      method: "DELETE",
+    }),
+  );
+
+describe("DELETE /api/uploads", () => {
+  it("deletes the member's own unused file, and nobody else's", async () => {
+    const [me, other] = [uid("user"), uid("user")];
+    const [mine, theirs] = [newKey("posts", me, "png"), newKey("posts", other, "png")];
+    await putMedia(mine, me);
+    await putMedia(theirs, other);
+    signIn(me);
+    rateLimit("WRITE_LIMIT");
+    expect((await dropKey(mine)).status).toBe(204);
+    expect(await env.MEDIA.head(mine)).toBeNull();
+    expect((await dropKey(theirs)).status).toBe(404);
+    expect(await env.MEDIA.head(theirs)).not.toBeNull();
+  });
+
+  it("keeps files that are on show, and resumes", async () => {
+    const me = await user();
+    const [photo, cover, avatar] = [
+      newKey("posts", me, "png"),
+      newKey("profiles", me, "jpg"),
+      newKey("profiles", me, "jpg"),
+    ];
+    for (const k of [photo, cover, avatar]) await putMedia(k, me);
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO posts (id, author_id, body, media, created_at) VALUES (?, ?, '', ?, 0)").bind(
+        uid("post"),
+        me,
+        JSON.stringify([{ key: photo, type: "image/png" }]),
+      ),
+      env.DB.prepare("UPDATE users SET cover_key = ?, image_url = ? WHERE id = ?").bind(
+        cover,
+        `/api/media/${avatar}`,
+        me,
+      ),
+    ]);
+    signIn(me);
+    rateLimit("WRITE_LIMIT");
+    for (const k of [photo, cover, avatar]) {
+      expect((await dropKey(k)).status).toBe(409);
+      expect(await env.MEDIA.head(k)).not.toBeNull();
+    }
+    expect((await dropKey(newKey("resumes", me, "pdf"))).status).toBe(404);
   });
 });
 

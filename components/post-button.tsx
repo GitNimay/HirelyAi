@@ -65,14 +65,7 @@ export function PostButton({
       </button>
       {open && (
         <Modal title="Create a post" full bare onClose={() => setOpen(false)}>
-          <Composer
-            viewer={viewer}
-            onClose={() => setOpen(false)}
-            onPosted={(p) => {
-              setOpen(false);
-              window.dispatchEvent(new CustomEvent("posted", { detail: p }));
-            }}
-          />
+          <Composer viewer={viewer} onClose={() => setOpen(false)} />
         </Modal>
       )}
     </>
