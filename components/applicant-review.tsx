@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import * as actions from "@/app/dashboard/actions";

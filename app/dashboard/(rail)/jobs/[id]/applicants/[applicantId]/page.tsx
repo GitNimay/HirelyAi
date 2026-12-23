@@ -1,5 +1,5 @@
 import { auth } from "@clerk/nextjs/server";
-import Link from "next/link";
+import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { ApplicantInterview, ApplicantViews, FormSection, ScreeningBadge } from "@/components/applicant-review";
 import { BackButton } from "@/components/kit";

@@ -18,6 +18,7 @@ Disallow: /onboarding
 Disallow: /api/
 Disallow: /sso-callback
 Disallow: /verify
+Disallow: /sections
 Disallow: /interview/
 
 Sitemap: https://hire-excellence.n1m35h.in/sitemap.xml

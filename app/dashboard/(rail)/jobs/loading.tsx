@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { btnOutline, Icon, icons } from "@/components/ui";
 import { JobRowsSkeleton, PageHeader, Skeleton } from "@/components/skeleton";
 

@@ -1,5 +1,5 @@
 import { auth } from "@clerk/nextjs/server";
-import Link from "next/link";
+import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { ProfileVisibility } from "@/components/profile";
 import { ResumeSections } from "@/components/resume-view";

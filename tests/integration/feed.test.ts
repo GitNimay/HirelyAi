@@ -1,3 +1,4 @@
+import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { PAGE, getFeed, getFollowingIds, getPost, getPublicPost, getUserPosts } from "@/lib/feed";
 import { comment, company, follow, followCompany, like, post, user } from "./factories";
@@ -71,6 +72,38 @@ describe("for you tab", () => {
     const feed = ids(await getFeed(me, "for-you"));
     expect(feed).toContain(recent);
     expect(feed).not.toContain(old);
+  });
+
+  it("puts people I follow first and shows each post whole, as I see it", async () => {
+    const [me, friend] = [await user(), await user({ name: "Grace" })];
+    await follow(me, friend);
+    const at = Date.now() - 1000;
+    for (let i = 0; i < 3; i++) await post(await user(), { at });
+    const theirs = await post(friend, { at });
+    await like(me, theirs, "insightful");
+
+    const [top] = (await getFeed(me, "for-you")).posts;
+    expect(top).toMatchObject({
+      entryId: theirs,
+      author: { id: friend, name: "Grace" },
+      reaction: "insightful",
+      likes: 1,
+      following: true,
+    });
+  });
+
+  it("pages through one ranking without repeats, and leaves out a post deleted in between", async () => {
+    const me = await user();
+    for (let i = 0; i < PAGE + 5; i++) await post(await user(), { at: Date.now() - i });
+
+    const first = await getFeed(me, "for-you");
+    expect(first.posts).toHaveLength(PAGE);
+    const second = ids(await getFeed(me, "for-you", first.next!));
+    expect(second.length).toBeGreaterThanOrEqual(5);
+    expect(second.filter((id) => ids(first).includes(id))).toEqual([]);
+
+    await env.DB.prepare("DELETE FROM posts WHERE id = ?").bind(second[0]).run();
+    expect(ids(await getFeed(me, "for-you", first.next!))).not.toContain(second[0]);
   });
 });
 

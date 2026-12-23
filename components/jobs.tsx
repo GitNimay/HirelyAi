@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import * as actions from "@/app/dashboard/actions";
 import {
@@ -473,6 +473,7 @@ function JobRow({ job: j, mine, onOpen, onSave }: { job: Job; mine: boolean; onO
       )}
       <Link
         href={`/dashboard/jobs?id=${j.id}`}
+        data-in-place
         onClick={(e) => {
           if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
           e.preventDefault();
