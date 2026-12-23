@@ -292,7 +292,7 @@ export function Tour({ auto }: { auto: boolean }) {
                   <button
                     type="button"
                     onClick={() => close(true)}
-                    className="h-8 rounded-md px-3 text-white/70 transition-colors hover:text-white focus-visible:ring-2 focus-visible:ring-white/60 outline-none"
+                    className="h-8 rounded-md px-3 text-white/70 press hover:text-white focus-visible:ring-2 focus-visible:ring-white/60 outline-none"
                   >
                     Skip
                   </button>
@@ -301,7 +301,7 @@ export function Tour({ auto }: { auto: boolean }) {
                   <button
                     type="button"
                     onClick={() => go(-1)}
-                    className="h-8 rounded-md border border-white/30 px-3 transition-colors hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white/60 outline-none"
+                    className="h-8 rounded-md border border-white/30 px-3 press hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white/60 outline-none"
                   >
                     Back
                   </button>
@@ -310,7 +310,7 @@ export function Tour({ auto }: { auto: boolean }) {
                   ref={nextRef}
                   type="button"
                   onClick={() => go(1)}
-                  className="h-8 rounded-md bg-white px-4 font-medium text-black transition-transform active:scale-95 focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:ring-offset-2 focus-visible:ring-offset-black outline-none"
+                  className="h-8 rounded-md bg-white px-4 font-medium text-black press focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:ring-offset-2 focus-visible:ring-offset-black outline-none"
                 >
                   {last ? "Got it" : "Next"}
                 </button>
@@ -328,7 +328,7 @@ export function Tour({ auto }: { auto: boolean }) {
                 <button
                   type="button"
                   onClick={() => close(true)}
-                  className="h-10 rounded-md border border-white/30 px-5 transition-colors hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white/60 outline-none"
+                  className="h-10 rounded-md border border-white/30 px-5 press hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white/60 outline-none"
                 >
                   Maybe later
                 </button>
@@ -336,7 +336,7 @@ export function Tour({ auto }: { auto: boolean }) {
                   ref={nextRef}
                   type="button"
                   onClick={() => setStep(1)}
-                  className="h-10 rounded-md bg-white px-5 font-medium text-black transition-transform active:scale-95 focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:ring-offset-2 focus-visible:ring-offset-black outline-none"
+                  className="h-10 rounded-md bg-white px-5 font-medium text-black press focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:ring-offset-2 focus-visible:ring-offset-black outline-none"
                 >
                   Show me around
                 </button>

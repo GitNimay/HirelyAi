@@ -264,7 +264,7 @@ export function Live({
       <button
         type="button"
         onClick={onEnd}
-        className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-md border border-danger/50 px-4 text-sm font-medium text-danger transition-colors outline-none hover:bg-danger/10 focus-visible:ring-2 focus-visible:ring-ring sm:h-10 sm:w-auto"
+        className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-md border border-danger/50 px-4 text-sm font-medium text-danger press outline-none hover:bg-danger/10 focus-visible:ring-2 focus-visible:ring-ring sm:h-10 sm:w-auto"
       >
         End interview
       </button>

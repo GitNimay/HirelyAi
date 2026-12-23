@@ -1,7 +1,8 @@
 "use client";
 
+import { AnimatePresence } from "motion/react";
 import Link from "@/components/link";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useId } from "react";
 import * as actions from "@/app/dashboard/actions";
 import {
   EXPORT_FORMATS,
@@ -41,6 +42,7 @@ import {
   icons,
   menuItem,
   phoneIconAction,
+  ErrorText,
 } from "./ui";
 import { useRealtime } from "./use-realtime";
 
@@ -344,20 +346,22 @@ export function Jobs({
         {loading && ids.length > 0 && <JobRowsSkeleton n={2} />}
       </div>
 
-      {applying && shown && (
-        <ApplyDialog
-          job={shown}
-          contact={contact}
-          profile={profile}
-          onClose={() => setApplying(false)}
-          onApplied={(job, c) => {
-            merge([job]);
-            setContact(c);
-            setApplying(false);
-            toast(`Application sent to ${job.company}`);
-          }}
-        />
-      )}
+      <AnimatePresence>
+        {applying && shown && (
+          <ApplyDialog
+            job={shown}
+            contact={contact}
+            profile={profile}
+            onClose={() => setApplying(false)}
+            onApplied={(job, c) => {
+              merge([job]);
+              setContact(c);
+              setApplying(false);
+              toast(`Application sent to ${job.company}`);
+            }}
+          />
+        )}
+      </AnimatePresence>
     </>
   );
 }
@@ -765,7 +769,7 @@ function ApplicantList({
               type="button"
               aria-pressed={stage === s.id}
               onClick={() => setStage(s.id)}
-              className={`inline-flex h-10 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors sm:h-8 outline-none focus-visible:ring-2 focus-visible:ring-ring ${stage === s.id ? "border-link bg-link/10 text-foreground" : "border-line-control hover:border-line-control-hover text-muted hover:text-foreground"}`}
+              className={`inline-flex h-10 items-center gap-1.5 rounded-md border px-3 text-xs font-medium press sm:h-8 outline-none focus-visible:ring-2 focus-visible:ring-ring ${stage === s.id ? "border-link bg-link/10 text-foreground" : "border-line-control hover:border-line-control-hover text-muted hover:text-foreground"}`}
             >
               {s.label}
               <span className="tabular-nums">{n}</span>
@@ -907,6 +911,7 @@ function ApplyDialog({
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const formId = useId();
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -944,8 +949,27 @@ function ApplyDialog({
   }
 
   return (
-    <Modal title={`Apply to ${job.company}`} onClose={onClose}>
-      <form onSubmit={submit} className="space-y-4 px-6 pb-6 pt-3">
+    <Modal
+      title={`Apply to ${job.company}`}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className={`${btnGhost} ${btnLg}`} onClick={onClose} disabled={busy}>
+            Cancel
+          </button>
+          <button
+            aria-busy={busy}
+            type="submit"
+            form={formId}
+            className={`${btnPrimary} ${btnLg}`}
+            disabled={busy || !profile}
+          >
+            Submit application
+          </button>
+        </>
+      }
+    >
+      <form id={formId} onSubmit={submit} className="space-y-4 px-6 pb-6 pt-3">
         <p className="text-sm text-muted">
           {job.title} · {where(job)}
         </p>
@@ -1010,19 +1034,7 @@ function ApplyDialog({
         <Field label="Why you're a fit" hint="optional">
           <textarea name="note" rows={4} maxLength={LIMITS.note} className={`${field} h-auto resize-none py-2`} />
         </Field>
-        {error && (
-          <p role="alert" className="text-sm text-danger">
-            {error}
-          </p>
-        )}
-        <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
-          <button type="button" className={`${btnGhost} ${btnLg}`} onClick={onClose} disabled={busy}>
-            Cancel
-          </button>
-          <button aria-busy={busy} type="submit" className={`${btnPrimary} ${btnLg}`} disabled={busy || !profile}>
-            Submit application
-          </button>
-        </div>
+        {error && <ErrorText>{error}</ErrorText>}
       </form>
     </Modal>
   );

@@ -50,7 +50,7 @@ export function StatusPicker({ value, onChange }: { value: Status; onChange: (s:
           role="radio"
           aria-checked={value === s}
           onClick={() => onChange(s)}
-          className={`min-h-10 rounded-sm px-1.5 py-1 text-sm transition-colors duration-150 sm:h-8 sm:min-h-0 sm:px-0 sm:py-0 outline-none focus-visible:ring-2 focus-visible:ring-ring ${value === s ? "bg-foreground font-medium text-background" : "text-muted hover:bg-surface-hover hover:text-foreground"}`}
+          className={`min-h-10 rounded-sm px-1.5 py-1 text-sm press sm:h-8 sm:min-h-0 sm:px-0 sm:py-0 outline-none focus-visible:ring-2 focus-visible:ring-ring ${value === s ? "bg-foreground font-medium text-background" : "text-muted hover:bg-surface-hover hover:text-foreground"}`}
         >
           {STATUSES[s]}
         </button>

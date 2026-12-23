@@ -6,8 +6,9 @@ import { Logo } from "./hero-logo";
 import { MadeBy } from "./made-by";
 import { Icon, icons } from "./ui";
 
+/** The interview and onboarding main action: the app's Quartz key at its 40px size. */
 export const primary =
-  "inline-flex h-10 items-center justify-center gap-2 rounded-md bg-foreground px-4 text-sm font-medium text-background transition-colors outline-none hover:bg-primary-hover focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
+  "tx-primary inline-flex h-10 items-center justify-center gap-2 rounded-md px-4 text-sm font-medium transition-[box-shadow,scale,opacity] duration-[120ms] ease-(--ease-step) active:duration-[60ms] motion-safe:active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50";
 
 /** Title left, card centre, steps right; the faint rules frame the card column, like the reference. Also used by the interview flow. */
 export function StepFrame({
@@ -49,7 +50,7 @@ export function StepFrame({
             {steps.map((label, i) => (
               <li
                 key={label}
-                className={`h-1 flex-1 rounded-full transition-colors ${i <= current ? "bg-foreground" : "bg-border"}`}
+                className={`h-1 flex-1 rounded-full transition-colors duration-300 ${i <= current ? "bg-foreground" : "bg-border"}`}
               >
                 <span className="sr-only">{label}</span>
               </li>
@@ -128,9 +129,13 @@ export function ThemeToggle() {
 
 export function Alert({ children }: { children: ReactNode }) {
   return (
-    <p role="alert" className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
-      {children}
-    </p>
+    <div
+      role="alert"
+      className="enter-up flex items-start gap-2 rounded-xl border border-danger/25 bg-danger/8 px-3 py-2 text-sm text-danger"
+    >
+      <Icon d={icons.alert} size={16} className="mt-0.5 shrink-0" />
+      <div className="min-w-0 break-words">{children}</div>
+    </div>
   );
 }
 

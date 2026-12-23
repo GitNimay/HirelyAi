@@ -81,7 +81,7 @@ function ScoreBar({ label, value }: { label: string; value: number }) {
           className={`h-full rounded-full ${tone}`}
           initial={{ width: 0 }}
           animate={{ width: `${value}%` }}
-          transition={{ duration: reduce ? 0 : 0.6, ease: "easeOut" }}
+          transition={{ duration: reduce ? 0 : 0.6, ease: [0.23, 1, 0.32, 1] }}
         />
       </div>
       <span className="text-right font-medium tabular-nums">{value}</span>

@@ -67,7 +67,11 @@
   --elev-thumb:
     0 0 0 1px light-dark(transparent, color-mix(in oklab, var(--foreground) 16%, transparent)),
     0 1px 2px light-dark(rgb(28 28 25 / 0.1), rgb(0 0 0 / 0.3));
-  --shadow-pop: 0 12px 24px -12px light-dark(rgb(28 28 25 / 0.2), rgb(0 0 0 / 0.6));
+  /* Overlays: a contact shadow, a soft lift, and in dark mode a faint light along the top edge */
+  --shadow-pop:
+    inset 0 1px 0 light-dark(transparent, rgb(255 255 255 / 0.04)),
+    0 2px 4px -2px light-dark(rgb(28 28 25 / 0.08), rgb(0 0 0 / 0.4)),
+    0 12px 24px -12px light-dark(rgb(28 28 25 / 0.2), rgb(0 0 0 / 0.6));
   --ease-step: cubic-bezier(0.2, 0, 0, 1);
 }
 
@@ -118,6 +122,9 @@
   --font-weight-semibold: 500;
   /* Quartz corners: 4px marks (rounded-sm), 6px controls (rounded-md), 10px frames (rounded-xl) */
   --radius-xl: 10px;
+  /* One tempo: every `transition-*` without its own duration or ease moves like the buttons do */
+  --default-transition-duration: 120ms;
+  --default-transition-timing-function: var(--ease-step);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
   --font-display: var(--font-geist-sans); /* one family everywhere; kept as an alias for existing classes */
@@ -159,6 +166,47 @@ body {
   }
 }
 
+/* Links, buttons and fields ease between states instead of snapping, even with no transition-* class of their own.
+   :where keeps it at zero specificity, so any transition utility still wins. */
+@layer base {
+  :where(a, button, summary, label, input, textarea, [role="button"]) {
+    transition: 120ms var(--ease-step);
+    transition-property: color, background-color, border-color, box-shadow, text-decoration-color, opacity;
+  }
+  :where(a, button) {
+    text-underline-offset: 3px;
+  }
+}
+
+/* Native <details> open and shut smoothly where the browser can animate to auto height (Chromium); elsewhere they
+   switch at once. Clipped only while moving or shut, so focus rings and popovers inside an open one stay whole. */
+@layer base {
+  @media (prefers-reduced-motion: no-preference) {
+    details {
+      interpolate-size: allow-keywords;
+    }
+    details::details-content {
+      height: 0;
+      overflow: clip;
+      opacity: 0;
+      transition:
+        height 220ms var(--ease-out),
+        opacity 160ms var(--ease-out),
+        content-visibility 220ms allow-discrete;
+    }
+    details[open]::details-content {
+      height: auto;
+      overflow: visible;
+      opacity: 1;
+      transition:
+        height 220ms var(--ease-out),
+        opacity 160ms var(--ease-out),
+        overflow 0s 220ms allow-discrete,
+        content-visibility 220ms allow-discrete;
+    }
+  }
+}
+
 /* Quartz checkbox and radio on the native inputs: a paper box with a half-ink edge, a 6px checkbox and a round radio,
    full ink when checked. Sizes still come from the size-4 on each input. Visually hidden inputs (sr-only) and anything
    inside the Excalidraw board keep their own look. */
@@ -169,22 +217,29 @@ body {
     height: 1rem;
     border-radius: 6px;
     background-color: var(--background);
+    background-image: var(--check-mark);
     background-position: center;
     background-repeat: no-repeat;
+    background-size: 0;
     box-shadow:
       inset 0 0 0 1px color-mix(in oklab, var(--foreground) 50%, transparent),
       var(--elev-control);
     cursor: pointer;
+    /* the mark grows out of the middle as the box fills */
     transition:
       background-color 120ms var(--ease-step),
+      background-size 160ms var(--ease-out),
       box-shadow 120ms var(--ease-step);
     &[type="radio"] {
       border-radius: 9999px;
+      background-image: radial-gradient(circle, var(--background) 3px, transparent 3.5px);
     }
-    &:hover:not(:checked, :disabled) {
-      box-shadow:
-        inset 0 0 0 1px var(--foreground),
-        var(--elev-control);
+    @media (hover: hover) {
+      &:hover:not(:checked, :disabled) {
+        box-shadow:
+          inset 0 0 0 1px var(--foreground),
+          var(--elev-control);
+      }
     }
     &:active:not(:disabled, :checked) {
       background-color: var(--surface-pressed);
@@ -193,11 +248,10 @@ body {
       background-color: var(--foreground);
     }
     &[type="checkbox"]:checked {
-      background-image: var(--check-mark);
       background-size: 12px;
     }
     &[type="radio"]:checked {
-      background-image: radial-gradient(circle, var(--background) 3px, transparent 3.5px);
+      background-size: 100%;
     }
     &:disabled {
       cursor: not-allowed;
@@ -209,7 +263,8 @@ body {
 
 /* Buttons as Quartz keys, as single-element utilities so they work on <button>, <Link> and <label> alike, and never
    set position (the compose button is `fixed`). Ink is --foreground and paper is --background, so the primary key is
-   dark on light and light on dark. Hover swaps the face; a press sinks the edge and dims the sheen. */
+   dark on light and light on dark. Hover swaps the face (mouse only: a tap would leave it lit); a press sinks the edge
+   and dims the sheen. */
 @utility tx-primary {
   --key-sheen-line: linear-gradient(90deg, transparent 14%, rgb(255 255 255 / 0.42) 50%, transparent 86%);
   --key-sheen-gloss: linear-gradient(180deg, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0) 55%);
@@ -233,12 +288,14 @@ body {
     inset 0 0 0 1px var(--key-rim),
     0 1px 1px light-dark(rgb(28 28 25 / 0.22), rgb(0 0 0 / 0.66)),
     0 2px 5px -2px light-dark(rgb(28 28 25 / 0.3), rgb(0 0 0 / 0.9));
-  &:hover {
-    --key-face: linear-gradient(
-      180deg,
-      color-mix(in oklch, var(--foreground) 76%, white),
-      color-mix(in oklch, var(--foreground) 90%, white)
-    );
+  @media (hover: hover) {
+    &:hover {
+      --key-face: linear-gradient(
+        180deg,
+        color-mix(in oklch, var(--foreground) 76%, white),
+        color-mix(in oklch, var(--foreground) 90%, white)
+      );
+    }
   }
   &:active {
     --key-sheen-line: linear-gradient(90deg, transparent 14%, rgb(255 255 255 / 0.17) 50%, transparent 86%);
@@ -256,12 +313,14 @@ body {
   box-shadow:
     inset 0 0 0 1px var(--key-edge),
     var(--elev-control);
-  &:hover {
-    --key-edge: var(--line-control-hover);
-    background-image: linear-gradient(
-      color-mix(in oklab, var(--foreground) 3%, transparent),
-      color-mix(in oklab, var(--foreground) 3%, transparent)
-    );
+  @media (hover: hover) {
+    &:hover {
+      --key-edge: var(--line-control-hover);
+      background-image: linear-gradient(
+        color-mix(in oklab, var(--foreground) 3%, transparent),
+        color-mix(in oklab, var(--foreground) 3%, transparent)
+      );
+    }
   }
   &:active {
     box-shadow:
@@ -269,9 +328,9 @@ body {
       inset 0 1px 2px color-mix(in oklab, var(--foreground) 12%, transparent);
   }
 }
-/* Destructive: Quartz never fills it red; the secondary key with a red edge and red text */
+/* Destructive: the primary key with a red face */
 @utility tx-danger {
-  /* Quartz key with a red face. A fixed #d93036 base in both themes keeps white text readable (4.5:1+). */
+  /* A fixed #d93036 base in both themes keeps white text readable (4.5:1+). */
   --key-sheen-line: linear-gradient(90deg, transparent 14%, rgb(255 255 255 / 0.42) 50%, transparent 86%);
   --key-sheen-gloss: linear-gradient(180deg, rgb(255 255 255 / 0.12), rgb(255 255 255 / 0) 55%);
   --key-face: linear-gradient(180deg, color-mix(in oklch, #d93036 88%, white), color-mix(in oklch, #d93036 94%, black));
@@ -290,12 +349,14 @@ body {
     inset 0 0 0 1px var(--key-rim),
     0 1px 1px light-dark(rgb(28 28 25 / 0.22), rgb(0 0 0 / 0.66)),
     0 2px 5px -2px light-dark(rgb(28 28 25 / 0.3), rgb(0 0 0 / 0.9));
-  &:hover {
-    --key-face: linear-gradient(
-      180deg,
-      color-mix(in oklch, #d93036 80%, white),
-      color-mix(in oklch, #d93036 96%, white)
-    );
+  @media (hover: hover) {
+    &:hover {
+      --key-face: linear-gradient(
+        180deg,
+        color-mix(in oklch, #d93036 80%, white),
+        color-mix(in oklch, #d93036 96%, white)
+      );
+    }
   }
   &:active {
     --key-sheen-line: linear-gradient(90deg, transparent 14%, rgb(255 255 255 / 0.17) 50%, transparent 86%);
@@ -303,6 +364,17 @@ body {
     box-shadow:
       inset 0 0 0 1px var(--key-rim),
       inset 0 1px 2px rgb(0 0 0 / 0.42);
+  }
+}
+
+/* Small custom controls (icon buttons, chips, toggles) that aren't a btn* key: colors ease and the control gives a
+   little under the finger. Use it in place of transition-colors. Too much for wide rows, which should stay still. */
+@utility press {
+  transition: 120ms var(--ease-step);
+  transition-property: color, background-color, border-color, box-shadow, opacity, scale;
+  &:active:not(:disabled) {
+    scale: calc(1 - var(--rise) * 0.04);
+    transition-duration: 60ms;
   }
 }
 
@@ -446,15 +518,17 @@ button[aria-busy="true"] {
   grid-template-rows: 0fr;
   opacity: 0;
   pointer-events: none;
-  /* Under 250ms with a strong ease-out: a dropdown answers a click, so it should land before the eye settles on it */
+  /* Under 250ms with a strong ease-out: a dropdown answers a click, so it should land before the eye settles on it.
+     Shutting is quicker still: the choice is made, so it gets out of the way. */
   transition:
-    grid-template-rows 220ms cubic-bezier(0.23, 1, 0.32, 1),
-    opacity 160ms cubic-bezier(0.23, 1, 0.32, 1);
+    grid-template-rows 160ms cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 110ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 .dd[data-open] {
   grid-template-rows: 1fr;
   opacity: 1;
   pointer-events: auto;
+  transition-duration: 220ms, 160ms;
 }
 .dd > * {
   min-height: 0;
@@ -526,7 +600,8 @@ select option {
   );
 }
 
-/* Toast (kit.tsx): Quartz's timer, the time left draining along the bottom edge. Matches the 4s dismiss in Feedback. */
+/* Toast (kit.tsx): Quartz's timer, the time left draining along the bottom edge. ToastCard sets the duration and pauses
+   it together with its own countdown. */
 .toast-drain {
   animation: toast-drain 4000ms linear forwards;
 }
@@ -573,6 +648,13 @@ select option {
     --danger: #d93036;
     --success: #059669;
     color-scheme: light;
+  }
+  /* the palette swaps for paper; never capture a color halfway there */
+  *,
+  ::before,
+  ::after,
+  ::details-content {
+    transition: none !important;
   }
   html,
   body {
@@ -888,7 +970,47 @@ html {
   }
 }
 
-/* Dialogs (Modal in kit.tsx) become sheets on phones: full width, anchored to the bottom edge, rising on the iOS curve
+/* Dialogs (Modal in kit.tsx): the card settles in from 98% while the backdrop fades, and leaves faster than it came.
+   Leaving needs `overlay`, which keeps a closed dialog in the top layer until it has faded; without it (Safari,
+   Firefox) the dialog closes at once. */
+dialog.modal {
+  transition:
+    opacity 180ms var(--ease-out),
+    scale 180ms var(--ease-out);
+}
+dialog.modal::backdrop {
+  transition: opacity 180ms ease;
+}
+@starting-style {
+  dialog.modal[open] {
+    opacity: 0;
+    scale: calc(1 - var(--rise) * 0.02);
+  }
+  dialog.modal[open]::backdrop {
+    opacity: 0;
+  }
+}
+@supports (overlay: auto) {
+  dialog.modal:not([open]) {
+    opacity: 0;
+    scale: calc(1 - var(--rise) * 0.02);
+    pointer-events: none;
+    transition:
+      opacity 120ms var(--ease-out),
+      scale 120ms var(--ease-out),
+      overlay 120ms allow-discrete,
+      display 120ms allow-discrete;
+  }
+  dialog.modal:not([open])::backdrop {
+    opacity: 0;
+    transition:
+      opacity 120ms ease,
+      overlay 120ms allow-discrete,
+      display 120ms allow-discrete;
+  }
+}
+
+/* On phones they become sheets: full width, anchored to the bottom edge, rising on the iOS curve
    over a backdrop that fades in. .sheet-full is nearly full height so the keyboard never covers its top (composer).
    Unlayered, so it beats the dialog's centred-card utilities. */
 @media (width < 40rem) {
@@ -913,6 +1035,20 @@ html {
   dialog.sheet::backdrop {
     transition: opacity 300ms ease;
   }
+  @supports (overlay: auto) {
+    dialog.sheet:not([open]) {
+      translate: 0 100%;
+      opacity: 1;
+      scale: 1;
+      transition:
+        translate 240ms var(--ease-drawer),
+        overlay 240ms allow-discrete,
+        display 240ms allow-discrete;
+    }
+    dialog.sheet:not([open])::backdrop {
+      transition-duration: 240ms;
+    }
+  }
   @starting-style {
     dialog.sheet[open] {
       translate: 0 100%;
@@ -929,6 +1065,16 @@ html {
     dialog.sheet[open] {
       translate: none;
       opacity: 0;
+    }
+  }
+  @supports (overlay: auto) {
+    dialog.sheet:not([open]) {
+      translate: none;
+      opacity: 0;
+      transition:
+        opacity 120ms ease,
+        overlay 120ms allow-discrete,
+        display 120ms allow-discrete;
     }
   }
 }

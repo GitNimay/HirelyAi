@@ -137,7 +137,7 @@ export function McqTest({
           aria-valuenow={answered}
         >
           <div
-            className="h-full bg-foreground transition-[width]"
+            className="h-full bg-foreground transition-[width] duration-300 ease-(--ease-out) motion-reduce:transition-none"
             style={{ width: `${(answered / qs.length) * 100}%` }}
           />
         </div>
@@ -212,7 +212,7 @@ export function McqTest({
                 aria-label={`Question ${i + 1}${answers[i] >= 0 ? ", answered" : ""}`}
                 aria-current={i === at ? "step" : undefined}
                 onClick={() => setAt(i)}
-                className={`size-10 rounded-md border text-xs tabular-nums sm:size-9 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring ${i === at ? "border-foreground font-medium" : "border-border"} ${answers[i] >= 0 ? "bg-foreground/10 text-foreground" : "text-muted hover:bg-surface-hover"}`}
+                className={`size-10 rounded-md border text-xs tabular-nums sm:size-9 press outline-none focus-visible:ring-2 focus-visible:ring-ring ${i === at ? "border-foreground font-medium" : "border-border"} ${answers[i] >= 0 ? "bg-foreground/10 text-foreground" : "text-muted hover:bg-surface-hover"}`}
               >
                 {i + 1}
               </button>

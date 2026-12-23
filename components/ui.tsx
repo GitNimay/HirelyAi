@@ -59,6 +59,7 @@ import {
   VolumeX,
   X,
 } from "@keyline-icons/react";
+import { cn } from "@/lib/utils";
 
 const set = {
   home: Home,
@@ -175,6 +176,16 @@ export function ago(ms: number) {
 export function Icon({ d, size = 20, className }: { d: IconDef; size?: number; className?: string }) {
   const C = set[d];
   return <C size={size} strokeWidth={1.75} className={className} />;
+}
+
+/** What went wrong, under the field or form it belongs to. The icon says so without relying on red. */
+export function ErrorText({ className, children }: { className?: string; children: React.ReactNode }) {
+  return (
+    <p role="alert" className={cn("enter-up flex items-start gap-1.5 text-sm text-danger", className)}>
+      <Icon d={icons.alert} size={14} className="mt-[3px] shrink-0" />
+      <span className="min-w-0 break-words">{children}</span>
+    </p>
+  );
 }
 
 export const navItems = [

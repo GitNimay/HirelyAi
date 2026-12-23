@@ -38,7 +38,7 @@ export function UploadRing({ upload, className }: { upload: Upload; className?: 
         onClick={upload.retry}
         title={upload.error}
         className={cn(
-          "absolute flex h-6 min-h-10 items-center gap-1 rounded-md bg-black/70 px-2 text-xs font-medium text-white hover:bg-black sm:min-h-0",
+          "press absolute flex h-6 min-h-10 items-center gap-1 rounded-md bg-black/70 px-2 text-xs font-medium text-white hover:bg-black sm:min-h-0",
           className,
         )}
       >

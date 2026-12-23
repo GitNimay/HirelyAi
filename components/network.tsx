@@ -400,7 +400,7 @@ export function Network({ initial, initialTab = "grow" }: { initial: Net; initia
                   type="button"
                   aria-pressed={sort === id}
                   onClick={() => setSort(id)}
-                  className={`rounded-sm px-3 text-sm font-medium transition-colors ${sort === id ? "bg-surface-hover text-foreground shadow-(--elev-thumb) light:bg-background" : "text-muted hover:text-foreground"}`}
+                  className={`rounded-sm px-3 text-sm font-medium press ${sort === id ? "bg-surface-hover text-foreground shadow-(--elev-thumb) light:bg-background" : "text-muted hover:text-foreground"}`}
                 >
                   {label}
                 </button>
@@ -602,7 +602,7 @@ function SuggestionCard({
         title="Not interested"
         aria-label={`Dismiss ${p.name}`}
         onClick={onDismiss}
-        className={`group absolute right-1 top-1 grid size-8 place-items-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring max-sm:size-10 ${
+        className={`group absolute right-1 top-1 grid size-8 place-items-center rounded-md outline-none press focus-visible:ring-2 focus-visible:ring-ring max-sm:size-10 ${
           p.coverUrl
             ? "text-white/85 drop-shadow-[0_1px_2px_rgb(0_0_0/0.6)] hover:text-white"
             : "text-muted hover:text-foreground"
