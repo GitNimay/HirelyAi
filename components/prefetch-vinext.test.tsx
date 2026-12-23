@@ -22,7 +22,9 @@ import { Prefetch } from "./prefetch";
 
 let version = 0;
 const server = vi.fn(async (url: unknown) => {
-  const res = new Response(`page v${++version}`, { headers: { "content-type": "text/x-component" } });
+  // Only Ada's page counts: the idle load of /sections can land at any time
+  if (String(url).includes("/in/ada")) version++;
+  const res = new Response(`page v${version}`, { headers: { "content-type": "text/x-component" } });
   Object.defineProperty(res, "url", { value: new URL(String(url), location.href).href });
   return res;
 });
