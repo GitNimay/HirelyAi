@@ -1,7 +1,15 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/react";
+import {
+  AnimatePresence,
+  LayoutGroup,
+  motion,
+  useReducedMotion,
+  useSpring,
+  useTransform,
+  type MotionValue,
+} from "motion/react";
 import {
   createContext,
   useContext,
@@ -81,16 +89,50 @@ export function Modal({
 
 /** `undo` marks an action that reverses what the toast reports (kept for callers; Quartz draws every action the same). */
 type ToastAction = { label: string; run: () => void; undo?: boolean };
-type Toast = { id: number; text: string; tone?: "error"; action?: ToastAction };
+/** `live`: stays until its owner closes it. `progress` (0 to 1) fills the bottom edge and prints a percentage. */
+type Toast = {
+  id: number;
+  text: string;
+  tone?: "error";
+  actions: ToastAction[];
+  live?: boolean;
+  progress?: MotionValue<number>;
+};
 type Ask = { title: string; body?: string; confirm: string; danger?: boolean; resolve: (ok: boolean) => void };
 
 let pushToast: ((t: Toast) => void) | null = null;
+let dropToast: ((id: number) => void) | null = null;
 let openAsk: ((a: Ask) => void) | null = null;
 
 /** A short message at the bottom-right of the screen, announced to screen readers. Pass "error" for failures,
  *  and an optional action ("See it", "Again") shown as a small button after the message. */
 export function toast(text: string, tone?: "error", action?: ToastAction) {
-  pushToast?.({ id: Date.now() + Math.random(), text, tone, action });
+  pushToast?.({ id: Date.now() + Math.random(), text, tone, actions: action ? [action] : [] });
+}
+
+/** A toast for work in progress: call again with the same `id` to change it, and with null to close it. */
+export function liveToast(id: number, t: Omit<Toast, "id" | "live"> | null) {
+  if (t) pushToast?.({ ...t, id, live: true });
+  else dropToast?.(id);
+}
+
+/** A live toast's percentage and its line along the bottom edge. Motion values, so updates never re-render the toasts. */
+function ToastProgress({ value }: { value: MotionValue<number> }) {
+  const scaleX = useSpring(value, { stiffness: 140, damping: 28 });
+  const percent = useTransform(scaleX, (v) => `${Math.round(Math.min(1, Math.max(0, v)) * 100)}%`);
+  return (
+    <>
+      <motion.span aria-hidden className="w-9 shrink-0 text-right tabular-nums text-muted">
+        {percent}
+      </motion.span>
+      <motion.span
+        role="progressbar"
+        aria-label="Upload progress"
+        style={{ scaleX }}
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 origin-left bg-link"
+      />
+    </>
+  );
 }
 
 /** Styled replacement for window.confirm. Resolves true when the action is confirmed. */
@@ -110,12 +152,17 @@ export function Feedback() {
 
   useEffect(() => {
     pushToast = (t) => {
-      setToasts((ts) => [...ts.slice(-2), t]);
-      setTimeout(() => dismiss(t.id), 4000);
+      setToasts((ts) => {
+        if (ts.some((x) => x.id === t.id)) return ts.map((x) => (x.id === t.id ? t : x));
+        const recent = ts.filter((x) => !x.live).slice(-2); // live ones are never pushed out
+        return [...ts.filter((x) => x.live || recent.includes(x)), t];
+      });
+      if (!t.live) setTimeout(() => dismiss(t.id), 4000);
     };
+    dropToast = dismiss;
     openAsk = setQ;
     return () => {
-      pushToast = openAsk = null;
+      pushToast = dropToast = openAsk = null;
     };
   }, []);
 
@@ -146,23 +193,31 @@ export function Feedback() {
               className="pointer-events-auto relative flex max-w-full items-center gap-3 overflow-hidden rounded-xl border border-border bg-surface py-2 pl-4 pr-4 text-sm font-medium text-foreground shadow-(--shadow-pop) has-[button]:pr-2"
             >
               <p className={cn("min-w-0 truncate", t.tone && "text-danger")}>{t.text}</p>
-              {t.action && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    dismiss(t.id);
-                    t.action?.run();
-                  }}
-                  className={cn(btnOutline, "h-6 px-2 text-xs max-sm:h-6")}
-                >
-                  {t.action.label}
-                </button>
+              {t.progress && <ToastProgress value={t.progress} />}
+              {t.actions.length > 0 && (
+                <span className="flex shrink-0 gap-1.5">
+                  {t.actions.map((a) => (
+                    <button
+                      key={a.label}
+                      type="button"
+                      onClick={() => {
+                        if (!t.live) dismiss(t.id);
+                        a.run();
+                      }}
+                      className={cn(btnOutline, "h-6 px-2 text-xs max-sm:h-6")}
+                    >
+                      {a.label}
+                    </button>
+                  ))}
+                </span>
               )}
               {/* the time left, draining along the bottom edge */}
-              <span
-                aria-hidden
-                className="toast-drain pointer-events-none absolute inset-x-0 bottom-0 h-0.5 origin-left bg-muted/70 motion-reduce:hidden"
-              />
+              {!t.live && (
+                <span
+                  aria-hidden
+                  className="toast-drain pointer-events-none absolute inset-x-0 bottom-0 h-0.5 origin-left bg-muted/70 motion-reduce:hidden"
+                />
+              )}
             </motion.div>
           ))}
         </AnimatePresence>

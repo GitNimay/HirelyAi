@@ -2,15 +2,17 @@
 
 import { useRouter } from "next/navigation";
 import { useLayoutEffect, useRef, useState } from "react";
-import * as actions from "@/app/dashboard/actions";
 import type { MediaInput } from "@/app/dashboard/actions";
 import type { FeedPost } from "@/lib/feed";
 import { FluidList } from "@/lib/fluid-hover";
-import { isVideo, MAX_ALT_CHARS, MAX_IMAGES, MAX_POST_CHARS, maxBytes, MEDIA_TYPES } from "@/lib/media";
-import { playPost, unlockSfx } from "@/lib/sfx";
+import { isVideo, MAX_ALT_CHARS, MAX_IMAGES, MAX_POST_CHARS, maxPickBytes, MEDIA_TYPES } from "@/lib/media";
+import { unlockSfx } from "@/lib/sfx";
 import { cn } from "@/lib/utils";
-import { Modal, toast } from "./kit";
+import { Modal } from "./kit";
+import { sendPost } from "./outbox";
 import { Avatar, btnGhost, btnPrimary, CompanyLogo, Icon, icons } from "./ui";
+import { Upload } from "./upload";
+import { UploadRing, useOwnUploads } from "./upload-ui";
 
 type Viewer = { id: string; name: string; imageUrl?: string };
 
@@ -32,71 +34,65 @@ function useAutoGrow(value: string) {
   }, [value]);
   return ref;
 }
-const errMsg = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong");
 const mediaUrl = (key: string) => `/api/media/${key}`;
 
-/** A post's media while composing or editing: already-stored files (key) plus new local files (file), each with alt text. */
-type DraftItem = { key?: string; file?: File; type: string; url: string; alt: string };
+/** A post's media while composing or editing: already-stored files (key) plus new ones on their way up, each with alt text. */
+type DraftItem = { key?: string; upload?: Upload; type: string; url: string; alt: string };
 
 export function useMediaDraft(initial: FeedPost["media"] = []) {
   const [items, setItems] = useState<DraftItem[]>(() =>
     initial.map((m) => ({ ...m, alt: m.alt ?? "", url: mediaUrl(m.key) })),
   );
   const [error, setError] = useState("");
+  const own = useOwnUploads();
 
+  /** New files start uploading right here, while the text is still being written. */
   function add(list: FileList | null) {
     const picked = Array.from(list ?? []);
     const types = [...items.map((i) => i.type), ...picked.map((f) => f.type)];
     const videos = types.filter(isVideo).length;
     const bad = picked.find((f) => !MEDIA_TYPES[f.type]);
-    const big = picked.find((f) => f.size > maxBytes(f.type));
+    const big = picked.find((f) => f.size > maxPickBytes(f.type));
     if (bad) setError("Only JPEG, PNG, WebP, GIF, MP4 and WebM are supported");
-    else if (big) setError(`${big.name} is too large (max ${maxBytes(big.type) / 1024 / 1024} MB)`);
+    else if (big) setError(`${big.name} is too large (max ${maxPickBytes(big.type) / 1024 / 1024} MB)`);
     else if (videos > 1 || (videos && types.length > 1) || types.length > MAX_IMAGES)
       setError(`Add up to ${MAX_IMAGES} images or 1 video`);
     else {
       setError("");
-      setItems((xs) => [
-        ...xs,
-        ...picked.map((file) => ({ file, type: file.type, url: URL.createObjectURL(file), alt: "" })),
-      ]);
+      const added = picked.map((file) => {
+        const upload = new Upload(file);
+        own.add(upload);
+        return { upload, type: file.type, url: upload.url, alt: "" };
+      });
+      setItems((xs) => [...xs, ...added]);
     }
   }
 
   function remove(i: number) {
-    if (items[i].file) URL.revokeObjectURL(items[i].url);
+    const { upload } = items[i];
+    if (upload && own.delete(upload)) upload.cancel();
     setItems((xs) => xs.filter((_, j) => j !== i));
   }
 
   const setAlt = (i: number, alt: string) => setItems((xs) => xs.map((x, j) => (j === i ? { ...x, alt } : x)));
 
-  /** Upload new files (in order) and return the post's media: keys plus descriptions. */
-  async function upload(): Promise<MediaInput[]> {
-    const out: MediaInput[] = [];
-    for (const it of items) {
-      if (it.key) {
-        out.push({ key: it.key, alt: it.alt });
-        continue;
-      }
-      const res = await fetch("/api/uploads", { method: "PUT", headers: { "Content-Type": it.type }, body: it.file });
-      const json = (await res.json()) as { key?: string; error?: string };
-      if (!res.ok || !json.key) throw new Error(json.error || "Upload failed");
-      out.push({ key: json.key, alt: it.alt });
-    }
-    return out;
-  }
+  /** The post's media once every file is up: keys plus descriptions. */
+  const upload = (): Promise<MediaInput[]> =>
+    Promise.all(items.map(async (it) => ({ key: it.key ?? (await it.upload!.key()), alt: it.alt })));
 
-  function clear() {
-    items.forEach((i) => i.file && URL.revokeObjectURL(i.url));
+  /** Empty the draft and hand its files on: whoever took them (the outbox, a saved post) now owns the uploads. */
+  function release() {
+    own.forEach((u) => u.release());
+    own.clear();
     setItems([]);
   }
 
-  return { items, error, setError, add, remove, setAlt, upload, clear, hasNew: items.some((i) => i.file) };
+  return { items, error, setError, add, remove, setAlt, upload, release, hasNew: items.some((i) => i.upload) };
 }
 
 type MediaDraft = ReturnType<typeof useMediaDraft>;
 
-export function MediaPreviews({ draft, disabled }: { draft: MediaDraft; disabled: boolean }) {
+export function MediaPreviews({ draft, disabled }: { draft: MediaDraft; disabled?: boolean }) {
   const { items } = draft;
   const [describing, setDescribing] = useState<number | null>(null);
   if (items.length === 0) return null;
@@ -114,6 +110,7 @@ export function MediaPreviews({ draft, disabled }: { draft: MediaDraft; disabled
               className={`w-full object-cover ${items.length > 1 ? "aspect-square" : "max-h-[360px]"}`}
             />
           )}
+          {it.upload && <UploadRing upload={it.upload} className="left-2 top-2" />}
           <button
             type="button"
             aria-label="Remove"
@@ -211,7 +208,7 @@ export function MediaButtons({
   iconOnly,
 }: {
   draft: MediaDraft;
-  disabled: boolean;
+  disabled?: boolean;
   iconOnly?: boolean;
 }) {
   const imageInput = useRef<HTMLInputElement>(null);
@@ -253,7 +250,10 @@ export function MediaButtons({
         className={cls}
         title={iconOnly ? "Video" : undefined}
         disabled={disabled || items.length > 0}
-        onClick={() => videoInput.current?.click()}
+        onClick={() => {
+          void import("./shrink-video").catch(() => {}); // ready by the time a file is chosen
+          videoInput.current?.click();
+        }}
       >
         <Icon d={icons.video} size={size} />
         <span className={label}>Video</span>
@@ -262,47 +262,25 @@ export function MediaButtons({
   );
 }
 
-/** Inline at the top of the feed, or the post dialog's whole content when `onClose` is given: then an identity row
+/** Inline at the top of the feed, or the post dialog's whole content when `onClose` is given (also called on send): then an identity row
  *  (who's posting, close) heads it, the text runs full width at 16px and the media buttons are icon-only. */
-export function Composer({
-  viewer,
-  company,
-  onPosted,
-  onClose,
-}: {
-  viewer: Viewer;
-  company?: AsCompany;
-  onPosted: (p: FeedPost) => void;
-  onClose?: () => void;
-}) {
+export function Composer({ viewer, company, onClose }: { viewer: Viewer; company?: AsCompany; onClose?: () => void }) {
   const [body, setBody] = useState("");
-  const [busy, setBusy] = useState(false);
   const [focused, setFocused] = useState(false);
   const media = useMediaDraft();
   const router = useRouter();
 
-  async function submit() {
+  /** Hands the post to the outbox, which finishes the uploads and publishes it in the background. */
+  function submit() {
     unlockSfx(); // upload can outlast the click's audio permission
-    setBusy(true);
+    sendPost({ body, media: media.items, companyId: company?.id, open: (href) => router.push(href) });
+    media.release();
     media.setError("");
-    try {
-      const res = await actions.createPost({ body, media: await media.upload(), companyId: company?.id });
-      if ("error" in res) throw new Error(res.error);
-      media.clear();
-      setBody("");
-      onPosted(res.post);
-      playPost();
-      const href = `/dashboard/post/${res.post.id}`;
-      toast("Post published", undefined, { label: "See it", run: () => router.push(href) });
-    } catch (e) {
-      media.setError(errMsg(e));
-      toast("Couldn't publish your post", "error", { label: "Again", run: submit });
-    } finally {
-      setBusy(false);
-    }
+    setBody("");
+    onClose?.();
   }
 
-  const canPost = !busy && (body.trim().length > 0 || media.items.length > 0);
+  const canPost = body.trim().length > 0 || media.items.length > 0;
   const grow = useAutoGrow(body);
 
   const who = company ? (
@@ -332,7 +310,7 @@ export function Composer({
   );
   const attachments = (
     <>
-      <MediaPreviews draft={media} disabled={busy} />
+      <MediaPreviews draft={media} />
       {media.error && (
         <p role="alert" className="mt-2 text-sm text-danger">
           {media.error}
@@ -352,7 +330,6 @@ export function Composer({
         <span className="text-xs tabular-nums text-muted">{MAX_POST_CHARS - body.length}</span>
       )}
       <button
-        aria-busy={busy}
         type="button"
         disabled={!canPost}
         onClick={submit}
@@ -386,7 +363,7 @@ export function Composer({
           {attachments}
         </div>
         <div className="flex items-center justify-between pb-4 pl-4.5 pr-4 pt-3 max-sm:pl-2.5">
-          <MediaButtons draft={media} disabled={busy} iconOnly />
+          <MediaButtons draft={media} iconOnly />
           {send}
         </div>
       </section>
@@ -399,7 +376,7 @@ export function Composer({
         {field}
         {attachments}
         <div className="-ml-2 mt-2 flex items-center justify-between">
-          <MediaButtons draft={media} disabled={busy} iconOnly />
+          <MediaButtons draft={media} iconOnly />
           {send}
         </div>
       </div>

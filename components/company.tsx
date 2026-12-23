@@ -14,13 +14,11 @@ import {
 } from "@/app/company/actions";
 import type { Admin, Company } from "@/lib/companies";
 import { INDUSTRIES, LIMITS, SIZES, TYPES } from "@/lib/company-fields";
-import { cropImage } from "@/lib/crop-image";
 import { FluidList } from "@/lib/fluid-hover";
 import {
   AVATAR_PX,
   COVER_PX,
   maskEmail,
-  MAX_PROFILE_IMAGE_BYTES,
   PROFILE_IMAGE_TYPES,
   profileHref,
   shortUrl,
@@ -28,7 +26,8 @@ import {
 } from "@/lib/profile-fields";
 import { field, Field } from "./form-field";
 import { ask, BackButton, leaveIfClean, Select, TabLabel, toast, useUnsavedGuard } from "./kit";
-import { uploadImage } from "./upload-image";
+import type { Upload } from "./upload";
+import { UploadRing, useImageUpload } from "./upload-ui";
 import { cn } from "@/lib/utils";
 import {
   Avatar,
@@ -60,6 +59,7 @@ function PageIdentity({
   initialSlug,
   lockSlug,
   logoSrc,
+  logoUpload,
   busy,
   onLogoFile,
   children,
@@ -70,6 +70,7 @@ function PageIdentity({
   /** An existing page keeps its URL until the member edits it. */
   lockSlug: boolean;
   logoSrc?: string | null;
+  logoUpload: Upload | null;
   busy: boolean;
   onLogoFile: (file: File | undefined) => void;
   children: ReactNode;
@@ -93,6 +94,7 @@ function PageIdentity({
           >
             <Icon d={camera} size={18} />
           </button>
+          {logoUpload && <UploadRing upload={logoUpload} className="-bottom-1 -right-1" />}
           <input
             ref={logoInput}
             type="file"
@@ -316,17 +318,15 @@ export function CompanyHeader({ company: c }: { company: Company }) {
   );
 }
 
-type Picked = { blob: Blob; url: string };
-
-/** Create a page (no `company`) or edit one. Logo is cropped 1:1 and the cover 3:1 in the browser, then uploaded. */
+/** Create a page (no `company`) or edit one. Logo (1:1) and cover (3:1) are cropped in the browser and upload as soon as they are picked. */
 export function CompanyForm({ company: c }: { company?: Company }) {
   const router = useRouter();
   const back = c ? `/company/${c.slug}` : "/dashboard/companies";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [dirty, setDirty] = useState(false);
-  const [logo, setLogo] = useState<Picked | null>(null);
-  const [cover, setCover] = useState<Picked | null>(null);
+  const logo = useImageUpload("company", AVATAR_PX, setError);
+  const cover = useImageUpload("company", COVER_PX, setError);
   const [coverRemoved, setCoverRemoved] = useState(false);
   // Latest name and slug, written from PageIdentity so a keystroke doesn't re-render this form.
   const page = useRef<PageName>({ name: c?.name ?? "", slug: c?.slug ?? "" });
@@ -334,26 +334,13 @@ export function CompanyForm({ company: c }: { company?: Company }) {
     page.current = next;
   };
   const coverInput = useRef<HTMLInputElement>(null);
-  const unsaved = dirty || !!logo || !!cover || coverRemoved;
+  const unsaved = dirty || !!logo.upload || !!cover.upload || coverRemoved;
   useUnsavedGuard(unsaved && !busy);
 
   function leave(e: React.MouseEvent) {
     if (!unsaved) return;
     e.preventDefault();
     leaveIfClean(true).then((ok) => ok && router.push(back));
-  }
-
-  async function pick(file: File | undefined, size: { w: number; h: number }, set: (p: Picked) => void) {
-    if (!file) return;
-    setError("");
-    if (!PROFILE_IMAGE_TYPES.includes(file.type)) return setError("Use a JPEG, PNG or WebP image");
-    if (file.size > MAX_PROFILE_IMAGE_BYTES * 2) return setError("That image is too large (max 10 MB)");
-    try {
-      const blob = await cropImage(file, size.w, size.h);
-      set({ blob, url: URL.createObjectURL(blob) });
-    } catch (e) {
-      setError(errMsg(e));
-    }
   }
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
@@ -363,10 +350,7 @@ export function CompanyForm({ company: c }: { company?: Company }) {
     setBusy(true);
     setError("");
     try {
-      const [logoKey, coverKey] = await Promise.all([
-        logo && uploadImage(logo.blob, "company"),
-        cover && uploadImage(cover.blob, "company"),
-      ]);
+      const [logoKey, coverKey] = await Promise.all([logo.upload?.key(), cover.upload?.key()]);
       const input: PageInput = {
         name: page.current.name,
         slug: page.current.slug,
@@ -379,12 +363,14 @@ export function CompanyForm({ company: c }: { company?: Company }) {
         hq: val("hq"),
         founded: val("founded"),
         specialties: val("specialties"),
-        logoKey: logoKey || undefined,
-        coverKey: coverKey || undefined,
-        removeCover: coverRemoved && !cover,
+        logoKey,
+        coverKey,
+        removeCover: coverRemoved && !cover.upload,
       };
       const res = c ? await updateCompany(c.id, input) : await createCompany(input);
       if ("error" in res) throw new Error(res.error);
+      logo.keep();
+      cover.keep();
       setDirty(false);
       toast(c ? "Page saved" : "Page created");
       router.push(`/company/${res.slug}`);
@@ -395,7 +381,7 @@ export function CompanyForm({ company: c }: { company?: Company }) {
     }
   }
 
-  const coverSrc = cover?.url ?? (coverRemoved ? null : c?.coverUrl);
+  const coverSrc = cover.upload?.url ?? (coverRemoved ? null : c?.coverUrl);
   const options = (list: string[]) => [{ value: "", label: "Choose…" }, ...list.map((v) => ({ value: v, label: v }))];
 
   return (
@@ -413,7 +399,8 @@ export function CompanyForm({ company: c }: { company?: Company }) {
       <div className="relative aspect-[5/2] bg-gradient-to-br from-surface-hover to-surface sm:aspect-[4/1]">
         {/* eslint-disable-next-line @next/next/no-img-element -- blob preview or auth-gated R2 media */}
         {coverSrc && <img src={coverSrc} alt="" className="size-full object-cover" />}
-        <div className="absolute inset-0 flex items-center justify-center gap-2">
+        {cover.upload && <UploadRing upload={cover.upload} className="bottom-2 right-2" />}
+        <div className="absolute inset-0 m-auto flex size-fit items-center justify-center gap-2">
           <button
             type="button"
             aria-label="Change cover image"
@@ -428,7 +415,7 @@ export function CompanyForm({ company: c }: { company?: Company }) {
               type="button"
               aria-label="Remove cover image"
               disabled={busy}
-              onClick={() => (setCover(null), setCoverRemoved(true))}
+              onClick={() => (cover.clear(), setCoverRemoved(true))}
               className={overlay}
             >
               <Icon d={icons.close} size={18} />
@@ -441,7 +428,7 @@ export function CompanyForm({ company: c }: { company?: Company }) {
           hidden
           accept={PROFILE_IMAGE_TYPES.join()}
           onChange={(e) => (
-            pick(e.target.files?.[0], COVER_PX, (p) => (setCover(p), setCoverRemoved(false))),
+            cover.pick(e.target.files?.[0]).then((ok) => ok && setCoverRemoved(false)),
             (e.target.value = "")
           )}
         />
@@ -451,9 +438,10 @@ export function CompanyForm({ company: c }: { company?: Company }) {
         initialName={c?.name ?? ""}
         initialSlug={c?.slug ?? ""}
         lockSlug={!!c}
-        logoSrc={logo?.url ?? c?.logoUrl}
+        logoSrc={logo.upload?.url ?? c?.logoUrl}
+        logoUpload={logo.upload}
         busy={busy}
-        onLogoFile={(file) => pick(file, AVATAR_PX, setLogo)}
+        onLogoFile={logo.pick}
       >
         <Field label="Tagline" hint="optional">
           <input
