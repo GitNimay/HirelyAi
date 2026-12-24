@@ -634,9 +634,9 @@ const CONFIRM_ASK: Record<Confirmable, (p: PhaseId) => string> = {
 // not the same words in a story about their own work ("…so we skip the cache there") or while thinking aloud.
 const ASK = String.raw`\b(?:(?:can|could|may|shall|should|can't) (?:we|you|i)|let'?s|let (?:us|me)|i(?:'d| would)? (?:like|love|want|prefer|rather)|i (?:need|wanna)|please|(?:is it|would it be) (?:possible|okay|ok) to|is there|do you have|give me)\b`;
 const FILLER = String.raw`(?:[ ,]+(?:please|just|maybe|also|perhaps|quickly|get|have|try|do|be|go|give|see|solve|take|me|us|to|ahead|and|now|instead)\b)*[ ,]+`;
-const OPENING = String.raw`(?:^|[.?!] *)(?:(?:um+|uh+|so|okay|ok|yeah|yes|no|actually|sorry|hey|well|just|maybe|honestly|and|but|then)\b,? *)*`;
+const OPENING = String.raw`(?:^|[.?!] *)(?:(?:um+|uh+|sir|ma'?am|so|okay|ok|yeah|yes|no|actually|sorry|hey|well|just|maybe|honestly|and|but|then)\b,? *)*`;
 /** The words end here: "skip this question", not "skip this edge case" or "change the task queue". */
-const END = String.raw`(?![-\w])(?! +(?!(?:please|and|instead|now|if|than|to|then|because|or|for|maybe|though|altogether|entirely)\b)\w)`;
+const END = String.raw`(?![-\w])(?! +(?!(?:please|and|instead|now|if|than|to|then|because|or|for|maybe|though|altogether|entirely|sir|ma'?am|madam)\b)\w)`;
 const said = (what: string) => new RegExp(`(?:${ASK}${FILLER}|${OPENING})(?:${what})${END}`, "i");
 
 const SECTION = String.raw`(?:(?:the |this )?(?:whole |entire |rest of (?:the |this )?)?(?:coding |technical |design )?(?:section|round|part|phase|session|stage)|(?:the )?coding)`;
@@ -654,7 +654,7 @@ const MOVE_ON = said(String.raw`move on(?! +to\b)`);
 /** "Skip this", with nothing to say what: the problem, the question or the section. */
 const SKIP_BARE = said("(?:skip|move past|move on from) (?:this|that|it)|skip");
 const NEW_ITEM = said(
-  `(?:(?:move|shift|switch|change|swap|go)(?: over)? to )?(?:(?:a|an|the|some) )?(?:(?:different|another|other|new|easy|simple|easier|simpler) (?:coding )?)+${ITEM}`,
+  `(?:(?:move|shift|switch|change|swap|go)(?: over)? to )?(?:(?:a|an|the|some|one) )?(?:(?:different|another|other|new|easy|simple|easier|simpler) (?:coding )?)+${ITEM}`,
 );
 const SIMPLER = /\b(easy|simple|easier|simpler)\b/i;
 const TOO_HARD =

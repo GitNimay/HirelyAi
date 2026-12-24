@@ -351,6 +351,8 @@ describe("what counts as asking", () => {
   // [what they say, in the coding round, in a talking phase]
   it.each([
     ["Can we skip this question?", "switch", "question"],
+    ["Please give me some other question sir", "switch", "question"],
+    ["Ma'am can we do one easier question", "easier", "question"],
     ["Skip this one, please.", "switch", "question"],
     ["Next question, please.", "switch", "question"],
     ["Can we move on to the next question?", "switch", "question"],
