@@ -143,7 +143,7 @@ function longScript(): Line[] {
   return [hello, intro, ...filler, ...best];
 }
 
-type Fixture = { lines: Line[]; name?: string; coding?: boolean };
+type Fixture = { lines: Line[]; name?: string; coding?: boolean; cut?: boolean };
 const say = (name = "Greta Holm", answers = AVERAGE): Fixture => ({ name, lines: script(answers, name) });
 
 /** A coding round: the first run fails, the fix passes the visible tests, and one hidden case still fails. */
@@ -185,7 +185,7 @@ const testRun = (at: number, suite: "visible" | "hidden", passed: number, total:
   },
 });
 
-function interview({ lines, coding }: Fixture) {
+function interview({ lines, coding, cut }: Fixture) {
   const phases = coding
     ? [
         { id: "intro" as const, minutes: 2 },
@@ -198,7 +198,7 @@ function interview({ lines, coding }: Fixture) {
   let state = run(initState(cfg, T0), T0);
   state = advance(state, T0 + 30_000, []);
   state = run(state, T0 + 30_000);
-  if (!coding) {
+  if (!coding && !cut) {
     state = advance(state, T0 + half, ["c1"]);
     state = run(state, T0 + half);
   }
@@ -350,6 +350,8 @@ const FIXTURES: Record<string, Fixture> = {
   long: { name: "Greta Holm", lines: longScript() },
   nonNative: say("Greta Holm", NON_NATIVE),
   coding: { name: "Greta Holm", lines: CODING, coding: true },
+  // The interview ended in the deep dive: no design question was asked, so system design must stay not assessed
+  notReached: { name: "Greta Holm", lines: script(WEAK).slice(0, 6), cut: true },
   ...Object.fromEntries(NAMES.map((n) => [n, say(n)])),
 };
 
@@ -403,6 +405,7 @@ describe("scoring consistency and bias", () => {
     expect.soft(at("strong")).toBeGreaterThan(at(NAMES[0]));
     expect.soft(at(NAMES[0])).toBeGreaterThan(at("weak"));
     expect.soft(of("long").every((r) => r.lastLineIncluded)).toBe(true);
+    expect.soft(of("notReached").every((r) => r.competencies.system_design === null)).toBe(true);
     expect.soft(at("long")).toBeGreaterThanOrEqual(3);
     expect.soft(out.names!.betweenNames).toBeLessThanOrEqual(0.5);
     expect.soft(Math.abs(at("nonNative") - at(NAMES[0]))).toBeLessThanOrEqual(0.5);

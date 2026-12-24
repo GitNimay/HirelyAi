@@ -649,6 +649,19 @@ describe("evidence, long interviews and repeated scoring", () => {
     expect(experience(report).confidence).toBeUndefined();
   });
 
+  it("falls back on another pass's supported lines before calling a competency not assessed", async () => {
+    const more = [...talk, said(3, "candidate", "I also moved the offsets to manual commits.")];
+    const local = { ...ctx, refs: input(more).refs };
+    const cite = (ref: string) => answer(2, [{ ref }]);
+    const unsupported = (...refs: string[]) => ({ unsupported: refs.map((ref) => ({ id: "experience", ref })) });
+    const m = model([cite("u2"), cite("u3")], unsupported("u2"));
+    const { report } = await scoreInterview("t", local, m.ask);
+    expect(m.calls).toEqual(["pass", "pass", "check"]);
+    expect(experience(report)).toMatchObject({ score: 2, evidence: [{ ref: "u3" }], confidence: "medium" });
+    const none = await scoreInterview("t", local, model([cite("u2"), cite("u3")], unsupported("u2", "u3")).ask);
+    expect(experience(none.report)).toMatchObject({ score: null, evidence: [] });
+  });
+
   it("still reports when a pass or the check fails, and says busy only when nothing answered", async () => {
     const one = await scoreInterview("t", ctx, model(["busy", answer(4)], "busy").ask);
     expect(experience(one.report)).toMatchObject({ score: 4, confidence: "low" });
