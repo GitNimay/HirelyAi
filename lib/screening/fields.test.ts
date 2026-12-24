@@ -4,13 +4,16 @@ import {
   cleanAnswers,
   cleanMcq,
   cleanProfile,
+  cleanQuestionResults,
   cleanQuestions,
   cleanReport,
   cleanTranscript,
   gradeMcq,
+  resumeHighlights,
   resumeYears,
   screeningFacts,
 } from "./fields";
+import { emptyExperience, emptyResume } from "../resume-fields";
 
 describe("cleanQuestions", () => {
   it("takes one per line, drops blanks and keeps at most five", () => {
@@ -107,7 +110,16 @@ describe("callKeyterms", () => {
       skills: ["React", "react", "TypeScript"],
       experience: [{ title: "SDE 2", company: "Acme" }],
     });
-    expect(kt).toEqual(["React", "TypeScript", "Acme", "SDE 2", "Node.js", "C++", "AWS", "PostgreSQL"]);
+    expect(kt).toEqual(["Acme", "Node.js", "C++", "AWS", "PostgreSQL", "React", "TypeScript", "SDE 2"]);
+  });
+
+  it("puts project names and the technologies written in descriptions first", () => {
+    const kt = callKeyterms("We use AWS.", {
+      skills: ["React"],
+      experience: [{ title: "SDE", company: "Acme", description: "Moved billing to Kafka and gRPC." }],
+      projects: [{ name: "Ledgerly", description: "Offline sync with SQLite" }],
+    });
+    expect(kt).toEqual(["Ledgerly", "Acme", "gRPC", "SQLite", "Kafka", "AWS", "React", "SDE"]);
   });
 
   it("handles no resume and caps the list at 80", () => {
@@ -161,5 +173,90 @@ describe("MCQ tests", () => {
     );
     expect(g).toMatchObject({ score: 50, fit: "moderate", summary: "2 of 4 correct, 1 unanswered." });
     expect(screeningFacts("mcq", 10)).toBe("10 questions · 10 min");
+  });
+});
+
+describe("resumeHighlights", () => {
+  const job = (title: string, description: string, current = false) => ({
+    ...emptyExperience(),
+    title,
+    company: "Acme",
+    description,
+    current,
+  });
+
+  it("keeps the latest and most relevant roles, job skills first, and no contact details", () => {
+    const text = resumeHighlights(
+      {
+        ...emptyResume(),
+        name: "Asha Rao",
+        email: "asha@example.com",
+        experience: [
+          job("Analyst", "Built reports. Mail me at asha@example.com or +91 98765 43210."),
+          job("Lead", "Ran the team.", true),
+          job("Engineer", "Wrote Go services. Cut latency by 40% on the Go API."),
+        ],
+        projects: [{ name: "Ledgerly", link: "https://ledgerly.dev", description: "See www.ledgerly.dev/demo" }],
+        skills: ["Excel", "Go"],
+      },
+      "Go developer",
+    );
+    expect(text.split("\n")).toEqual([
+      "Role: Lead at Acme (current). Ran the team.",
+      "Role: Engineer at Acme. Cut latency by 40% on the Go API.",
+      "Project: Ledgerly. See",
+      "Skills: Go, Excel",
+    ]);
+    expect(text).not.toMatch(/Asha|@|98765|http/);
+  });
+
+  it("stays under 900 characters and is empty for an empty resume", () => {
+    const long = job("x".repeat(100), "y".repeat(2000), true);
+    const projects = Array.from({ length: 5 }, () => ({
+      name: "p".repeat(100),
+      link: "",
+      description: "z".repeat(999),
+    }));
+    expect(resumeHighlights({ ...emptyResume(), experience: [long, long], projects }, "").length).toBeLessThanOrEqual(
+      900,
+    );
+    expect(resumeHighlights(emptyResume(), "Go")).toBe("");
+  });
+});
+
+describe("cleanQuestionResults", () => {
+  const said = ["Um, I moved the queue to Kafka, and p99 fell by half."];
+  const raw = [
+    {
+      n: 1,
+      asked: true,
+      answered: true,
+      score: 9,
+      quote: "I moved the queue to Kafka and p99 fell",
+      reason: "specific",
+    },
+    { n: 2, asked: false, answered: true, score: 1, quote: "p99 fell by half", reason: "not reached" },
+    { n: 3, asked: true, answered: true, score: 3, quote: "I led a team of ten", reason: "made up" },
+  ];
+
+  it("keeps real quotes, drops invented ones and never scores a question that wasn't asked", () => {
+    const out = cleanQuestionResults(raw, ["a", "b", "c", "d"], said)!;
+    expect(out.map((q) => [q.question, q.asked, q.score, q.quote])).toEqual([
+      ["a", true, 5, "I moved the queue to Kafka and p99 fell"],
+      ["b", false, null, ""],
+      ["c", true, 3, ""],
+      ["d", false, null, ""],
+    ]);
+    expect(out[1].answered).toBe(false);
+  });
+
+  it("keeps a long real quote whole", () => {
+    const long = "we shipped it ".repeat(30).trim();
+    expect(cleanQuestionResults([{ n: 1, asked: true, quote: long }], ["a"], [long])![0].quote).toBe(long);
+  });
+
+  it("is absent when the grader returned none", () => {
+    expect(cleanQuestionResults(undefined, ["a"], said)).toBeUndefined();
+    expect(cleanQuestionResults([], ["a"], said)).toBeUndefined();
   });
 });
