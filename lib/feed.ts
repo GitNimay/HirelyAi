@@ -1,6 +1,8 @@
 import { env, waitUntil } from "cloudflare:workers";
 import { rank } from "./rank";
+import type { LinkCard } from "./links";
 import type { Reaction, ReactionCounts } from "./reactions";
+import { toCard } from "./unfurl";
 
 /** `alt`: the author's description of an image, read by screen readers. */
 export type Media = { key: string; type: string; alt?: string };
@@ -14,6 +16,8 @@ export type FeedPost = {
   id: string;
   body: string;
   media: Media[];
+  /** The preview card under the text (posts with media have none). */
+  link: LinkCard | null;
   createdAt: number;
   editedAt: number | null;
   author: { id: string; name: string; imageUrl: string | null; headline: string | null; handle: string | null };
@@ -50,6 +54,10 @@ type Row = {
   co_slug: string | null;
   co_name: string | null;
   co_logo: string | null;
+  link_url: string | null;
+  link_title: string | null;
+  link_description: string | null;
+  link_image: string | null;
   like_count: number;
   reactions: string;
   comment_count: number;
@@ -67,6 +75,7 @@ const SELECT = `
   SELECT p.id AS entry_id, p.created_at AS entry_at, p.author_id AS entry_author, ru.name AS reposter_name, p.repost_of,
          t.id, t.body, t.media, t.created_at, t.edited_at, t.author_id, u.name, u.image_url, u.headline, u.handle,
          t.company_id, co.slug AS co_slug, co.name AS co_name, co.logo_key AS co_logo,
+         lp.url AS link_url, lp.title AS link_title, lp.description AS link_description, lp.image_key AS link_image,
          t.like_count, t.reactions, t.comment_count, t.repost_count,
          (SELECT l.kind FROM likes l WHERE l.user_id = ?1 AND l.post_id = t.id) AS reaction,
          EXISTS (SELECT 1 FROM posts r WHERE r.repost_of = t.id AND r.author_id = ?1) AS reposted,
@@ -75,7 +84,8 @@ const SELECT = `
   JOIN posts t ON t.id = COALESCE(p.repost_of, p.id)
   JOIN users u ON u.id = t.author_id
   JOIN users ru ON ru.id = p.author_id
-  LEFT JOIN companies co ON co.id = t.company_id`;
+  LEFT JOIN companies co ON co.id = t.company_id
+  LEFT JOIN link_previews lp ON lp.url = t.link_url`;
 
 const toPost = (r: Row): FeedPost => ({
   entryId: r.entry_id,
@@ -84,6 +94,9 @@ const toPost = (r: Row): FeedPost => ({
   id: r.id,
   body: r.body,
   media: r.media ? JSON.parse(r.media) : [],
+  link: r.link_url
+    ? toCard({ url: r.link_url, title: r.link_title!, description: r.link_description, image_key: r.link_image })
+    : null,
   createdAt: r.created_at,
   editedAt: r.edited_at,
   author: { id: r.author_id, name: r.name, imageUrl: r.image_url, headline: r.headline, handle: r.handle },

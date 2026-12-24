@@ -16,6 +16,7 @@ import { playLike } from "@/lib/sfx";
 import { cn } from "@/lib/utils";
 import { Composer, MediaButtons, MediaPreviews, useMediaDraft, type AsCompany } from "./composer";
 import { ask, Clamp, Count, Menu, Modal, scrollToTop, setParam, Tabs, toast } from "./kit";
+import { LinkCard, LinkDraft, useLinkDraft } from "./link-card";
 import { MentionText } from "./mention-text";
 import { FeedVideo } from "./feed-video";
 import { ReactionButton } from "./reaction-button";
@@ -41,7 +42,7 @@ type Handlers = {
   react: (p: FeedPost, kind: Reaction | null) => void;
   repost: (p: FeedPost) => void;
   follow: (authorId: string) => void;
-  edit: (p: FeedPost, body: string, media: MediaInput[]) => Promise<string | null>;
+  edit: (p: FeedPost, body: string, media: MediaInput[], link?: string) => Promise<string | null>;
   remove: (p: FeedPost) => void;
 };
 
@@ -132,7 +133,7 @@ export function Feed({
   useRealtime((e) => {
     if (e.t === "stats")
       patch(e.id, () => ({ likes: e.likes, reactions: e.reactions, comments: e.comments, reposts: e.reposts }));
-    else if (e.t === "edit") patch(e.id, () => ({ body: e.body, media: e.media, editedAt: e.editedAt }));
+    else if (e.t === "edit") patch(e.id, () => ({ body: e.body, media: e.media, link: e.link, editedAt: e.editedAt }));
     else if (e.t === "delete")
       setPage((pg) => ({ ...pg, posts: pg.posts.filter((p) => p.entryId !== e.id && p.id !== e.id) }));
     else if (e.t === "profile")
@@ -189,7 +190,7 @@ export function Feed({
     react: (p, kind) => handlersRef.current.react(p, kind),
     repost: (p) => handlersRef.current.repost(p),
     follow: (authorId) => handlersRef.current.follow(authorId),
-    edit: (p, body, media) => handlersRef.current.edit(p, body, media),
+    edit: (p, body, media, link) => handlersRef.current.edit(p, body, media, link),
     remove: (p) => handlersRef.current.remove(p),
   }));
   const handlers: Handlers = {
@@ -246,10 +247,10 @@ export function Feed({
       }
       if (res.following === was) set(res.following);
     },
-    async edit(p: FeedPost, body: string, media: MediaInput[]) {
-      const res = await actions.editPost(p.id, { body, media });
+    async edit(p: FeedPost, body: string, media: MediaInput[], link?: string) {
+      const res = await actions.editPost(p.id, { body, media, link });
       if ("error" in res) return res.error;
-      patch(p.id, () => ({ body: res.body, media: res.media, editedAt: res.editedAt }));
+      patch(p.id, () => ({ body: res.body, media: res.media, link: res.link, editedAt: res.editedAt }));
       return null;
     },
     async remove(p: FeedPost) {
@@ -368,15 +369,18 @@ function PostEditor({ post, save, onDone }: { post: FeedPost; save: Handlers["ed
   const [body, setBody] = useState(post.body);
   const [busy, setBusy] = useState(false);
   const media = useMediaDraft(post.media);
+  const draft = useLinkDraft(body, post);
+  const link = (media.items.length === 0 && draft.link) || undefined;
   const sig = (m: { key?: string; alt?: string }[]) => JSON.stringify(m.map((x) => [x.key, x.alt ?? ""]));
-  const changed = body.trim() !== post.body || media.hasNew || sig(media.items) !== sig(post.media);
+  const changed =
+    body.trim() !== post.body || media.hasNew || sig(media.items) !== sig(post.media) || link !== post.link?.url;
   const canSave = !busy && changed && (body.trim().length > 0 || media.items.length > 0);
 
   async function submit() {
     setBusy(true);
     media.setError("");
     try {
-      const err = await save(post, body, await media.upload());
+      const err = await save(post, body, await media.upload(), link);
       if (err) throw new Error(err);
       media.release();
       onDone();
@@ -402,6 +406,7 @@ function PostEditor({ post, save, onDone }: { post: FeedPost; save: Handlers["ed
         className="w-full resize-none rounded-md border border-line-control shadow-(--elev-control) hover:border-line-control-hover bg-surface px-3 py-2 text-sm leading-relaxed outline-none focus:border-ring"
       />
       <MediaPreviews draft={media} disabled={busy} />
+      {media.items.length === 0 && <LinkDraft draft={draft} disabled={busy} />}
       {media.error && <ErrorText className="mt-2">{media.error}</ErrorText>}
       <div className="mt-2 flex items-center justify-between">
         <MediaButtons draft={media} disabled={busy} />
@@ -531,6 +536,7 @@ const PostCard = memo(function PostCard({
           </Clamp>
         ))}
       <MediaGrid media={p.media} />
+      {p.link && <LinkCard card={p.link} />}
     </>
   );
 

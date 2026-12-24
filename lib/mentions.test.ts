@@ -8,6 +8,7 @@ describe("mentionedHandles", () => {
     ["(@cy) @dee.", ["cy", "dee"]],
     ["mail me at ada@example.com", []],
     ["see https://x.com/@ada", []],
+    ["see https://x.com/?to=@ada and @bo", ["bo"]],
     ["@@ada @-bad @trailing-", []],
     ["", []],
   ])("finds the handles in %j", (text, handles) => {
@@ -29,6 +30,13 @@ describe("splitMentions", () => {
       { t: "mention", text: "@Ada", handle: "ada" },
       { t: "mention", text: "@bo-1", handle: "bo-1" },
     ]);
+  });
+
+  it("keeps a link whole, with the mentions around it", () => {
+    const text = "@ada check it here : https://ascii-cloud.vercel.app/, @bo";
+    const pieces = splitMentions(text);
+    expect(pieces.map((p) => p.text).join("")).toBe(text);
+    expect(pieces.map((p) => p.t)).toEqual(["mention", "text", "link", "text", "mention"]);
   });
 
   it("returns plain text untouched", () => {

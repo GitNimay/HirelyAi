@@ -1,17 +1,9 @@
 import { auth } from "@clerk/nextjs/server";
 import { env } from "cloudflare:workers";
 import { MAX_RESUME_BYTES, RESUME_TYPE } from "@/lib/job-fields";
-import {
-  DAILY_UPLOAD_BYTES,
-  isVideo,
-  MAX_PARTS,
-  maxBytes,
-  MEDIA_TYPES,
-  newKey,
-  PART_BYTES,
-  type Folder,
-} from "@/lib/media";
+import { isVideo, MAX_PARTS, maxBytes, MEDIA_TYPES, newKey, PART_BYTES, type Folder } from "@/lib/media";
 import { MAX_PROFILE_IMAGE_BYTES, PROFILE_IMAGE_TYPES } from "@/lib/profile-fields";
+import { claimUploadBytes } from "@/lib/upload-quota";
 
 const fail = (error: string, status: number) => Response.json({ error }, { status });
 
@@ -144,20 +136,4 @@ export async function DELETE(request: Request) {
   if (used) return fail("In use", 409);
   await env.MEDIA.delete(key);
   return new Response(null, { status: 204 });
-}
-
-/**
- * Adds `bytes` to the member's total for today unless that would pass DAILY_UPLOAD_BYTES. One statement, so parallel
- * uploads can't both squeeze under the cap. Counted before the upload: a failed one still uses up its share.
- */
-async function claimUploadBytes(userId: string, bytes: number) {
-  const day = Math.floor(Date.now() / 86_400_000);
-  const row = await env.DB.prepare(
-    `INSERT INTO upload_usage (user_id, day, bytes) VALUES (?1, ?2, ?3)
-     ON CONFLICT (user_id, day) DO UPDATE SET bytes = bytes + ?3 WHERE bytes + ?3 <= ?4
-     RETURNING bytes`,
-  )
-    .bind(userId, day, bytes, DAILY_UPLOAD_BYTES)
-    .first();
-  return row !== null;
 }

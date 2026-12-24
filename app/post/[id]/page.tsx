@@ -2,6 +2,8 @@ import { auth } from "@clerk/nextjs/server";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
+import { LinkCard } from "@/components/link-card";
+import { MentionText } from "@/components/mention-text";
 import { PublicShell, publicAvatar, publicDate } from "@/components/public-shell";
 import { Avatar, Icon, icons } from "@/components/ui";
 import { getPublicPost } from "@/lib/feed";
@@ -59,7 +61,12 @@ export default async function PublicPostPage({ params }: Props) {
             </p>
           </div>
         </div>
-        {p.body && <p className="mt-3 whitespace-pre-wrap break-words text-pretty text-sm leading-relaxed">{p.body}</p>}
+        {p.body && (
+          <p className="mt-3 whitespace-pre-wrap break-words text-pretty text-sm leading-relaxed">
+            <MentionText text={p.body} />
+          </p>
+        )}
+        {p.link && <LinkCard card={p.link} />}
         {media && (
           <p className="mt-3 flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2.5 text-sm text-muted">
             <Icon d={isVideo(p.media[0].type) ? icons.video : icons.photo} size={16} />

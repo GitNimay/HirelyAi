@@ -42,6 +42,7 @@ import {
   MAX_POST_CHARS,
   MEDIA_TYPES,
 } from "@/lib/media";
+import { previewUrl } from "@/lib/links";
 import { getNetwork, getPersonAndCounts, searchPeople } from "@/lib/network";
 import {
   announceRemoved,
@@ -63,6 +64,7 @@ import { broadcast, sendTo, type NetEvent } from "@/lib/realtime";
 import { signedIn } from "@/lib/profile";
 import { getResume } from "@/lib/resume";
 import { enqueue } from "@/lib/tasks";
+import { saveLogos, unfurl } from "@/lib/unfurl";
 
 // Every action re-checks auth (viewer/writer): server actions are public POST endpoints.
 // No Clerk call on writes: the dashboard layout already synced this member's users row on page load.
@@ -100,8 +102,8 @@ export async function loadFeed(tab: FeedTab, cursor?: string) {
 /** A post's media from the client: a stored key, optionally with an image description. */
 export type MediaInput = { key: string; alt?: string };
 
-/** `companyId`: post as that company page (admins only). */
-export async function createPost(input: { body: string; media: MediaInput[]; companyId?: string }) {
+/** `link`: the link in `body` to show a preview card for. `companyId`: post as that company page (admins only). */
+export async function createPost(input: { body: string; media: MediaInput[]; link?: string; companyId?: string }) {
   return publish(input).then((post) => ({ post: post! }), failed);
 }
 
@@ -129,20 +131,26 @@ async function checkMedia(userId: string, input: unknown): Promise<Media[]> {
   return media;
 }
 
-async function publish(input: { body: string; media: MediaInput[]; companyId?: string }) {
+/** The card to show under a post. Only the address comes from the client: what the card says is what we read there. */
+const cardFor = (userId: string, body: string, media: Media[], link: unknown) =>
+  media.length === 0 && typeof link === "string" && link === previewUrl(body) ? unfurl(link, userId) : null;
+
+async function publish(input: { body: string; media: MediaInput[]; link?: string; companyId?: string }) {
   const userId = await writer();
   const body = text(input.body, MAX_POST_CHARS);
   const media = await checkMedia(userId, input.media);
   if (!body && media.length === 0) throw new Fail("Write something or add media");
   const companyId = input.companyId ? String(input.companyId) : null;
   if (companyId && !(await roleOf(userId, companyId))) throw new Fail("Only page admins can post as this company");
+  const card = await cardFor(userId, body, media, input.link);
 
   const id = crypto.randomUUID();
   await env.DB.prepare(
-    "INSERT INTO posts (id, author_id, body, media, company_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+    "INSERT INTO posts (id, author_id, body, media, link_url, company_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
   )
-    .bind(id, userId, body, media.length ? JSON.stringify(media) : null, companyId, Date.now())
+    .bind(id, userId, body, media.length ? JSON.stringify(media) : null, card?.url ?? null, companyId, Date.now())
     .run();
+  saveLogos(body);
   broadcast({ t: "post", id, authorId: userId });
   await track(userId, "post created", { post_id: id, media: media.length, as_company: !!companyId });
   const link = `/dashboard/post/${id}`;
@@ -157,12 +165,12 @@ async function publish(input: { body: string; media: MediaInput[]; companyId?: s
   return getPost(userId, id);
 }
 
-/** Replace a post's text and media (keep, remove, or add newly uploaded files). */
-export async function editPost(id: string, input: { body: string; media: MediaInput[] }) {
+/** Replace a post's text, link card and media (keep, remove, or add newly uploaded files). */
+export async function editPost(id: string, input: { body: string; media: MediaInput[]; link?: string }) {
   return edit(String(id), input).then((r) => r, failed);
 }
 
-async function edit(id: string, input: { body: string; media: MediaInput[] }) {
+async function edit(id: string, input: { body: string; media: MediaInput[]; link?: string }) {
   const userId = await writer();
   const post = await env.DB.prepare("SELECT media FROM posts WHERE id = ? AND author_id = ? AND repost_of IS NULL")
     .bind(id, userId)
@@ -173,10 +181,15 @@ async function edit(id: string, input: { body: string; media: MediaInput[] }) {
   const media = await checkMedia(userId, input?.media);
   if (!body && media.length === 0) throw new Fail("Write something or add media");
 
+  const link = await cardFor(userId, body, media, input?.link);
+
   const editedAt = Date.now();
-  await env.DB.prepare("UPDATE posts SET body = ?, media = ?, edited_at = ? WHERE id = ? AND author_id = ?")
-    .bind(body, media.length ? JSON.stringify(media) : null, editedAt, id, userId)
+  await env.DB.prepare(
+    "UPDATE posts SET body = ?, media = ?, link_url = ?, edited_at = ? WHERE id = ? AND author_id = ?",
+  )
+    .bind(body, media.length ? JSON.stringify(media) : null, link?.url ?? null, editedAt, id, userId)
     .run();
+  saveLogos(body);
 
   // Files dropped in this edit are no longer referenced anywhere
   const kept = new Set(media.map((m) => m.key));
@@ -185,10 +198,10 @@ async function edit(id: string, input: { body: string; media: MediaInput[] }) {
     .map((m) => m.key);
   if (removed.length) await env.MEDIA.delete(removed);
 
-  broadcast({ t: "edit", id, body, media, editedAt });
+  broadcast({ t: "edit", id, body, media, link, editedAt });
   // Anyone newly @mentioned by the edit (people already told aren't told twice)
   await notifyMentions(userId, body, id, `/dashboard/post/${id}`);
-  return { body, media, editedAt };
+  return { body, media, link, editedAt };
 }
 
 export async function deletePost(id: string) {
@@ -330,6 +343,7 @@ async function comment(postId: string, input: string) {
     .bind(commentId, userId, body, Date.now(), String(postId))
     .run();
   if (!ins.meta.changes) throw new Fail("This post was deleted");
+  saveLogos(body);
   const id = String(postId);
   // The comment row is in. Analytics, the two notices, the live counters and the returned thread don't read each other.
   const [comments] = await Promise.all([
@@ -381,6 +395,7 @@ async function reword(id: string, input: string) {
     .bind(body, editedAt, id, userId)
     .first<{ post_id: string }>();
   if (!row) throw new Fail("Comment not found");
+  saveLogos(body);
   await notifyMentions(userId, body, id, `/dashboard/post/${row.post_id}`);
   return { body, editedAt };
 }

@@ -8,6 +8,8 @@ import type { Upload } from "./upload";
 type Outgoing = {
   body: string;
   media: { key?: string; upload?: Upload; alt: string }[];
+  /** The link to show a preview card for. */
+  link?: string;
   companyId?: string;
   open: (href: string) => void;
 };
@@ -61,7 +63,7 @@ export function sendPost(post: Outgoing) {
         clearTimeout(showing);
         show([]);
       }
-      const res = await actions.createPost({ body: post.body, media, companyId: post.companyId });
+      const res = await actions.createPost({ body: post.body, media, link: post.link, companyId: post.companyId });
       if ("error" in res) throw new Error(res.error);
       clearTimeout(showing);
       settle();
