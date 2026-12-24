@@ -649,6 +649,13 @@ describe("evidence, long interviews and repeated scoring", () => {
     expect(experience(report).confidence).toBeUndefined();
   });
 
+  it("keeps communication when the check rejects its lines: it shows across the interview, not in one", async () => {
+    const weakTalk = { competencies: [{ ...answer(2).competencies[0], id: "communication" }] };
+    const m = model([weakTalk, weakTalk], { unsupported: [{ id: "communication", ref: "u2" }] });
+    const { report } = await scoreInterview("t", ctx, m.ask);
+    expect(report!.ai.competencies.find((c) => c.id === "communication")).toMatchObject({ score: 2 });
+  });
+
   it("falls back on another pass's supported lines before calling a competency not assessed", async () => {
     const more = [...talk, said(3, "candidate", "I also moved the offsets to manual commits.")];
     const local = { ...ctx, refs: input(more).refs };
