@@ -109,7 +109,12 @@ export function Interview({
       const r = await start(view.slug);
       if ("error" in r) throw new Error(r.error);
       const { DisconnectReason, RemoteParticipant, Room, RoomEvent, Track } = await import("livekit-client");
-      const rm = new Room({ audioCaptureDefaults: { deviceId: deviceId || undefined, ...CAPTURE } });
+      // Not leaving on reload or close: the SDK would say goodbye, and the agent ends the interview on a goodbye. It
+      // just drops instead, and the agent waits for them to rejoin
+      const rm = new Room({
+        audioCaptureDefaults: { deviceId: deviceId || undefined, ...CAPTURE },
+        disconnectOnPageLeave: false,
+      });
       const drop = () => {
         rm.remoteParticipants.forEach((p) => {
           p.trackPublications.forEach((pub) => {
@@ -142,7 +147,11 @@ export function Interview({
         // We hung up, or the agent ended the call (it deletes the room). Anything else is a dropped connection.
         if (reason === DisconnectReason.CLIENT_INITIATED || reason === DisconnectReason.ROOM_DELETED) return finished();
         go("mic");
-        setError("The connection dropped. Rejoin to continue where you left off.");
+        setError(
+          reason === DisconnectReason.DUPLICATE_IDENTITY
+            ? "The interview was opened in another tab."
+            : "The connection dropped. Rejoin to continue where you left off.",
+        );
       });
       // Live captions: the agent publishes both sides; a transcribed track of ours means it's what we said
       rm.registerTextStreamHandler("lk.transcription", async (reader) => {
@@ -170,7 +179,7 @@ export function Interview({
   }
 
   // A dropped call skips the overview: they've read it and the clock is running
-  const rejoin = view.session?.status === "live" || error.startsWith("The connection dropped");
+  const rejoin = view.session?.status === "live" || /^The (connection dropped|interview was opened)/.test(error);
   const j = view.job;
 
   const card: Record<Step, React.ReactNode> = {

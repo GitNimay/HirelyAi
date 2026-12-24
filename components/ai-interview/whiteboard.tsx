@@ -2,7 +2,7 @@
 
 import "@excalidraw/excalidraw/index.css";
 import { Excalidraw, exportToBlob } from "@excalidraw/excalidraw";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useRef, useSyncExternalStore } from "react";
 import type { BoardElement } from "@/lib/ai-interview/workspace";
 import type { RoomSocket } from "./candidate";
 import { Icon, icons } from "../ui";
@@ -70,7 +70,7 @@ export function Whiteboard({
   bare,
 }: {
   socket: RoomSocket;
-  design: { title: string; prompt: string; requirements: string[] };
+  design: { id: string; title: string; prompt: string; requirements: string[] };
   initial: unknown[];
   onSnapshot: (fn: (id: string) => void) => void;
   /** The prompt is shown elsewhere (the room's side panel): canvas only. */
@@ -82,6 +82,19 @@ export function Whiteboard({
   // id → version for elements that aren't deleted. Pointer moves that don't bump a version leave it untouched.
   const versions = useRef(new Map<string, number>());
   const pending = useRef<readonly ExEl[]>([]);
+  const unsent = useRef(false);
+  const push = () => {
+    unsent.current = false;
+    const live = pending.current.filter((e) => !e.isDeleted);
+    socket.send({ t: "board", design: design.id, elements: toBoard(live), raw: live });
+  };
+  // A reload or closed tab doesn't wait for the debounce
+  const flush = useEffectEvent(() => unsent.current && push());
+  useEffect(() => {
+    const onUnload = () => void flush();
+    window.addEventListener("beforeunload", onUnload);
+    return () => window.removeEventListener("beforeunload", onUnload);
+  }, []);
 
   useEffect(() => {
     onSnapshot(async (id) => {
@@ -127,10 +140,8 @@ export function Whiteboard({
     }
     pending.current = els;
     clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => {
-      const live = pending.current.filter((e) => !e.isDeleted);
-      socket.send({ t: "board", elements: toBoard(live), raw: live });
-    }, 1200);
+    unsent.current = true;
+    timer.current = window.setTimeout(push, 1200);
   }
 
   return (

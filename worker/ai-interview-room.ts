@@ -48,6 +48,7 @@ import {
 import type { Line } from "../lib/screening/fields";
 import { runSuite } from "../lib/ai-interview/sandbox";
 import { startersFor } from "../lib/ai-interview/starters";
+import { pendingQuestion } from "../lib/ai-interview/resume";
 import {
   diffLines,
   LANGUAGES,
@@ -103,6 +104,8 @@ const CS_TERMS = [
 const FLUSH_MS = 15_000; // event log → R2
 const BOOKKEEP_EVERY = 6; // transcript lines between background bookkeeping passes (about three exchanges, so topic steering isn't late)
 const PERSIST_MS = 3_000; // state checkpoints are batched to at most one per this
+const HEARTBEAT_MS = 10_000; // saved at least this often while connected: a restart charges nothing past the last save
+const SILENT_MS = 20_000; // a page that pings but has sent nothing for this long is gone (network lost, laptop asleep)
 // Voice resilience: a dropped Phonic socket is first resumed (same conversation, Phonic holds it ~30 s), then
 // replaced; text chat is the last resort, and the room keeps trying to bring voice back from there
 const BACKOFF_MS = [500, 1000, 2000, 4000, 5000];
@@ -133,6 +136,13 @@ type Saved = {
   board: { elements: BoardElement[]; raw: unknown[] } | null;
   whiteboard: { topic: string; requirements: string[]; open: boolean } | null; // the design question on screen
   fallback: boolean;
+  // Resume bookkeeping, all optional: interviews saved before these existed still load
+  at?: number; // when this was saved
+  leftAt?: number; // when the candidate last dropped
+  owner?: string; // the page that holds the interview (a stale one can't take it back)
+  lastCodeAt?: number | null;
+  run?: { problem: string; result: RunResult }; // the last test run, to show again after a reload
+  finishing?: string; // why the interview is ending, so a restart finishes it instead of carrying on
 };
 
 /**
@@ -170,18 +180,37 @@ export class InterviewRoom extends DurableObject<Env> {
 
   async fetch(request: Request) {
     const sessionId = request.headers.get("X-Session-Id")!;
-    this.room ??= await roomContext(sessionId);
+    // Loaded before the socket is accepted, so what the page sends first is never dropped
+    const [context] = await Promise.all([this.room ?? roomContext(sessionId), this.load()]);
+    this.room ??= context;
     const room = this.room;
     if (!room || !["onboarded", "live"].includes(room.status) || this.ending)
       return new Response("This interview can't be joined", { status: 409 });
     const { 0: browser, 1: server } = new WebSocketPair();
     server.accept();
-    // One tab at a time: a second tab takes over, the first is told why
+    // One tab at a time: a newly opened one takes over and the old one is told why. An old page reconnecting after
+    // that (it was offline, so never heard) doesn't take it back
+    const url = new URL(request.url);
+    const page = url.searchParams.get("page") ?? "";
+    const replaced = { t: "error", message: "The interview was opened in another tab." };
+    if (url.searchParams.has("again") && this.s?.owner && this.s.owner !== page) {
+      server.send(JSON.stringify(replaced));
+      server.close(4000, "replaced");
+      return new Response(null, { status: 101, webSocket: browser });
+    }
     if (this.client) {
-      this.send({ t: "error", message: "The interview was opened in another tab." });
+      this.send(replaced);
       this.client.close(4000, "replaced");
     }
     this.client = server;
+    this.owner = page;
+    this.heardAt = Date.now();
+    this.pings = false;
+    // The new page reports what's wrong with it now; whatever the last one had is gone with it
+    this.hard.clear();
+    this.paused = null;
+    // Don't start them halfway through a sentence: it's said again once it's finished
+    this.skipAudio = this.agentSpeaking;
     server.addEventListener("message", (e) => void this.onClient(e.data).catch((err) => this.fail("client", err)));
     server.addEventListener("close", () => this.client === server && void this.onDisconnect());
     server.addEventListener("error", () => this.client === server && void this.onDisconnect());
@@ -189,17 +218,26 @@ export class InterviewRoom extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: browser });
   }
 
+  /** The saved interview, once per object. After a restart the clock is stopped where the last save left it. */
+  async load() {
+    if (this.s) return;
+    const saved = await this.ctx.storage.get<Saved>("saved");
+    if (!saved || this.s) return;
+    saved.state = pause(saved.state, Math.max(saved.state.since ?? 0, saved.at ?? Date.now()));
+    this.lastCodeAt = saved.lastCodeAt ?? null;
+    if (saved.board) this.scene = sceneOf(saved.board.elements);
+    this.s = saved;
+  }
+  owner = "";
+
   async onConnect() {
     const room = this.room!;
     const now = Date.now();
-    // Nothing later in this method reads the alarm or the saved row's return value, so they overlap
-    const [saved] = await Promise.all([
-      this.s ? Promise.resolve(this.s) : this.ctx.storage.get<Saved>("saved"),
-      this.ctx.storage.deleteAlarm(),
-    ]);
-    this.s ??= saved ?? {
+    await this.ctx.storage.deleteAlarm();
+    this.s ??= {
       sessionId: room.id,
-      state: room.state ?? initState(room.config, now),
+      // Only the D1 checkpoint is left: stop its clock where it last started, charging nothing for the gap
+      state: room.state ? pause(room.state, room.state.since ?? now) : initState(room.config, now),
       transcript: [],
       summary: "",
       summarized: 0,
@@ -208,6 +246,18 @@ export class InterviewRoom extends DurableObject<Env> {
       whiteboard: null,
       fallback: false,
     };
+    const s = this.s;
+    s.owner = this.owner;
+    // An open "are you sure?" waited with them: they still get to answer it
+    const c = s.state.confirm;
+    const left = s.leftAt ?? s.at ?? now;
+    if (c && left - c.at < CONFIRM_MS) s.state = { ...s.state, confirm: { ...c, at: now } };
+    s.leftAt = undefined;
+    // They're back while it was ending (dropped on the goodbye, or a restart): finish, don't reopen
+    if (s.finishing && !this.finishing) return this.finish(s.finishing);
+    if (this.finishing) return;
+    this.phonicFailures = 0;
+    this.failingSince = 0;
     const fresh = this.s.state.log.length === 0;
     // The connect path doesn't use the D1 result. persist() waits on it so a checkpoint still sees status 'live'.
     this.marked = markLive(room.id, now);
@@ -232,7 +282,8 @@ export class InterviewRoom extends DurableObject<Env> {
       this.send({ t: "state", agent: "listening" });
       this.wake(
         "reconnect",
-        "Harness: the candidate's connection dropped for a moment and they're back. Welcome them back in one short sentence and continue where you left off.",
+        "Harness: the candidate's connection dropped for a moment and they're back. Welcome them back in one short sentence and continue where you left off; don't ask anything they've already answered.",
+        true,
       );
       return;
     }
@@ -242,16 +293,20 @@ export class InterviewRoom extends DurableObject<Env> {
     // The clock waits for the interviewer: it starts (or resumes) when Phonic is ready, not when the browser connects
     this.syncClock();
     this.send({ t: "stage", stage: "joining" });
-    await this.connectPhonic(fresh ? "start" : "reconnect");
+    // Dropped before the interviewer ever spoke: greet them as new
+    await this.connectPhonic(s.transcript.some((l) => l.role === "agent") ? "reconnect" : "start");
   }
   dropTimer: ReturnType<typeof setTimeout> | undefined;
   /** In-flight markLive. Checkpoints wait for it; the socket doesn't. */
   marked: Promise<unknown> = Promise.resolve();
 
-  async onDisconnect() {
+  /** `at`: when they were last heard from, when that's earlier than now (a silent drop): the clock stops there. */
+  async onDisconnect(at = Date.now()) {
     this.client = null;
     if (this.ending || !this.s) return;
     const now = Date.now();
+    this.s.leftAt = at;
+    this.s.state = pause(this.s.state, Math.max(at, this.s.state.since ?? at));
     this.syncClock();
     this.log({ at: now, type: "session", what: "disconnected" });
     capture(this.room!.id, "interview dropped", {
@@ -272,10 +327,11 @@ export class InterviewRoom extends DurableObject<Env> {
   async alarm() {
     if (this.retryFinish) return this.finish(this.retryFinish);
     if (this.client) return; // they came back
-    this.s ??= (await this.ctx.storage.get<Saved>("saved")) ?? null;
+    await this.load();
     if (!this.s) return;
     this.room ??= await roomContext(this.s.sessionId);
     if (!this.room) return;
+    if (this.s.finishing) return this.finish(this.s.finishing);
     capture(this.room.id, "interview abandoned", { kind: "ai", $process_person_profile: false });
     this.log({
       at: Date.now(),
@@ -306,7 +362,7 @@ export class InterviewRoom extends DurableObject<Env> {
       if (resumeId) {
         const ws = await this.openPhonic(resumeId);
         if (ws && this.client && !this.ending) {
-          this.attach(ws);
+          this.attach(ws, true);
           this.log({ at: Date.now(), type: "session", what: "resumed", detail: "voice: same conversation" });
           this.deadline(ws, RESUME_MS, "resume timed out");
           return;
@@ -337,9 +393,12 @@ export class InterviewRoom extends DurableObject<Env> {
   resumeConv: string | null = null; // the Phonic conversation to resume after an abnormal close
   convId: string | null = null;
 
-  attach(ws: WebSocket) {
+  attach(ws: WebSocket, resumed = false) {
+    if (!resumed) this.convId = null; // a tool call from the old conversation can't be answered in this one
     this.claimWarm(ws); // a warmed socket is attached once
     this.phonic = ws;
+    // Whatever was mid-sentence on the last socket never finishes: left set, it would hold back every prompt
+    this.agentSpeaking = this.candidateSpeaking = this.skipAudio = false;
     ws.addEventListener("message", (e) => void this.onPhonic(ws, e.data).catch((err) => this.fail("phonic", err)));
     ws.addEventListener("close", (e) => this.phonic === ws && this.onPhonicClosed(e.code, e.reason));
     ws.addEventListener("error", () => this.phonic === ws && this.onPhonicClosed(1006, "error"));
@@ -398,6 +457,8 @@ export class InterviewRoom extends DurableObject<Env> {
       this.pendingWake = {
         why: this.pendingWake?.why ?? "reconnect",
         text: [note, this.pendingWake?.text].filter(Boolean).join("\n"),
+        // Nothing else queued: the unanswered question is simply said again
+        again: why !== "recover" && (!this.pendingWake || !!this.pendingWake.again),
       };
   }
   /** Speech recognition hints: the assigned problem's words, the candidate's skills, then common interview terms. */
@@ -415,7 +476,7 @@ export class InterviewRoom extends DurableObject<Env> {
       .map((k) => k.slice(0, 50))
       .slice(0, 50);
   }
-  pendingWake: { why: Wake; text: string } | null = null;
+  pendingWake: { why: Wake; text: string; again?: boolean } | null = null;
   turnEnded = 0; // when the candidate last finished speaking, until the reply's first audio (latency log)
   connectStarted = 0;
   warmed: { ws: WebSocket; at: number } | null = null;
@@ -645,7 +706,7 @@ export class InterviewRoom extends DurableObject<Env> {
           console.log(JSON.stringify({ msg: "first audio", ms: now - this.turnEnded, timings: m.timings ?? null }));
           this.turnEnded = 0;
         }
-        if (m.audio && this.client && !this.paused) {
+        if (m.audio && this.client && !this.paused && !this.skipAudio) {
           // Native base64 (nodejs_compat): ~50 frames/s each way, so the hot path stays well inside the CPU budget
           this.client.send(Buffer.from(m.audio as string, "base64"));
         }
@@ -658,16 +719,21 @@ export class InterviewRoom extends DurableObject<Env> {
       case "assistant_started_speaking":
         this.lastSpeech = now;
         this.agentSpeaking = true;
+        this.skipAudio = false;
         this.agentText = "";
         return this.send({ t: "state", agent: "speaking" });
       case "assistant_finished_speaking":
         this.agentSpeaking = false;
+        this.skipAudio = false;
         this.send({ t: "state", agent: "listening" });
+        // In the transcript before anything queued is sent: a "welcome back" repeats the line just finished
+        const said = this.utter("agent", this.agentText, now);
         this.flushReply();
-        return this.utter("agent", this.agentText, now);
+        return said;
       case "interrupted_response":
         // Barge-in: drop the audio the browser still has queued, keep only what was actually said
         this.agentSpeaking = false;
+        this.skipAudio = false;
         this.send({ t: "flush" });
         this.send({ t: "state", agent: "listening" });
         return this.utter("agent", String(m.text ?? this.agentText), now, true);
@@ -744,10 +810,11 @@ export class InterviewRoom extends DurableObject<Env> {
     this.lastSpeech = now;
     // A resumed conversation already knows everything; a new one gets the reconnect note (raised before, counted then)
     if (this.pendingWake && how !== "conversation_reconnected") {
-      this.queuedReply = this.pendingWake.text;
+      this.queuedReply = this.pendingWake;
       this.flushReply();
     }
     this.pendingWake = null;
+    for (const note of this.toolNotes.splice(0)) this.sendPhonic({ type: "add_system_message", system_message: note });
   }
 
   /**
@@ -857,12 +924,16 @@ export class InterviewRoom extends DurableObject<Env> {
     if (!s || this.ending) return;
     const writeCheckpoint = this.checkpointDirty;
     this.checkpointDirty = false;
+    s.at = Date.now();
+    s.lastCodeAt = this.lastCodeAt;
     // allowUnconfirmed: a storage write would otherwise hold back every outgoing message (the interviewer's audio)
     // until it is durable; a checkpoint every few seconds isn't worth an audible hiccup
     try {
       await Promise.all([
         writeCheckpoint ? this.marked.then(() => checkpoint(this.room!.id, s.state, s.transcript)) : undefined,
         this.ctx.storage.put("saved", s, { allowUnconfirmed: true }),
+        // The report is built from the event log: lines in it go to R2 with the state, not 15 s later
+        this.events.some((e) => e.type === "utterance") ? this.flush() : undefined,
       ]);
     } catch (e) {
       if (writeCheckpoint) this.checkpointDirty = true;
@@ -874,13 +945,20 @@ export class InterviewRoom extends DurableObject<Env> {
 
   async onToolCall(id: string, name: string, params: unknown) {
     this.toolsInFlight++;
+    const conversation = this.convId;
     try {
       const output = await this.runTool(id, name, params);
-      this.sendPhonic({ type: "tool_call_output", tool_call_id: id, output });
+      if (this.phonic && this.convId === conversation)
+        return this.sendPhonic({ type: "tool_call_output", tool_call_id: id, output });
+      // The conversation that asked is gone (dropped mid-call): the next one is told what came of it
+      const note = `Harness: the ${name} call made just before the connection dropped has finished: ${JSON.stringify(output).slice(0, 3000)}. Don't call it again for the same thing.`;
+      if (this.ready) this.sendPhonic({ type: "add_system_message", system_message: note });
+      else this.toolNotes.push(note);
     } finally {
       this.toolsInFlight--;
     }
   }
+  toolNotes: string[] = [];
   toolsInFlight = 0;
   lastSpeech = 0;
   nudges = 0; // idle nudges since the candidate last spoke
@@ -916,7 +994,10 @@ export class InterviewRoom extends DurableObject<Env> {
     if (effect === "switch" || effect === "easier")
       result = this.switchProblem(String(v.ok && v.args.reason), effect === "easier");
     this.log({ at: Date.now(), type: "tool_result", id, name, result });
-    this.persistSoon();
+    if (effect === "end") s.finishing = "completed";
+    // A tool changes what's on screen or where the interview is: saved now, not in a few seconds
+    this.checkpointDirty = true;
+    void this.persist().catch((e) => this.fail("persist", e));
     if (effect === "end") setTimeout(() => void this.endAfterGoodbye(), 0);
     return result;
   }
@@ -1059,7 +1140,10 @@ export class InterviewRoom extends DurableObject<Env> {
     if (!p || !s.code) return "No problem assigned yet.";
     const { language, code } = s.code;
     this.send({ t: "running", suite, by });
-    const r = await runSuite(language, code, suite === "visible" ? p.visible : p.hidden, suite);
+    this.running = { suite, by };
+    const r = await runSuite(language, code, suite === "visible" ? p.visible : p.hidden, suite).finally(
+      () => (this.running = null),
+    );
     if (r.status === "unavailable") {
       this.send({ t: "run", result: r });
       return "Execution unavailable right now: continue the discussion verbally.";
@@ -1070,9 +1154,13 @@ export class InterviewRoom extends DurableObject<Env> {
       runs: [...s.state.runs, { at, by, suite, passed: r.passed, total: r.total, status: r.status }].slice(-50),
     };
     this.log({ at, type: "run", by, language, result: r });
+    s.run = { problem: p.id, result: r };
+    this.persistSoon();
     this.send({ t: "run", result: r });
     return r;
   }
+
+  running: { suite: "visible" | "hidden"; by: "candidate" | "agent" } | null = null;
 
   requestSnapshot() {
     const id = crypto.randomUUID();
@@ -1089,6 +1177,19 @@ export class InterviewRoom extends DurableObject<Env> {
     const s = this.s;
     if (!s || this.ending) return;
     const now = Date.now();
+    if (this.client && this.pings && now - this.heardAt > SILENT_MS) {
+      const gone = this.client;
+      const at = this.heardAt;
+      this.client = null;
+      gone.close(4001, "silent");
+      return this.onDisconnect(at);
+    }
+    // Saved while nothing changes too, and the alarm moved on: it only fires if this object dies and they don't return
+    if (this.client && now - this.beatAt > HEARTBEAT_MS) {
+      this.beatAt = now;
+      this.persistSoon(false);
+      void this.ctx.storage.setAlarm(now + GRACE_MS, { allowUnconfirmed: true });
+    }
     const due = tick(s.state, now);
     if (due === "warn") this.warnTime(now);
     if (due === "force" || due === "wrap") {
@@ -1182,7 +1283,8 @@ export class InterviewRoom extends DurableObject<Env> {
     this.sendClock();
     if (!to || isOver(s.state)) return (void (await this.finish("completed")), null);
     await this.prepare(to);
-    this.persistSoon();
+    this.checkpointDirty = true;
+    void this.persist().catch((e) => this.fail("persist", e));
     void this.bookkeep();
     if (s.fallback) {
       void this.textReply(
@@ -1238,7 +1340,7 @@ export class InterviewRoom extends DurableObject<Env> {
    * or the candidate is speaking, the reply waits for a quiet moment (and is dropped if the candidate speaks first),
    * so the interviewer never talks over itself or answers twice.
    */
-  wake(why: Wake, text: string) {
+  wake(why: Wake, text: string, again = false) {
     const s = this.s!;
     const now = Date.now();
     if (!canWake(s.state, why, now) || this.paused) return;
@@ -1246,17 +1348,20 @@ export class InterviewRoom extends DurableObject<Env> {
     this.log({ at: now, type: "wake", why });
     if (s.fallback) return void this.textReply(text);
     if (this.standby) void this.resume("wake");
-    if (!this.ready) return void (this.pendingWake = { why, text });
-    this.queuedReply = text;
+    if (!this.ready) return void (this.pendingWake = { why, text, again });
+    this.queuedReply = { text, again };
     this.flushReply();
   }
-  queuedReply: string | null = null;
+  queuedReply: { text: string; again?: boolean } | null = null;
 
   flushReply() {
     if (!this.queuedReply || !this.ready || this.agentSpeaking || this.candidateSpeaking || this.toolsInFlight) return;
-    const text = this.queuedReply;
+    const { text, again } = this.queuedReply;
     this.queuedReply = null;
     this.pushWorkspace(); // a wake (idle, board, warning) replies about their latest code or sketch, not a stale one
+    // Back after a drop with a question still open: ask exactly that one again, without waiting for the model
+    const question = again && pendingQuestion(this.s!.transcript);
+    if (question) return this.sendPhonic({ type: "say", text: `Welcome back. ${question}`.slice(0, 1000) });
     this.sendPhonic({ type: "generate_reply", system_message: text });
   }
 
@@ -1341,7 +1446,13 @@ export class InterviewRoom extends DurableObject<Env> {
   /** Mic frames in arrival order: local dev hands binary frames over as Blobs (async to read), production as ArrayBuffers. */
   audioChain: Promise<void> = Promise.resolve();
 
+  heardAt = 0; // when the page last sent anything
+  beatAt = 0; // when the tick last saved and pushed the alarm on
+  pings = false; // it sends heartbeats, so silence means it's gone (pages from before heartbeats don't)
+  skipAudio = false; // the rest of a sentence that began before this page connected
+
   async onClient(data: string | ArrayBuffer | Blob) {
+    this.heardAt = Date.now();
     const s = this.s;
     if (!s) return;
     if (typeof data !== "string") {
@@ -1359,7 +1470,12 @@ export class InterviewRoom extends DurableObject<Env> {
     const m = JSON.parse(data) as Record<string, unknown>;
     const now = Date.now();
     switch (m.t) {
+      case "ping":
+        this.pings = true;
+        return this.send({ t: "pong" });
       case "code": {
+        // Sent again after a reconnect: not over a problem that has since been switched
+        if (m.problem && m.problem !== s.state.assigned.problem) return;
         if (typeof m.code !== "string" || !Object.hasOwn(LANGUAGES, String(m.language))) return;
         // Only the languages this problem offers (an environment problem has exactly one)
         const offered = this.problem(s.state.assigned.problem);
@@ -1395,6 +1511,7 @@ export class InterviewRoom extends DurableObject<Env> {
       }
       case "board": {
         if (!Array.isArray(m.elements) || !Array.isArray(m.raw)) return;
+        if (m.design && m.design !== s.whiteboard?.topic) return;
         const elements = (m.elements as BoardElement[]).slice(0, 500);
         const next = sceneOf(elements);
         const change = sceneChange(this.scene, next);
@@ -1451,15 +1568,23 @@ export class InterviewRoom extends DurableObject<Env> {
     const now = Date.now();
     this.log({ at: now, type: "integrity", signal: cleared ? `${signal} cleared` : signal, detail, hard });
     if (!hard) return;
-    if (!cleared && !this.paused) {
-      this.paused = signal;
+    // Several can be wrong at once (a rejoin without full screen and a stopped share): paused until all are fixed
+    if (cleared) this.hard.delete(signal);
+    else this.hard.add(signal);
+    const reason = this.hard.values().next().value ?? null;
+    if (reason === this.paused) return;
+    if (reason) {
+      const first = !this.paused;
+      this.paused = reason;
       this.syncClock();
-      this.log({ at: now, type: "session", what: "paused", detail: signal });
-      capture(this.room!.id, "interview paused", { kind: "ai", reason: signal, $process_person_profile: false });
-      this.send({ t: "paused", reason: signal });
+      if (first) {
+        this.log({ at: now, type: "session", what: "paused", detail: reason });
+        capture(this.room!.id, "interview paused", { kind: "ai", reason, $process_person_profile: false });
+      }
+      this.send({ t: "paused", reason });
       this.send({ t: "flush" });
       this.sendClock();
-    } else if (cleared && this.paused === signal) {
+    } else {
       this.paused = null;
       this.syncClock();
       this.log({ at: now, type: "session", what: "resumed", detail: signal });
@@ -1471,6 +1596,8 @@ export class InterviewRoom extends DurableObject<Env> {
       );
     }
   }
+
+  hard = new Set<string>(); // hard proctoring violations in force
 
   // ── Text fallback ─────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -1510,7 +1637,9 @@ export class InterviewRoom extends DurableObject<Env> {
     if (this.ending || this.finishing || !this.s || !this.room) return;
     this.checkpointDirty = true;
     this.finishing = true; // ending is set once the last bookkeeping pass is in
+    this.s.finishing = reason;
     try {
+      await this.ctx.storage.put("saved", this.s); // a restart mid-way still ends it, for the same reason
       await this.close(reason);
     } catch (e) {
       this.fail("finish", e);
@@ -1644,6 +1773,9 @@ export class InterviewRoom extends DurableObject<Env> {
     const s = this.s!;
     const p = this.problem(s.state.assigned.problem);
     if (p) this.send({ t: "problem", problem: publicProblem(p), starter: this.starters(p), code: s.code });
+    // A run still going reports when it's done; otherwise the last results come back with the editor
+    if (this.running) this.send({ t: "running", ...this.running });
+    else if (p && s.run?.problem === p.id) this.send({ t: "run", result: s.run.result });
     const w = s.whiteboard;
     if (w?.open)
       this.send({
@@ -1651,6 +1783,7 @@ export class InterviewRoom extends DurableObject<Env> {
         design: { id: w.topic, title: w.topic, prompt: "", requirements: w.requirements },
         elements: s.board?.raw ?? [],
       });
+    else this.send({ t: "board-close" }); // closed while they were away
     if (s.board) this.scene = sceneOf(s.board.elements);
     if (s.fallback) for (const l of s.transcript.slice(-30)) this.send({ t: "chat", role: l.role, text: l.text });
   }

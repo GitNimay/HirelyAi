@@ -10,6 +10,7 @@ import type { CandidateView } from "@/lib/screening/interview";
 import { LIMITS, PHASES, phaseLabel, type PhaseId } from "@/lib/ai-interview/harness";
 import { JOB_TYPES, LEVELS, WORKPLACES } from "@/lib/job-fields";
 import { MOBILE_UA, type PublicProblem, type RunResult, type Language } from "@/lib/ai-interview/workspace";
+import { backoff } from "@/lib/ai-interview/resume";
 import { Details, Gate } from "../screening/gate";
 import { CAPTURE, MicCheck } from "../screening/voice";
 import { ask } from "../kit";
@@ -66,8 +67,13 @@ function stepOf(v: CandidateView): Step {
  */
 type Media = { mic: string; camera: MediaStream | null; screen: MediaStream | null };
 const media: Media = { mic: "", camera: null, screen: null };
-/** Automatic rejoins in a row after a dropped room connection (reset once a connection opens). */
-const rejoins = { n: 0 };
+/** Turn the camera and screen share off: the interview is over, or another tab has it now. */
+function releaseMedia() {
+  for (const s of [media.camera, media.screen]) s?.getTracks().forEach((t) => t.stop());
+  media.camera = media.screen = null;
+  if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+}
+const TAKEN = "The interview was opened in another tab.";
 
 /**
  * The candidate's side of the AI interview: details → system check (browser, mic, camera, screen, monitors, network)
@@ -87,9 +93,16 @@ export function AiInterview({
   const [local, setLocal] = useState<Step | null>(null);
   const phone = useSyncExternalStore(noop, onPhone, () => phoneOnServer);
   // A finished or closed interview still says so; everything else needs a laptop or desktop
-  const step = local ?? (phone && !["done", "closed"].includes(stepOf(view)) ? "phone" : stepOf(view));
+  const server = stepOf(view);
+  // "done" on the server wins: it can end while this page is offline (not rejoined in time)
+  const step = server === "done" ? server : (local ?? (phone && server !== "closed" ? "phone" : server));
   const go = (s: Step) => (setLocal(s), window.scrollTo({ top: 0 }));
-  const rejoin = view.session?.status === "live";
+  const [taken, setTaken] = useState(false); // another tab opened the interview
+  const rejoin = view.session?.status === "live" || taken;
+  const [page] = useState(() => Math.random().toString(36).slice(2)); // tells the room which page this is
+  useEffect(() => {
+    if (step === "done") releaseMedia();
+  }, [step]);
   const [attempt, setAttempt] = useState(0);
   const warmIdle = useRef(0);
   const warmTimer = useRef(0);
@@ -136,8 +149,10 @@ export function AiInterview({
         key={attempt}
         onRetry={() => setAttempt((n) => n + 1)}
         view={view}
+        page={page}
         onDone={() => (go("done"), router.refresh())}
-        onDropped={() => go("check")}
+        onTaken={() => (releaseMedia(), setTaken(true), go("check"))}
+        onStale={() => router.refresh()}
       />
     );
 
@@ -147,7 +162,11 @@ export function AiInterview({
     gate: <Gate view={view} turnstile={turnstile} onDone={() => (setLocal(null), router.refresh())} />,
     details: <Details initial={view.session?.prefill ?? {}} slug={view.slug} onDone={() => go("check")} />,
     check: (
-      <SystemCheck rejoin={rejoin} onDone={() => go(rejoin ? "room" : view.session?.consented ? "brief" : "consent")} />
+      <SystemCheck
+        rejoin={rejoin}
+        notice={taken ? TAKEN : ""}
+        onDone={() => (setTaken(false), go(rejoin ? "room" : view.session?.consented ? "brief" : "consent"))}
+      />
     ),
     consent: (
       <Consent
@@ -307,7 +326,7 @@ function Row({
 }
 
 /** Everything the interview needs, checked up front, with a fix for each failure. */
-function SystemCheck({ rejoin, onDone }: { rejoin: boolean; onDone: () => void }) {
+function SystemCheck({ rejoin, notice, onDone }: { rejoin: boolean; notice: string; onDone: () => void }) {
   // Known only in the browser: "pending" on the server so hydration matches
   const browser = useSyncExternalStore<CheckState>(
     noop,
@@ -404,6 +423,7 @@ function SystemCheck({ rejoin, onDone }: { rejoin: boolean; onDone: () => void }
   return (
     <div className="space-y-6">
       <Head title="System check" sub="Make sure everything works before the interview starts." />
+      {notice && <Alert>{notice}</Alert>}
       <div className="grid gap-4 sm:grid-cols-[1fr_200px]">
         <ul className="divide-y divide-border">
           <Row
@@ -468,7 +488,9 @@ function SystemCheck({ rejoin, onDone }: { rejoin: boolean; onDone: () => void }
         <p className="text-sm font-medium">Microphone</p>
         <MicCheck deviceId={mic} onDevice={(d) => ((media.mic = d), setMic(d))} onError={onMicError}>
           {(heard) => {
-            const ready = heard && [browser, cam, screen, monitors, net.state].every((s) => s === "ok");
+            // Rejoining: the mic already worked, so they needn't speak again before getting back in
+            const ready =
+              (heard || (rejoin && !micErr)) && [browser, cam, screen, monitors, net.state].every((s) => s === "ok");
             return (
               <>
                 {micErr && <Alert>{micErr}</Alert>}
@@ -690,17 +712,18 @@ function record(slug: string, track: "cam" | "screen", stream: MediaStream, bits
     if (!e.data.size) return;
     const n = seq++;
     chain = chain.then(async () => {
-      for (let i = 0; i < 4; i++) {
-        const ok = await fetch(`/interview/${slug}/rec?track=${track}&segment=${segment}&seq=${n}`, {
+      // Offline or rate limited: wait and try again, in order, for as long as a rejoin could still happen
+      for (let i = 0; i < 60; i++) {
+        const done = await fetch(`/interview/${slug}/rec?track=${track}&segment=${segment}&seq=${n}`, {
           method: "POST",
           headers: { "Content-Type": "video/webm" },
           body: e.data,
         }).then(
-          (r) => r.ok || r.status === 409,
+          (r) => r.ok || (r.status < 500 && r.status !== 429), // a refusal won't change on a retry
           () => false,
         );
-        if (ok) return;
-        await new Promise((r) => setTimeout(r, 1000 * 2 ** i));
+        if (done) return;
+        await new Promise((r) => setTimeout(r, backoff(i + 1, 15_000)));
       }
     });
   };
@@ -726,6 +749,15 @@ type Clock = {
   at: number;
 };
 export type RoomSocket = { send: (msg: object) => void };
+/** How long a socket may be silent (it answers a ping every 5 s) before it's treated as dead. */
+const DEAD_MS = 12_000;
+
+/** The countdown frozen where it is now, for while there's no room to say otherwise. */
+const freeze = (c: Clock | null): Clock | null => {
+  if (!c?.running) return c;
+  const s = Math.floor((Date.now() - c.at) / 1000);
+  return { ...c, running: false, phaseLeft: c.phaseLeft - s, totalLeft: c.totalLeft - s };
+};
 type Workspace =
   | {
       kind: "code";
@@ -774,13 +806,18 @@ type TalkStore = ReturnType<typeof createTalk>;
 
 function Room({
   view,
+  page,
   onDone,
-  onDropped,
+  onTaken,
+  onStale,
   onRetry,
 }: {
   view: CandidateView;
+  page: string;
   onDone: () => void;
-  onDropped: () => void;
+  onTaken: () => void;
+  /** The room won't have us back: re-read the interview's status. */
+  onStale: () => void;
   onRetry: () => void;
 }) {
   const [agent, setAgent] = useState<AgentState>("connecting");
@@ -810,13 +847,23 @@ function Room({
     if (v && media.camera && v.srcObject !== media.camera) v.srcObject = media.camera;
   }, []);
   const ended = useRef(false);
+  // What a reconnect has to send again: the latest code and sketch, and anything done while offline
+  const latest = useRef(new Map<string, object>());
+  const queued = useRef<object[]>([]);
   const [socket] = useState<RoomSocket>(() => ({
-    send: (m) => ws.current?.readyState === 1 && ws.current.send(JSON.stringify(m)),
+    send: (m) => {
+      const { t, hard } = m as { t: string; hard?: boolean };
+      if (t === "code" || t === "board") latest.current.set(t, m);
+      if (ws.current?.readyState === 1) return ws.current.send(JSON.stringify(m));
+      // Hard violations are re-reported from the current state on reconnect, not replayed
+      if (t === "run" || t === "chat" || t === "end" || t === "paste" || (t === "integrity" && !hard))
+        queued.current.push(m);
+    },
   }));
   const onSnapshot = useCallback((fn: (id: string) => void) => void (snapshot.current = fn), []);
 
-  const dropped = useEffectEvent(() => onDropped());
-  const rejoin = useEffectEvent(() => onRetry());
+  const takenOver = useEffectEvent(() => onTaken());
+  const stale = useEffectEvent(() => onStale());
   const onMessage = useEffectEvent((m: Record<string, unknown>) => {
     switch (m.t) {
       case "stage": {
@@ -934,39 +981,95 @@ function Room({
 
         if (closed) return;
         setStage("room");
-        const sock = new WebSocket(
-          `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/interview/${view.slug}/room`,
-        );
-        sock.binaryType = "arraybuffer";
-        let opened = false;
+        // Only the socket is replaced on a drop: the mic, speaker, recorders and editor carry on as they are
+        let sock: WebSocket | null = null;
+        let opened = false; // this page has been in the room
+        let tries = 0;
         let retry = 0;
-        ws.current = sock;
-        cap.port.onmessage = (e) => sock.readyState === 1 && sock.send(e.data as ArrayBuffer);
-        sock.onmessage = (e) => {
-          if (typeof e.data === "string") return onMessage(JSON.parse(e.data));
-          player.port.postMessage(e.data, [e.data as ArrayBuffer]);
-        };
-        sock.onopen = () => ((opened = true), (rejoins.n = 0), setStage((s) => (s === "room" ? "joining" : s)));
-        sock.onclose = (e) => {
-          if (closed || ended.current) return;
-          if (!opened) return void setStage("failed"); // never reached the room: show Try again, not the device check
-          // A blip: rejoin on our own (the room keeps the conversation open briefly), with backoff, before asking
-          // the candidate to re-check their devices
-          const live = !media.screen || media.screen.getVideoTracks()[0]?.readyState === "live";
-          if (e.code !== 4000 && live && rejoins.n < 3) {
-            rejoins.n++;
-            setStage("reconnecting");
-            retry = window.setTimeout(rejoin, 500 * 2 ** rejoins.n);
-            return;
-          }
-          setError(
-            e.code === 4000
-              ? "The interview was opened in another tab."
-              : "The connection dropped. Rejoin within 5 minutes to continue where you left off.",
+        let heardAt = 0; // last message (or the attempt's start)
+        const send = (m: object) => sock?.readyState === 1 && sock.send(JSON.stringify(m));
+        const connect = () => {
+          clearTimeout(retry);
+          const s = new WebSocket(
+            `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/interview/${view.slug}/room?page=${page}${opened ? "&again=1" : ""}`,
           );
-          dropped();
+          s.binaryType = "arraybuffer";
+          sock = ws.current = s;
+          heardAt = Date.now();
+          s.onopen = () => {
+            if (s !== sock) return;
+            tries = 0;
+            // The room re-sends what's on screen; drop what may have changed while we were away
+            player.port.postMessage("flush");
+            setPaused(null);
+            setRun((r) => ({ ...r, running: false }));
+            setFallback(false);
+            setError("");
+            setChat(
+              queued.current
+                .filter((m) => (m as { t: string }).t === "chat")
+                .map((m) => ({ role: "candidate", text: (m as { text: string }).text })),
+            );
+            setStage((v) => (opened ? "reconnecting" : v === "room" || v === "failed" ? "joining" : v));
+            opened = true;
+            latest.current.forEach(send);
+            queued.current.splice(0).forEach(send);
+            window.dispatchEvent(new Event("room-open")); // proctoring says what's wrong right now
+          };
+          s.onmessage = (e) => {
+            if (s !== sock) return;
+            heardAt = Date.now();
+            if (typeof e.data === "string") return onMessage(JSON.parse(e.data));
+            player.port.postMessage(e.data, [e.data as ArrayBuffer]);
+          };
+          s.onclose = (e) => {
+            if (s !== sock || closed || ended.current) return;
+            if (e.code === 4000) return takenOver();
+            lost();
+          };
         };
-        cleanup.push(() => (clearTimeout(retry), sock.close(1000)));
+        /** The connection is gone (closed, or silent): stop what was playing and try again, backing off. */
+        const lost = () => {
+          const old = sock;
+          sock = ws.current = null;
+          old?.close();
+          player.port.postMessage("flush");
+          setClock(freeze);
+          setStage(opened ? "reconnecting" : tries >= 2 ? "failed" : "room");
+          if (tries >= 2) stale(); // it may have ended, or signed us out
+          retry = window.setTimeout(connect, backoff(tries++));
+        };
+        // Back online, on screen or out of the back-forward cache: don't wait for the next timer
+        const wake = () => {
+          if (closed || ended.current || document.hidden) return;
+          if (!sock) return void ((tries = 0), connect());
+          const s = sock;
+          const sent = Date.now();
+          send({ t: "ping" });
+          setTimeout(() => s === sock && heardAt < sent && s.readyState === 1 && lost(), 3000);
+        };
+        const offline = () => sock && lost();
+        const beat = window.setInterval(() => {
+          if (closed || ended.current || !sock) return;
+          // A dead network doesn't close a socket for minutes: silence does
+          if (Date.now() - heardAt > DEAD_MS) return lost();
+          send({ t: "ping" });
+        }, 5000);
+        window.addEventListener("online", wake);
+        window.addEventListener("pageshow", wake);
+        document.addEventListener("visibilitychange", wake);
+        window.addEventListener("offline", offline);
+        cap.port.onmessage = (e) => sock?.readyState === 1 && sock.send(e.data as ArrayBuffer);
+        connect();
+        cleanup.push(() => {
+          clearTimeout(retry);
+          clearInterval(beat);
+          window.removeEventListener("online", wake);
+          window.removeEventListener("pageshow", wake);
+          document.removeEventListener("visibilitychange", wake);
+          window.removeEventListener("offline", offline);
+          sock?.close(1000);
+        });
 
         // Recordings: camera + both voices, and the shared screen
         if (media.camera) {
@@ -998,14 +1101,10 @@ function Room({
       closed = true;
       cleanup.reverse().forEach((f) => f());
       // Finished: turn the camera and screen share off (recorders above were already told to stop, so nothing is lost).
-      // A drop or retry keeps them for the rejoin.
-      if (ended.current) {
-        for (const s of [media.camera, media.screen]) s?.getTracks().forEach((t) => t.stop());
-        media.camera = media.screen = null;
-        if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
-      }
+      // A retry keeps them.
+      if (ended.current) releaseMedia();
     };
-  }, [view.slug]);
+  }, [view.slug, page]);
 
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -1108,7 +1207,7 @@ function Room({
           <Joining stage={stage} since={started} error={error} onRetry={onRetry} />
         ) : (
           <div className="relative flex min-h-0 flex-1">
-            {stage === "reconnecting" && !fallback && (
+            {stage !== "ready" && !fallback && (
               <p
                 role="status"
                 className="absolute inset-x-0 top-0 z-20 flex items-center justify-center gap-2 border-b border-border bg-surface px-4 py-2 text-xs"
@@ -1675,6 +1774,9 @@ function useProctoring(socket: RoomSocket, self: React.RefObject<HTMLVideoElemen
     watch(media.screen, "screen_share_stopped");
     const reshared = (e: Event) => watch((e as CustomEvent<MediaStream>).detail, "screen_share_stopped");
     window.addEventListener("screen-shared", reshared);
+    // A new connection starts clean in the room: say what's wrong right now
+    const report = () => hard.forEach((signal) => send(signal, { hard: true }));
+    window.addEventListener("room-open", report);
 
     const mon = setInterval(
       () => set("extra_monitor", !!(window.screen as Screen & { isExtended?: boolean }).isExtended),
@@ -1721,6 +1823,7 @@ function useProctoring(socket: RoomSocket, self: React.RefObject<HTMLVideoElemen
       document.removeEventListener("fullscreenchange", onFs);
       document.removeEventListener("paste", onPaste, true);
       window.removeEventListener("screen-shared", reshared);
+      window.removeEventListener("room-open", report);
       offs.forEach((f) => f());
       clearInterval(mon);
       clearTimeout(faceTimer);
