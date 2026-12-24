@@ -13,6 +13,7 @@ import {
 } from "../lib/ai-interview/session";
 import {
   advance,
+  answerDue,
   applyBookkeeping,
   applyTool,
   canWake,
@@ -84,7 +85,7 @@ const GRACE_MS = 5 * 60_000; // a dropped candidate can rejoin within this, with
 const KEEP_VOICE_MS = 30_000; // a brief drop (tab flip, network blip) keeps the conversation: no re-greeting on rejoin
 const IDLE_MS = 150_000; // coding/design: no speech and no edits for this long wakes the agent (thinking takes a while)
 const FLUSH_MS = 15_000; // event log → R2
-const BOOKKEEP_EVERY = 6; // transcript lines between background bookkeeping passes (about three exchanges, so topic steering isn't late)
+const BOOKKEEP_EVERY = 6; // transcript lines between background bookkeeping passes; real answers trigger one sooner (answerDue)
 const PERSIST_MS = 3_000; // state checkpoints are batched to at most one per this
 // Voice resilience: a dropped Phonic socket is first resumed (same conversation, Phonic holds it ~30 s), then
 // replaced; text chat is the last resort, and the room keeps trying to bring voice back from there
@@ -777,7 +778,7 @@ export class InterviewRoom extends DurableObject<Env> {
   boardPending = false; // the sketch changed and the agent hasn't seen it
   boardChangedAt = 0;
 
-  /** One finished utterance: transcript, event log, a batched checkpoint, and background bookkeeping every few lines. */
+  /** One finished utterance: transcript, event log, a batched checkpoint, and background bookkeeping. */
   async utter(role: Line["role"], text: string, at: number, interrupted = false) {
     const t = text.trim();
     if (!t) return;
@@ -785,8 +786,13 @@ export class InterviewRoom extends DurableObject<Env> {
     s.transcript.push({ role, text: t });
     this.log({ at, type: "utterance", role, text: t, ...(interrupted && { interrupted }) });
     this.persistSoon();
-    if (s.transcript.length - s.summarized >= BOOKKEEP_EVERY) void this.bookkeep();
+    if (
+      s.transcript.length - s.summarized >= BOOKKEEP_EVERY ||
+      answerDue(s.state, role, t, Date.now() - this.bookkeptAt)
+    )
+      void this.bookkeep();
   }
+  bookkeptAt = 0; // when the last pass started
 
   /**
    * Runs the bookkeeper on the lines it hasn't seen: summary for the prompts, evidence for the evaluator. In parallel
@@ -800,21 +806,32 @@ export class InterviewRoom extends DurableObject<Env> {
     const upto = s.transcript.length;
     const phase = phaseOf(s.state) ?? "wrapup";
     if (upto <= from) return Promise.resolve();
+    this.bookkeptAt = Date.now();
     this.bookkeeping = bookkeep({
       previous: s.summary,
       lines: s.transcript.slice(from, upto),
       claims: room.plan.claims,
       rubric: room.config.rubric,
       topic: s.state.topic,
+      context: s.transcript.slice(Math.max(0, from - 2), from),
+      facts: s.state.facts,
+      questions: room.plan.questions,
     })
       .then((b) => {
         s.summary = b.summary;
         s.summarized = upto;
         s.state = applyBookkeeping(s.state, b, phase, Date.now());
-        // Keep the conversation moving: a new topic once this one has had its questions, a wrong fact set straight.
+        // Keep the conversation moving: the follow-up this answer calls for, a new topic, a wrong fact set straight.
         // Context only, applied at the agent's next turn; skipped when the phase moved on during the pass.
         if (!this.ending && !this.finishing) {
-          const st = steer(s.state, b, { phase, plan: room.plan, board: !!s.whiteboard?.open });
+          // They've answered something else since this pass started: its follow-up is out of date
+          const stale = s.transcript.slice(upto).some((l) => l.role === "candidate");
+          const st = steer(s.state, stale ? { ...b, answer: null } : b, {
+            phase,
+            plan: room.plan,
+            board: !!s.whiteboard?.open,
+            rubric: room.config.rubric,
+          });
           s.state = st.state;
           for (const note of st.notes) {
             this.log({ at: Date.now(), type: "session", what: "steer", detail: note.slice(9, 160) });
