@@ -203,13 +203,52 @@ function swapLine(plan: Plan, state: HarnessState) {
 
 /**
  * `quote` is what the report shows. For verification only: `own` false marks what is not the candidate's work (interviewer
- * lines and notes, runs that measured nothing), `text` is the whole line and `asked` the question before it.
+ * lines and notes, runs that measured nothing), `text` is the whole line, `seen` the same line as the model read it (name
+ * removed) and `asked` the question before it, likewise.
  */
 export type Refs = Map<
   string,
-  { at: number; kind: EvidenceKind; quote: string; own?: boolean; text?: string; asked?: string }
+  { at: number; kind: EvidenceKind; quote: string; own?: boolean; text?: string; seen?: string; asked?: string }
 >;
 const clock = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, "0")}`;
+
+// Name parts that are also everyday words or technologies: only removed where they are plainly used as a name
+const ORDINARY = new Set(
+  "an april art august bill christian do drew go grace grant guy hope hunter jack java joy julia june king lane law long man mark may max page park penny rich rose ruby rust sky so sunny swift van victor will young".split(
+    " ",
+  ),
+);
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const whole = (pattern: string) => `(?<![\\p{L}\\p{N}_])(?:${pattern})(?![\\p{L}\\p{N}_])`;
+
+/**
+ * What the scoring model reads, without who it is about: the candidate's name (whole, and each part of it) becomes
+ * "the candidate", and email addresses and profile links go. A score must not depend on any of them.
+ */
+export function withoutName(text: string, names: string[] = []) {
+  let out = text
+    .replace(/[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}/gu, "[email]")
+    .replace(/(?:https?:\/\/)?(?:www\.)?(?:linkedin|github|gitlab)\.(?:com|io)\/[^\s"')]+/giu, "[profile link]");
+  for (const name of names) {
+    const parts = name.trim().split(/\s+/).filter(Boolean);
+    if (parts.length > 1)
+      out = out.replace(new RegExp(whole(parts.map(escape).join("[\\s-]+")), "giu"), "the candidate");
+    const each = new Set(parts.flatMap((p) => [p, ...p.split(/[-.]/)]).filter((p) => p.length > 1));
+    for (const part of [...each].sort((a, b) => b.length - a.length)) {
+      if (!ORDINARY.has(part.toLowerCase())) {
+        out = out.replace(new RegExp(whole(escape(part)), "giu"), "the candidate");
+        continue;
+      }
+      // "Will" the person: greeted, introducing themself, or spoken to. "We will" stays
+      const cased = `${escape(part[0].toUpperCase() + part.slice(1).toLowerCase())}(?![\\p{L}\\p{N}_])`;
+      const intro = "[Hh]i|[Hh]ello|[Hh]ey|[Tt]hanks|[Tt]hank you|I'm|I am|[Nn]ame is|[Tt]his is|[Cc]all me";
+      out = out
+        .replace(new RegExp(`(?<![\\p{L}])(${intro}),? ${cased}`, "gu"), "$1 the candidate")
+        .replace(new RegExp(`(, )${cased}(?=[,.?!])|^${cased}(?=,)`, "gu"), "$1the candidate");
+    }
+  }
+  return out;
+}
 
 // ~70k tokens of English, under 100k for denser text: gpt-oss-120b on Bedrock reads 128k and keeps 8k for its answer
 const TIMELINE_MAX = 240_000;
@@ -308,8 +347,11 @@ export function evalInput(o: {
   state: HarnessState;
   events: IvEvent[];
   final: { code: { language: string; code: string } | null; scene: unknown } | null;
+  /** The candidate's names, kept from the model (see withoutName). */
+  names?: string[];
 }): { text: string; refs: Refs; startedAt: number } {
   const { events, state } = o;
+  const anon = (s: string) => withoutName(s, o.names);
   const startedAt = events.find((e) => e.type === "session")?.at ?? state.startedAt;
   const refs: Refs = new Map();
   const phaseAt = (at: number) => state.log.findLast((l) => l.start <= at)?.phase;
@@ -324,19 +366,21 @@ export function evalInput(o: {
     if (e.type === "utterance" || e.type === "chat") {
       const id = `u${++u}`;
       const own = e.role === "candidate";
+      const seen = anon(e.text);
       refs.set(id, {
         at: e.at,
         kind: "transcript",
         quote: clip(e.text, 160),
         own,
         text: e.text,
+        seen,
         ...(own && { asked }),
       });
-      if (!own) asked = e.text;
+      if (!own) asked = seen;
       add(
         own ? "candidate" : "interviewer",
         `[${id} ${t}] ${own ? "Candidate" : "Interviewer"}: `,
-        e.text.replaceAll("<", "‹"),
+        seen.replaceAll("<", "‹"),
       );
     } else if (e.type === "run") {
       const id = `r${++r}`;
@@ -356,8 +400,9 @@ export function evalInput(o: {
       add("run", `[${id} ${t}] (${e.by} ran code in ${e.language}) ${q}`, failing);
     } else if (e.type === "board" && e.change) {
       const id = `b${++b}`;
-      refs.set(id, { at: e.at, kind: "whiteboard", quote: e.change.slice(0, 300), text: e.change });
-      add("board", `[${id} ${t}] (whiteboard) `, e.change.replaceAll("<", "‹"));
+      const seen = anon(e.change);
+      refs.set(id, { at: e.at, kind: "whiteboard", quote: e.change.slice(0, 300), text: e.change, seen });
+      add("board", `[${id} ${t}] (whiteboard) `, seen.replaceAll("<", "‹"));
     } else if (e.type === "assign") {
       const p = o.plan.problems?.find((x) => x.id === e.id);
       add(
@@ -380,6 +425,7 @@ export function evalInput(o: {
       kind: "code",
       quote: `Final ${o.final.code.language} code`,
       text: o.final.code.code,
+      seen: anon(o.final.code.code),
     });
   if (o.final?.scene)
     refs.set("board-final", {
@@ -387,6 +433,7 @@ export function evalInput(o: {
       kind: "whiteboard",
       quote: "Final whiteboard",
       text: JSON.stringify(o.final.scene),
+      seen: anon(JSON.stringify(o.final.scene)),
     });
   const timeline = fitTimeline(lines);
   const faults = ourSide(events, state, o.plan, startedAt);
@@ -400,18 +447,18 @@ export function evalInput(o: {
       .map((c) => `- ${c.id} (${c.name}): ${c.description}\n${c.levels.map((l, i) => `  ${i + 1}: ${l}`).join("\n")}`)
       .join("\n")}`,
     `Phases run: ${state.log.map((l) => `${phaseLabel(l.phase)} ${clock((l.end ?? last) - l.start)}`).join(", ")}`,
-    `Resume claims and the interviewer's recorded outcome:\n${untrusted("claims", o.plan.claims.map((c) => `${c.id}: ${c.text} → ${state.claims[c.id]?.status ?? "not_reached"}${state.claims[c.id]?.evidence ? ` (${state.claims[c.id]!.evidence})` : ""}`).join("\n") || "(none)")}`,
-    `Interviewer notes (observations, not scores):\n${untrusted("notes", state.notes.map((n, i) => `n${i + 1} [${n.rubric}] ${n.text}`).join("\n") || "(none)")}`,
+    `Resume claims and the interviewer's recorded outcome:\n${untrusted("claims", anon(o.plan.claims.map((c) => `${c.id}: ${c.text} → ${state.claims[c.id]?.status ?? "not_reached"}${state.claims[c.id]?.evidence ? ` (${state.claims[c.id]!.evidence})` : ""}`).join("\n")) || "(none)")}`,
+    `Interviewer notes (observations, not scores):\n${untrusted("notes", anon(state.notes.map((n, i) => `n${i + 1} [${n.rubric}] ${n.text}`).join("\n")) || "(none)")}`,
     swapLine(o.plan, state),
     `Hints given: ${state.hints.length ? state.hints.map((h) => `L${h.level} in ${phaseLabel(h.phase)}`).join(", ") : "none"}`,
     testLines(events),
     pasteLine(events),
     faults ? `Limits on our side (never lower a score for these):\n${faults}` : "",
     o.final?.code
-      ? `Final code (code-final):\n${untrusted("code", `${o.final.code.language}\n${bounded(o.final.code.code, 20_000)}`)}`
+      ? `Final code (code-final):\n${untrusted("code", `${o.final.code.language}\n${bounded(anon(o.final.code.code), 20_000)}`)}`
       : "",
     o.final?.scene
-      ? `Final whiteboard (board-final):\n${untrusted("whiteboard", bounded(JSON.stringify(o.final.scene), 8000))}`
+      ? `Final whiteboard (board-final):\n${untrusted("whiteboard", bounded(anon(JSON.stringify(o.final.scene)), 8000))}`
       : "",
     timeline.note,
     `Timeline (cite these ids):\n${untrusted("timeline", timeline.text)}`,
@@ -500,9 +547,11 @@ function evidenceOf(e: Record<string, unknown> | undefined, refs: Refs): Evidenc
   const hit = refs.get(ref);
   if (!hit || hit.own === false) return null;
   const said = hit.kind === "transcript" ? str(e?.quote, 400) : "";
-  if (said && !saidIn(said, hit.text ?? hit.quote)) return null;
+  const asSaid = !!said && saidIn(said, hit.text ?? hit.quote);
+  // The model read the line without the name, so its copy may say "the candidate": the report then shows the real line
+  if (said && !asSaid && !(hit.seen && saidIn(said, hit.seen))) return null;
   // A quote of a word or two says nothing on screen: show the line instead
-  const quote = words(said).trim().split(" ").length > 2 ? clip(said, 160) : hit.quote;
+  const quote = asSaid && words(said).trim().split(" ").length > 2 ? clip(said, 160) : hit.quote;
   return { ref, at: hit.at, kind: hit.kind, quote, note: str(e?.note, 160) };
 }
 
@@ -632,7 +681,7 @@ function verifyInput(competencies: CompetencyScore[], refs: Refs, rubric: Compet
       const level = rubric.find((r) => r.id === c.id)?.levels[c.score! - 1];
       const cited = c.evidence.map((e) => {
         const hit = refs.get(e.ref)!;
-        const line = clipMiddle(hit.text ?? hit.quote, e.kind === "code" ? 6000 : 2000);
+        const line = clipMiddle(hit.seen ?? hit.text ?? hit.quote, e.kind === "code" ? 6000 : 2000);
         return `${e.ref}${hit.asked ? ` (asked: ${clipMiddle(hit.asked, 300)})` : ""} [${e.kind}]: ${line}`;
       });
       return `Competency ${c.id} (${c.name}), scored ${c.score}/5 ("${level}"). Finding: ${c.rationale}\n${untrusted("evidence", cited.join("\n"))}`;
@@ -640,28 +689,28 @@ function verifyInput(competencies: CompetencyScore[], refs: Refs, rubric: Compet
     .join("\n\n");
 }
 
-const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor((xs.length - 1) / 2)];
-/** Two passes disagree: one couldn't assess a competency the other could, or they are 2+ points apart. */
-const disagree = (a: AiReport, b: AiReport) =>
-  a.ai.competencies.some((c, i) => {
-    const d = b.ai.competencies[i].score;
-    return (c.score === null) !== (d === null) || (c.score !== null && Math.abs(c.score - d!) >= 2);
-  });
+/**
+ * The item with the median score. Of two middle scores (an even count) the earlier pass wins, the first being the one at
+ * temperature 0: never "the lower" or "the higher", which would push every split the same way.
+ */
+function median<T>(items: T[], score: (x: T) => number) {
+  const sorted = [...items].sort((a, b) => score(a) - score(b));
+  const middle = sorted.slice(Math.floor((items.length - 1) / 2), Math.floor(items.length / 2) + 1);
+  return items.find((x) => middle.includes(x))!;
+}
+/** Two passes differ on a competency's score, or on whether it could be assessed: a third one settles it. */
+const disagree = (a: AiReport, b: AiReport) => a.ai.competencies.some((c, i) => c.score !== b.ai.competencies[i].score);
 
 /**
- * The passes → one raw answer for cleanAiReport. Per competency the median score with the evidence of the pass closest
- * to it (the first pass breaks a tie); not assessed when most passes couldn't. Prose comes from the pass nearest overall.
+ * The passes → one raw answer for cleanAiReport. Per competency the median score with that pass's evidence; not assessed
+ * when most passes couldn't. Prose comes from the pass nearest overall.
  */
 function combine(passes: AiReport[]) {
   const picks = passes[0].ai.competencies.map((c, i) => {
     const all = passes.map((p) => p.ai.competencies[i]);
     const scored = all.filter((x) => x.score !== null);
     const assessed = scored.length * 2 >= all.length && scored.length > 0;
-    const mid = assessed ? median(scored.map((x) => x.score!)) : null;
-    // Stable sort, so a tie goes to the earliest pass: the temperature 0 one
-    const best = assessed
-      ? [...scored].sort((a, b) => Math.abs(a.score! - mid!) - Math.abs(b.score! - mid!))[0]
-      : all.find((x) => x.score === null)!;
+    const best = assessed ? median(scored, (x) => x.score!) : all.find((x) => x.score === null)!;
     const spread = scored.length
       ? Math.max(...scored.map((x) => x.score!)) - Math.min(...scored.map((x) => x.score!))
       : 0;
@@ -685,7 +734,7 @@ function combine(passes: AiReport[]) {
       competencies: picks,
       sections: near.ai.sections.map((s, i) => {
         const scores = passes.flatMap((p) => p.ai.sections[i].score ?? []);
-        return { ...s, score: scores.length ? median(scores) : null };
+        return { ...s, score: scores.length ? median(scores, (x) => x) : null };
       }),
       summary: near.summary,
       strengths: near.strengths,
@@ -705,7 +754,7 @@ export function confidenceOf(
 }
 
 /**
- * The whole scoring of one interview: two independent passes (a third when they disagree), combined per competency,
+ * The whole scoring of one interview: two independent passes (a third when they differ), combined per competency,
  * then one call that drops cited lines which don't support their finding. Any one call may fail; only when no pass
  * answers is there no report (`busy` says whether trying again later could help).
  */

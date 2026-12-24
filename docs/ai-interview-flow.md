@@ -441,7 +441,7 @@ sequenceDiagram
     DO->>DO: storage.deleteAll()
     DO-->>B: {t:"ended"}, close
     Q->>R2: readEvents + readFinal
-    Q->>BR: EVALUATOR (gpt-oss-120b) on evalInput, two passes (a third if they disagree):<br/>transcript, code, runs, whiteboard, notes, with citable ids u#/r#/b#
+    Q->>BR: EVALUATOR (gpt-oss-120b) on evalInput, two passes (a third if they differ), candidate's name removed:<br/>transcript, code, runs, whiteboard, notes, with citable ids u#/r#/b#
     BR-->>Q: per-competency scores + evidence refs and quotes
     Q->>Q: median per competency, confidence (scoreInterview)
     Q->>BR: VERIFIER: does each cited line support its finding?

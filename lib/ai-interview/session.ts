@@ -447,8 +447,14 @@ export const readFinal = async (sessionId: string) =>
 export async function evaluateAi(sessionId: string, final: boolean) {
   const room = await roomContext(sessionId);
   if (!room || room.status !== "processing" || !room.state) return;
-  const [events, work] = await Promise.all([readEvents(sessionId), readFinal(sessionId)]);
+  const [events, work, account] = await Promise.all([
+    readEvents(sessionId),
+    readFinal(sessionId),
+    env.DB.prepare("SELECT name FROM users WHERE id = ?").bind(room.applicantId).first<string>("name"),
+  ]);
   const { text, refs, startedAt } = evalInput({
+    // Both the name they applied with and the account's: neither reaches the scoring model
+    names: [room.candidate.name, account ?? ""],
     job: room.job,
     config: room.config,
     plan: room.plan,

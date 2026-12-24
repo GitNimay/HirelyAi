@@ -11,6 +11,7 @@ import {
   scoreInterview,
   toHundred,
   VERIFIER,
+  withoutName,
   type Ask,
 } from "./evaluator";
 import { advance, defaultConfig, initState, run, type IvEvent, type Plan } from "./harness";
@@ -622,11 +623,15 @@ describe("evidence, long interviews and repeated scoring", () => {
     expect(text).toContain("Technical problems: disconnected at 0:02");
   });
 
-  it("runs two passes, and a third only when they disagree", async () => {
-    const agree = model([answer(4), answer(3)]);
+  it("runs two passes, and a third only when they differ", async () => {
+    const agree = model([answer(4), answer(4)]);
     const two = await scoreInterview("t", ctx, agree.ask);
     expect(agree.calls).toEqual(["pass", "pass", "check"]);
     expect(experience(two.report).confidence).toBe("medium");
+    const near = model([answer(4), answer(5), answer(5)]);
+    const settled = await scoreInterview("t", ctx, near.ask);
+    expect(near.calls).toEqual(["pass", "pass", "pass", "check"]);
+    expect(experience(settled.report)).toMatchObject({ score: 5, confidence: "medium" });
 
     const split = model([answer(5), answer(2), answer(4)]);
     const three = await scoreInterview("t", ctx, split.ask);
@@ -651,5 +656,86 @@ describe("evidence, long interviews and repeated scoring", () => {
     const garbage = model([{ nope: 1 }, { nope: 1 }]);
     expect(await scoreInterview("t", ctx, garbage.ask)).toEqual({ report: null, busy: false });
     expect(confidenceOf({ passes: 2, agreed: 2, spread: 0 }, 2, true)).toBe("high");
+  });
+});
+
+describe("median ties and the candidate's name", () => {
+  const at = (i: number, role: "agent" | "candidate", text: string): IvEvent => ({
+    at: T0 + i * 1000,
+    type: "utterance",
+    role,
+    text,
+  });
+  const input = (names: string[], evs: IvEvent[]) =>
+    evalInput({
+      job: { title: "BE", level: "Mid", description: "" },
+      config,
+      plan,
+      state,
+      events: evs,
+      final: null,
+      names,
+    });
+  const talk = (name: string) => [
+    at(0, "agent", `Hi ${name}, tell me about yourself.`),
+    at(1, "candidate", `I'm ${name} and I built the billing service.`),
+    at(2, "agent", `Thanks ${name.split(" ")[0]}. What broke?`),
+  ];
+  const ctx = (refs: ReturnType<typeof evalInput>["refs"]) => ({
+    rubric: config.rubric,
+    refs,
+    phases: ["resume" as const],
+    plan,
+    state,
+    integrity: integrityOf([]),
+    startedAt: T0,
+  });
+  const scored = (score: number, quote?: string) => ({
+    competencies: [{ id: "experience", score, rationale: "built it", evidence: [{ ref: "u2", quote }] }],
+    sections: [{ phase: "resume", score }],
+  });
+
+  it("splits a one-point tie by pass order, not towards the lower score", async () => {
+    for (const [first, second] of [
+      [5, 4],
+      [4, 5],
+    ]) {
+      // The third call fails, leaving an even count
+      const answers = [scored(first), scored(second)];
+      const ask: Ask = async (system) => {
+        if (system === VERIFIER) return { ok: true, value: { unsupported: [] } };
+        const value = answers.shift();
+        return value ? { ok: true, value } : { ok: false, reason: "busy" };
+      };
+      const { report } = await scoreInterview("t", ctx(input([], talk("Greta Holm")).refs), ask);
+      expect(report!.ai.competencies.find((c) => c.id === "experience")!.score).toBe(first);
+      expect(report!.ai.sections[0].score).toBe(first);
+    }
+  });
+
+  it("gives the model the same input whoever the candidate is", () => {
+    const texts = ["Greta Holm", "Chidi Nwosu", "Mary-Jane Watson"].map((n) => input([n], talk(n)).text);
+    expect(new Set(texts).size).toBe(1);
+    expect(texts[0]).toContain("I'm the candidate and I built the billing service.");
+  });
+
+  it("removes each part of a name but leaves ordinary words and technologies alone", () => {
+    const cut = (s: string) => withoutName(s, ["Will Ruby", ""]);
+    expect(cut("We will rewrite it in Ruby, it may scale.")).toBe("We will rewrite it in Ruby, it may scale.");
+    expect(cut("Hi Will, welcome. So, Will, why? I'm Will Ruby.")).toBe(
+      "Hi the candidate, welcome. So, the candidate, why? I'm the candidate.",
+    );
+    expect(withoutName("GRETA's code; gretaholm; mail greta.h@example.com", ["Greta Holm"])).toBe(
+      "the candidate's code; gretaholm; mail [email]",
+    );
+  });
+
+  it("checks a quote against the line with or without the name, and always shows the real words", () => {
+    const { refs } = input(["Greta Holm"], talk("Greta Holm"));
+    const quote = (q: string) =>
+      cleanAiReport(scored(4, q), ctx(refs)).ai.competencies.find((c) => c.id === "experience")!.evidence[0]?.quote;
+    expect(quote("I'm the candidate and I built")).toBe("I'm Greta Holm and I built the billing service.");
+    expect(quote("I'm Greta Holm and I built")).toBe("I'm Greta Holm and I built");
+    expect(quote("I'm the candidate and I sold it")).toBeUndefined();
   });
 });
