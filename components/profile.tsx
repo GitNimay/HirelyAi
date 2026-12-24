@@ -14,6 +14,7 @@ import { AVATAR_PX, COVER_PX, LIMITS, PROFILE_IMAGE_TYPES, profileHref, shortUrl
 import { field, Field } from "./form-field";
 import { UploadRing, useImageUpload } from "./upload-ui";
 import { ask, BackButton, Count, leaveIfClean, TabLabel, toast, useUnsavedGuard } from "./kit";
+import { MentionText } from "./mention-text";
 import { PendingButton } from "./network";
 import { MediaTilesSkeleton, RepliesSkeleton } from "./skeleton";
 import { cn } from "@/lib/utils";
@@ -660,7 +661,9 @@ export function ReplyList({
                     · {ago(r.createdAt)}
                   </span>
                 </p>
-                <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed">{r.body}</p>
+                <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed">
+                  <MentionText text={r.body} />
+                </p>
                 <Link
                   href={`/dashboard/post/${r.post.id}`}
                   className="mt-3 block break-words rounded-xl border border-border p-3 text-sm transition-colors hover:bg-surface"

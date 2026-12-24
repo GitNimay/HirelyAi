@@ -10,6 +10,7 @@ import { isVideo, MAX_ALT_CHARS, MAX_IMAGES, MAX_POST_CHARS, maxPickBytes, MEDIA
 import { unlockSfx } from "@/lib/sfx";
 import { cn } from "@/lib/utils";
 import { Modal } from "./kit";
+import { LinkDraft, useLinkDraft } from "./link-card";
 import { sendPost } from "./outbox";
 import { Avatar, btnGhost, btnPrimary, CompanyLogo, Icon, icons, ErrorText } from "./ui";
 import { Upload } from "./upload";
@@ -278,14 +279,24 @@ export function Composer({ viewer, company, onClose }: { viewer: Viewer; company
   const [body, setBody] = useState("");
   const [focused, setFocused] = useState(false);
   const media = useMediaDraft();
+  const link = useLinkDraft(body);
+  // Like X and LinkedIn: photos or a video take the card's place
+  const showLink = media.items.length === 0;
   const router = useRouter();
 
   /** Hands the post to the outbox, which finishes the uploads and publishes it in the background. */
   function submit() {
     unlockSfx(); // upload can outlast the click's audio permission
-    sendPost({ body, media: media.items, companyId: company?.id, open: (href) => router.push(href) });
+    sendPost({
+      body,
+      media: media.items,
+      link: (showLink && link.link) || undefined,
+      companyId: company?.id,
+      open: (href) => router.push(href),
+    });
     media.release();
     media.setError("");
+    link.restore(); // removing a card is for this post, not the next one
     setBody("");
     onClose?.();
   }
@@ -321,6 +332,7 @@ export function Composer({ viewer, company, onClose }: { viewer: Viewer; company
   const attachments = (
     <>
       <MediaPreviews draft={media} />
+      {showLink && <LinkDraft draft={link} />}
       {media.error && <ErrorText className="mt-2">{media.error}</ErrorText>}
     </>
   );
