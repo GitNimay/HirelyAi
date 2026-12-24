@@ -189,7 +189,7 @@ sequenceDiagram
     end
 ```
 
-**Why bookkeeping is a background model, not tools:** when the voice agent had `add_note` / `record_claim_result` / `flag_concern` tools it kept saying "let me note that down". Now the agent has nothing to write; a separate fast model reads the transcript every 6 lines in parallel and produces the evidence the evaluator later cites.
+**Why bookkeeping is a background model, not tools:** when the voice agent had `add_note` / `record_claim_result` / `flag_concern` tools it kept saying "let me note that down". Now the agent has nothing to write; a separate fast model reads the transcript (after each real answer in the talking phases, else every 6 lines) in parallel and produces the evidence the evaluator later cites.
 
 ### Keeping the conversation moving (issue #130)
 
@@ -197,6 +197,8 @@ Candidates found the interviewer boring and robotic: it drilled into the first p
 
 1. **The prompt** (`BASE`, phase briefs): never restate or paraphrase the candidate's answer (react in a few words or not at all, varied, never praise); a topic gets its opening question and at most two follow-ups (a third only if the answers stayed vague), then a short bridge to a new one; the deep dive covers two or three projects or claims (about two minutes each) and the technical round two or three areas; a clearly wrong technical fact is set straight in one kind sentence (or the candidate is asked once if they're sure), then the interviewer moves on. That clarification is not performance feedback, and coding still uses the hint ladder.
 2. **The harness backstop** (`steer` in `harness.ts`): the bookkeeper also names the topic of the newest lines (continued or new, and how many questions it got) and lists wrong facts the interviewer let pass. The harness keeps `state.topic` (reset every phase). In the deep dive and technical rounds, once a topic reaches `TOPIC_QUESTIONS` (3) it sends one private note to move on, pointing at a resume claim nobody has covered yet (not while the whiteboard is open: the design discussion is one topic by design). A flagged wrong fact gets a note to set it straight briefly. Notes are context only (`add_system_message`), so the agent applies them at its next turn and never speaks unprompted; in text fallback they ride along with the next typed reply. Each one is logged as a `session` / `steer` event.
+
+**Question plan, memory and follow-ups.** The planner also writes up to six questions (`plan.questions`: competency, question, 2-3 points a good answer covers, one follow-up). They are server only. Each talking-phase brief lists its unasked questions (never the points), the facts the candidate has stated, the questions already asked, competencies with no evidence yet (`coverage`) and the difficulty level (two strong answers in a row: harder; two struggling: easier). The bookkeeper runs after each substantial answer in those phases (at least 8 s apart, one at a time), classifies it, and `steer` picks one note: contradiction → ask about it; "I don't know" → change topic; vague → ask for an example; partial → ask for the missing point; complete → one level deeper once, then move on. A follow-up is dropped if the candidate has answered again in the meantime.
 
 The bookkeeper is told that a brief correction is not a hint (the wrong answer is a note), and the evaluator counts a corrected wrong answer as a miss, not as a hint. `npm run eval` includes `tests/evals/interviewer.eval.ts`, which replays scripted conversations through the interviewer prompt on the real model and checks the reply for echoing, topic changes and corrections.
 
@@ -408,7 +410,8 @@ stateDiagram-v2
 
 - **Text fallback** (`textTurn`): same system prompt and same phase tools, but on Bedrock gpt-oss-20b with tool calling; tools still go through `runTool`, so every gate applies.
 - **Standby** saves cost: Phonic bills per open minute (~$0.07/min, ~99% of spend), and coding is mostly silent. The clock keeps running in standby.
-- **Candidate drops:** Phonic is kept open 30 s (tab flip = no re-greeting); the browser auto-rejoins up to 3× before sending them to the device check; the DO alarm ends the interview as "abandoned" after 5 min.
+- **Candidate drops:** the page keeps its mic, recorders and editor and replaces only the socket (backoff with jitter; at once on `online`, `visibilitychange` or `pageshow`), then re-sends its latest code, sketch and proctoring state. Both sides ping: a page silent for 20 s counts as gone from when it was last heard, so an outage isn't charged. Phonic is kept open 30 s. On return the interviewer says "Welcome back" and the unanswered question word for word (`say`), or continues from their answer. A newer tab takes over (close 4000) and the old one can't reconnect over it. After 5 min the DO alarm ends the interview as "abandoned".
+- **Object restart:** state is saved at least every 10 s with the time of the save; on load the clock stops there. The alarm is pushed on with each save, so an interview nobody returns to still ends. `finishing` is saved too: a restart during the goodbye ends the interview instead of reopening it.
 - **Proctoring hard signal** (full-screen exit, extra monitor, face absent): clock paused, mic replaced by silence, interviewer audio flushed; on clear, `wake('integrity')` "continue, don't accuse".
 
 ---
@@ -439,9 +442,11 @@ sequenceDiagram
     DO->>DO: storage.deleteAll()
     DO-->>B: {t:"ended"}, close
     Q->>R2: readEvents + readFinal
-    Q->>BR: EVALUATOR (gpt-oss-120b) on evalInput: transcript, code, runs,<br/>whiteboard, notes, each with citable ids u#/r#/b#/n#
-    BR-->>Q: per-competency scores + evidence refs
-    Q->>Q: cleanAiReport: drop evidence ids that don't exist,<br/>compute weighted overall + recommendation (bar shifts thresholds),<br/>integrity level from events (never from the model)
+    Q->>BR: EVALUATOR (gpt-oss-120b) on evalInput, two passes (a third if they differ), candidate's name removed:<br/>transcript, code, runs, whiteboard, notes, with citable ids u#/r#/b#
+    BR-->>Q: per-competency scores + evidence refs and quotes
+    Q->>Q: median per competency, confidence (scoreInterview)
+    Q->>BR: VERIFIER: does each cited line support its finding?
+    Q->>Q: cleanAiReport: drop evidence that isn't the candidate's own words or work,<br/>compute weighted overall + recommendation (bar shifts thresholds),<br/>integrity level from events (never from the model)
     Q->>D1: report, score, status=done
 ```
 

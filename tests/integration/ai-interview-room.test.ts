@@ -22,6 +22,7 @@ type Msg = Record<string, unknown> & { type?: string; t?: string };
 type Voice = { sent: Msg[]; url: string; say: (m: Msg) => void; close: (code: number) => void };
 const voices: Voice[] = [];
 let conversations = 0;
+let refuse = 0; // conversations to drop as soon as they're configured
 
 function phonic(request: { url: string }) {
   const [theirs, ours] = Object.values(new MfPair());
@@ -38,6 +39,7 @@ function phonic(request: { url: string }) {
     if (m.type === "audio_chunk") return;
     voice.sent.push(m);
     if (m.type === "config") {
+      if (refuse) return (refuse--, voice.close(4501));
       voice.say({ type: "conversation_created", conversation_id: `conv${++conversations}` });
       voice.say({ type: "ready_to_start_conversation" });
     }
@@ -203,7 +205,7 @@ const hear = (voice: Voice, text: string) => voice.say({ type: "input_text", tex
 async function toCoding(id: string, voice: Voice) {
   for (let i = 0; i < 3; i++) {
     const phase = (await peek(id)).s!.state.index;
-    hear(voice, "can we skip this and move on please");
+    hear(voice, "Let's skip this section.");
     await until(async () => (await peek(id)).s?.state.confirm);
     hear(voice, "yes");
     await until(async () => (await peek(id)).s!.state.index > phase);
@@ -317,7 +319,7 @@ describe("resuming an interview", () => {
 
   it("an open 'are you sure?' is still answerable after being away", async () => {
     const { id, tab, voice } = await started();
-    hear(voice, "can we skip this and move on please");
+    hear(voice, "Let's skip this section.");
     await until(async () => (await peek(id)).s?.state.confirm);
     ask(voice, "Just to confirm, you want to move on?");
     await until(async () => (await peek(id)).s?.transcript.length === 3);
@@ -328,6 +330,61 @@ describe("resuming an interview", () => {
     await until(() => sentOf(voice, "say").length === 1);
     expect(sentOf(voice, "say")[0].text).toBe("Welcome back. Just to confirm, you want to move on?");
     expect((await peek(id)).s!.state.confirm!.at).toBeGreaterThan(opened);
+    again.close();
+  });
+
+  it("back with a proctoring pause: the open question is asked again once it clears", async () => {
+    const { id, tab, voice } = await started();
+    tab.close();
+    const again = await join_(id, "page=two");
+    again.send({ t: "integrity", signal: "fullscreen_exit", hard: true });
+    await until(() => again.of("paused").length);
+    const before = sentOf(voice, "say").length;
+    again.send({ t: "integrity", signal: "fullscreen_exit", hard: true, cleared: true });
+    await until(() => sentOf(voice, "say").length === before + 1);
+    expect(sentOf(voice, "say").at(-1)!.text).toBe("Welcome back. How did you shard it?");
+    again.close();
+  });
+
+  it("carrying on already: the next question isn't said twice", async () => {
+    const { id, tab, voice } = await started();
+    voice.say({ type: "user_started_speaking" });
+    tab.close();
+    const again = await join_(id, "page=two");
+    await until(() => again.of("stage").length);
+    hear(voice, "By user id");
+    voice.say({ type: "user_finished_speaking" });
+    ask(voice, "And the hot keys?");
+    await until(async () => (await peek(id)).s?.transcript.length === 3);
+    await sleep(200);
+    expect(sentOf(voice, "say")).toHaveLength(0);
+    again.close();
+  });
+
+  it("voice failing right after a restart: the retry carries on instead of greeting them as new", async () => {
+    const { id } = await started();
+    await sleep(saved);
+    await mf.dispatchFetch(`http://room/die?sid=${id}`);
+    refuse = 1;
+    const again = await join_(id, "page=one&again=1");
+    await until(() => again.of("stage").some((m) => m.stage === "ready"));
+    expect(refuse).toBe(0);
+    expect(sentOf(latest(), "config")[0].generate_welcome_message).toBe(false);
+    again.close();
+  });
+
+  it("an action sent again after a drop is only done once", async () => {
+    const { id, tab } = await started();
+    tab.send({ t: "code", language: "python", code: "first", n: 1 });
+    tab.send({ t: "code", language: "python", code: "repeat", n: 1 });
+    tab.send({ t: "ping", n: 1 });
+    await until(() => tab.last("pong")?.n === 1);
+    expect((await peek(id)).s!.code!.code).toBe("first");
+    tab.close();
+    // A reloaded page counts from 1 again
+    const again = await join_(id, "page=two");
+    again.send({ t: "code", language: "python", code: "second", n: 1 });
+    await until(async () => (await peek(id)).s!.code!.code === "second");
     again.close();
   });
 

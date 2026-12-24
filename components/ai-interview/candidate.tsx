@@ -803,6 +803,8 @@ function createTalk() {
   };
 }
 type TalkStore = ReturnType<typeof createTalk>;
+/** Something the candidate did that must arrive exactly once: numbered, so the room can ignore a repeat. */
+type Action = { t: string; n: number; text?: unknown };
 
 function Room({
   view,
@@ -849,15 +851,23 @@ function Room({
   const ended = useRef(false);
   // What a reconnect has to send again: the latest code and sketch, and anything done while offline
   const latest = useRef(new Map<string, object>());
-  const queued = useRef<object[]>([]);
+  const queued = useRef<Action[]>([]);
+  // Sent, but not known to have arrived: a dead network still takes messages for a while. Sent again after a drop
+  const unsure = useRef<Action[]>([]);
+  const seq = useRef(0);
   const [socket] = useState<RoomSocket>(() => ({
     send: (m) => {
       const { t, hard } = m as { t: string; hard?: boolean };
       if (t === "code" || t === "board") latest.current.set(t, m);
-      if (ws.current?.readyState === 1) return ws.current.send(JSON.stringify(m));
+      const open = ws.current?.readyState === 1 ? ws.current : null;
       // Hard violations are re-reported from the current state on reconnect, not replayed
-      if (t === "run" || t === "chat" || t === "end" || t === "paste" || (t === "integrity" && !hard))
-        queued.current.push(m);
+      if (!(t === "run" || t === "chat" || t === "end" || t === "paste" || (t === "integrity" && !hard)))
+        return open?.send(JSON.stringify(m));
+      const action = { ...m, t, n: ++seq.current };
+      if (!open) return void queued.current.push(action);
+      unsure.current.push(action);
+      open.send(JSON.stringify(action));
+      open.send(JSON.stringify({ t: "ping", n: action.n })); // its answer says the action arrived
     },
   }));
   const onSnapshot = useCallback((fn: (id: string) => void) => void (snapshot.current = fn), []);
@@ -924,6 +934,8 @@ function Room({
         return setFallback(false);
       case "chat":
         return setChat((c) => [...c, { role: m.role as "agent" | "candidate", text: String(m.text) }]);
+      case "pong":
+        return void (unsure.current = unsure.current.filter((a) => !(a.n <= Number(m.n))));
       case "error":
         return setError(String(m.message));
       case "ended":
@@ -1003,17 +1015,18 @@ function Room({
             player.port.postMessage("flush");
             setPaused(null);
             setRun((r) => ({ ...r, running: false }));
-            setFallback(false);
             setError("");
-            setChat(
-              queued.current
-                .filter((m) => (m as { t: string }).t === "chat")
-                .map((m) => ({ role: "candidate", text: (m as { text: string }).text })),
-            );
+            // Clicking Run several times while offline is one run
+            const actions = queued.current
+              .splice(0)
+              .filter((a, i, all) => a.t !== "run" || i === all.findLastIndex((b) => b.t === "run"));
+            setChat(actions.filter((a) => a.t === "chat").map((a) => ({ role: "candidate", text: String(a.text) })));
             setStage((v) => (opened ? "reconnecting" : v === "room" || v === "failed" ? "joining" : v));
             opened = true;
             latest.current.forEach(send);
-            queued.current.splice(0).forEach(send);
+            unsure.current = actions;
+            actions.forEach(send);
+            send({ t: "ping", n: seq.current });
             window.dispatchEvent(new Event("room-open")); // proctoring says what's wrong right now
           };
           s.onmessage = (e) => {
@@ -1033,10 +1046,16 @@ function Room({
           const old = sock;
           sock = ws.current = null;
           old?.close();
+          queued.current.unshift(...unsure.current.splice(0));
           player.port.postMessage("flush");
           setClock(freeze);
           setStage(opened ? "reconnecting" : tries >= 2 ? "failed" : "room");
-          if (tries >= 2) stale(); // it may have ended, or signed us out
+          // It may have ended, or signed us out. Only asked when the site answers: offline, a refresh leaves the page
+          if (tries >= 2)
+            fetch("/api/health", { cache: "no-store" }).then(
+              (r) => r.ok && !closed && stale(),
+              () => {},
+            );
           retry = window.setTimeout(connect, backoff(tries++));
         };
         // Back online, on screen or out of the back-forward cache: don't wait for the next timer

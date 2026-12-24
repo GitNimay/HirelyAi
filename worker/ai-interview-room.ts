@@ -13,6 +13,7 @@ import {
 } from "../lib/ai-interview/session";
 import {
   advance,
+  answerDue,
   applyBookkeeping,
   applyTool,
   canWake,
@@ -20,7 +21,7 @@ import {
   heard,
   initState,
   isOver,
-  confirmAnswer,
+  answerConfirm,
   CONFIRM_MS,
   openConfirm,
   pause,
@@ -29,7 +30,8 @@ import {
   phaseOf,
   phonicTool,
   run,
-  skipIntent,
+  requestIntent,
+  NEW_QUESTION_NOTE,
   steer,
   systemPrompt,
   tick,
@@ -46,6 +48,8 @@ import {
   type Wake,
 } from "../lib/ai-interview/harness";
 import type { Line } from "../lib/screening/fields";
+import { boostedKeywords } from "../lib/ai-interview/keywords";
+import { newMetrics, observe, summarizeMetrics, type Metrics, type Seen } from "../lib/ai-interview/metrics";
 import { runSuite } from "../lib/ai-interview/sandbox";
 import { startersFor } from "../lib/ai-interview/starters";
 import { pendingQuestion } from "../lib/ai-interview/resume";
@@ -76,33 +80,14 @@ const runSummary = (r: RunResult) => ({
 
 const PHONIC = "https://api.phonic.ai/v1/sts/ws";
 const VOICE = "sabrina"; // female, "cheerful" per Phonic
+const PHONIC_MODEL = "phonic-1"; // tests/evals/quality, Dec 2026: phonic-1.1 talked longer, praised more and chose the wrong tool more often
+const PHONIC_INTELLIGENCE = "standard"; // "high" reasons better but adds delay to every turn
+const GOODBYE_MS = 20_000; // the longest end_interview waits for the goodbye to finish playing
 const GRACE_MS = 5 * 60_000; // a dropped candidate can rejoin within this, with the clock paused
 const KEEP_VOICE_MS = 30_000; // a brief drop (tab flip, network blip) keeps the conversation: no re-greeting on rejoin
 const IDLE_MS = 150_000; // coding/design: no speech and no edits for this long wakes the agent (thinking takes a while)
-const CS_TERMS = [
-  "hashmap",
-  "hash set",
-  "memoization",
-  "dynamic programming",
-  "two pointers",
-  "sliding window",
-  "binary search",
-  "deque",
-  "heap",
-  "trie",
-  "BFS",
-  "DFS",
-  "O of n log n",
-  "Kubernetes",
-  "gRPC",
-  "GraphQL",
-  "PostgreSQL",
-  "Redis",
-  "Kafka",
-  "idempotent",
-];
 const FLUSH_MS = 15_000; // event log → R2
-const BOOKKEEP_EVERY = 6; // transcript lines between background bookkeeping passes (about three exchanges, so topic steering isn't late)
+const BOOKKEEP_EVERY = 6; // transcript lines between background bookkeeping passes; real answers trigger one sooner (answerDue)
 const PERSIST_MS = 3_000; // state checkpoints are batched to at most one per this
 const HEARTBEAT_MS = 10_000; // saved at least this often while connected: a restart charges nothing past the last save
 const SILENT_MS = 20_000; // a page that pings but has sent nothing for this long is gone (network lost, laptop asleep)
@@ -143,6 +128,7 @@ type Saved = {
   lastCodeAt?: number | null;
   run?: { problem: string; result: RunResult }; // the last test run, to show again after a reload
   finishing?: string; // why the interview is ending, so a restart finishes it instead of carrying on
+  metrics?: Metrics;
 };
 
 /**
@@ -201,8 +187,11 @@ export class InterviewRoom extends DurableObject<Env> {
     if (this.client) {
       this.send(replaced);
       this.client.close(4000, "replaced");
+      // The page noticed the drop before we did: the clock stops where it was last heard
+      if (this.s && this.pings) this.s.state = pause(this.s.state, Math.max(this.heardAt, this.s.state.since ?? 0));
     }
     this.client = server;
+    if (page !== this.owner) this.lastN = 0;
     this.owner = page;
     this.heardAt = Date.now();
     this.pings = false;
@@ -211,7 +200,12 @@ export class InterviewRoom extends DurableObject<Env> {
     this.paused = null;
     // Don't start them halfway through a sentence: it's said again once it's finished
     this.skipAudio = this.agentSpeaking;
-    server.addEventListener("message", (e) => void this.onClient(e.data).catch((err) => this.fail("client", err)));
+    this.playUntil = 0; // nothing is queued in the new page
+    // Only from the current socket: a replaced one can still deliver what it had buffered
+    server.addEventListener(
+      "message",
+      (e) => this.client === server && void this.onClient(e.data).catch((err) => this.fail("client", err)),
+    );
     server.addEventListener("close", () => this.client === server && void this.onDisconnect());
     server.addEventListener("error", () => this.client === server && void this.onDisconnect());
     void this.onConnect().catch((err) => this.fail("connect", err));
@@ -275,6 +269,7 @@ export class InterviewRoom extends DurableObject<Env> {
     this.restoreWorkspace();
     this.timer ??= setInterval(() => void this.onTick().catch((e) => this.fail("tick", e)), 1000);
     if (this.s.fallback) return (this.send({ t: "fallback" }), this.syncClock());
+    this.send({ t: "voice" }); // the page may still be showing the text chat
     // A brief drop: the conversation is still open, so carry on in it (no new greeting, nothing to re-brief)
     if (this.phonic && this.ready) {
       this.syncClock();
@@ -288,7 +283,9 @@ export class InterviewRoom extends DurableObject<Env> {
       return;
     }
     // Anything left over from before the drop (a standby, a half-open socket) starts clean
-    this.standby = false;
+    this.standby = this.resuming = false;
+    this.preroll = [];
+    this.resumeConv = null;
     this.closePhonic();
     // The clock waits for the interviewer: it starts (or resumes) when Phonic is ready, not when the browser connects
     this.syncClock();
@@ -305,6 +302,7 @@ export class InterviewRoom extends DurableObject<Env> {
     this.client = null;
     if (this.ending || !this.s) return;
     const now = Date.now();
+    this.measure("disconnect");
     this.s.leftAt = at;
     this.s.state = pause(this.s.state, Math.max(at, this.s.state.since ?? at));
     this.syncClock();
@@ -330,7 +328,7 @@ export class InterviewRoom extends DurableObject<Env> {
     await this.load();
     if (!this.s) return;
     this.room ??= await roomContext(this.s.sessionId);
-    if (!this.room) return;
+    if (!this.room || this.client) return;
     if (this.s.finishing) return this.finish(this.s.finishing);
     capture(this.room.id, "interview abandoned", { kind: "ai", $process_person_profile: false });
     this.log({
@@ -382,7 +380,9 @@ export class InterviewRoom extends DurableObject<Env> {
       if (!ws) return void this.onPhonicFailure("upgrade failed");
       if (!this.client || this.ending) return void ws.close(1000, "unused");
       this.attach(ws);
-      this.sendConfig(ws, phase, this.everReady || why === "reconnect" ? why : "start");
+      // Greeted as new only if the interviewer has never spoken (a retry after a restart isn't a new interview)
+      const met = this.everReady || why === "reconnect" || s.transcript.some((l) => l.role === "agent");
+      this.sendConfig(ws, phase, met ? why : "start");
       this.deadline(ws, READY_MS, "not ready in time");
     } finally {
       this.connecting = false;
@@ -422,6 +422,8 @@ export class InterviewRoom extends DurableObject<Env> {
     ws.send(
       JSON.stringify({
         type: "config",
+        model: PHONIC_MODEL,
+        intelligence_level: PHONIC_INTELLIGENCE,
         system_prompt: this.prompt(phase),
         voice_id: VOICE,
         input_format: "pcm_16000",
@@ -461,20 +463,20 @@ export class InterviewRoom extends DurableObject<Env> {
         again: why !== "recover" && (!this.pendingWake || !!this.pendingWake.again),
       };
   }
-  /** Speech recognition hints: the assigned problem's words, the candidate's skills, then common interview terms. */
+  /** Speech recognition hints: the problem's words and the candidate's own projects and technologies first. */
   keywords() {
     const room = this.room!;
     const p = this.problem(this.s?.state.assigned.problem);
-    return [
-      ...new Set([
-        ...(p ? [p.title, ...(p.signature?.args ?? []), ...(p.env ? [LANGUAGES[p.env].label] : [])] : []),
-        ...room.candidate.skills,
-        room.job.company,
-        ...CS_TERMS,
-      ]),
-    ]
-      .map((k) => k.slice(0, 50))
-      .slice(0, 50);
+    return boostedKeywords({
+      problem: p ? [p.title, ...(p.env ? [LANGUAGES[p.env].label] : [])] : [],
+      identifiers: p?.signature?.args ?? [],
+      company: room.job.company,
+      ...room.speech,
+      tech: room.plan.claims
+        .toSorted((a, b) => Number(b.depth === "deep") - Number(a.depth === "deep"))
+        .flatMap((c) => c.tech),
+      skills: room.candidate.skills,
+    });
   }
   pendingWake: { why: Wake; text: string; again?: boolean } | null = null;
   turnEnded = 0; // when the candidate last finished speaking, until the reply's first audio (latency log)
@@ -665,6 +667,7 @@ export class InterviewRoom extends DurableObject<Env> {
     if (this.ending || !this.client) return;
     // Trying to bring voice back from text chat: stay in chat quietly and try again later
     if (this.s!.fallback) return;
+    this.measure("voice_drop");
     this.phonicFailures++;
     this.failingSince ||= Date.now();
     if (this.phonicFailures > MAX_PHONIC_FAILURES || Date.now() - this.failingSince > FAILING_MS) {
@@ -693,6 +696,7 @@ export class InterviewRoom extends DurableObject<Env> {
     if (this.phonic !== ws || typeof data !== "string") return;
     const m = JSON.parse(data) as { type: string; [k: string]: unknown };
     const now = Date.now();
+    this.measure(m.type, m as Seen, now);
     switch (m.type) {
       case "ready_to_start_conversation":
       case "conversation_reconnected":
@@ -708,7 +712,10 @@ export class InterviewRoom extends DurableObject<Env> {
         }
         if (m.audio && this.client && !this.paused && !this.skipAudio) {
           // Native base64 (nodejs_compat): ~50 frames/s each way, so the hot path stays well inside the CPU budget
-          this.client.send(Buffer.from(m.audio as string, "base64"));
+          const pcm = Buffer.from(m.audio as string, "base64");
+          this.client.send(pcm);
+          // The browser queues audio: 32 bytes of 16 kHz PCM16 is 1 ms of playback still to come
+          if (this.agentSpeaking || m.text) this.playUntil = Math.max(now, this.playUntil) + pcm.length / 32;
         }
         if (m.text) {
           this.agentText += m.text as string;
@@ -720,6 +727,7 @@ export class InterviewRoom extends DurableObject<Env> {
         this.lastSpeech = now;
         this.agentSpeaking = true;
         this.skipAudio = false;
+        if (this.queuedReply?.again) this.queuedReply = null; // already carrying on: don't repeat the question after it
         this.agentText = "";
         return this.send({ t: "state", agent: "speaking" });
       case "assistant_finished_speaking":
@@ -734,7 +742,11 @@ export class InterviewRoom extends DurableObject<Env> {
         // Barge-in: drop the audio the browser still has queued, keep only what was actually said
         this.agentSpeaking = false;
         this.skipAudio = false;
-        this.send({ t: "flush" });
+        // Not over the goodbye: a "thanks, bye" back shouldn't cut its queued audio off
+        if (!this.leaving) {
+          this.send({ t: "flush" });
+          this.playUntil = 0;
+        }
         this.send({ t: "state", agent: "listening" });
         return this.utter("agent", String(m.text ?? this.agentText), now, true);
       case "user_started_speaking":
@@ -808,13 +820,19 @@ export class InterviewRoom extends DurableObject<Env> {
     this.send({ t: "state", agent: "listening" });
     for (const f of this.preroll.splice(0)) this.sendAudio(f); // what they said while the conversation resumed
     this.lastSpeech = now;
+    // Tools that finished while voice was down: before any reply is asked for, so it takes them into account
+    for (const { conversation, id, output, note } of this.toolNotes.splice(0))
+      this.sendPhonic(
+        this.convId === conversation
+          ? { type: "tool_call_output", tool_call_id: id, output }
+          : { type: "add_system_message", system_message: note },
+      );
     // A resumed conversation already knows everything; a new one gets the reconnect note (raised before, counted then)
     if (this.pendingWake && how !== "conversation_reconnected") {
       this.queuedReply = this.pendingWake;
       this.flushReply();
     }
     this.pendingWake = null;
-    for (const note of this.toolNotes.splice(0)) this.sendPhonic({ type: "add_system_message", system_message: note });
   }
 
   /**
@@ -852,16 +870,22 @@ export class InterviewRoom extends DurableObject<Env> {
   boardPending = false; // the sketch changed and the agent hasn't seen it
   boardChangedAt = 0;
 
-  /** One finished utterance: transcript, event log, a batched checkpoint, and background bookkeeping every few lines. */
+  /** One finished utterance: transcript, event log, a batched checkpoint, and background bookkeeping. */
   async utter(role: Line["role"], text: string, at: number, interrupted = false) {
     const t = text.trim();
     if (!t) return;
     const s = this.s!;
     s.transcript.push({ role, text: t });
+    this.measure("utterance", { role, text: t }, at);
     this.log({ at, type: "utterance", role, text: t, ...(interrupted && { interrupted }) });
     this.persistSoon();
-    if (s.transcript.length - s.summarized >= BOOKKEEP_EVERY) void this.bookkeep();
+    if (
+      s.transcript.length - s.summarized >= BOOKKEEP_EVERY ||
+      answerDue(s.state, role, t, Date.now() - this.bookkeptAt)
+    )
+      void this.bookkeep();
   }
+  bookkeptAt = 0; // when the last pass started
 
   /**
    * Runs the bookkeeper on the lines it hasn't seen: summary for the prompts, evidence for the evaluator. In parallel
@@ -875,21 +899,32 @@ export class InterviewRoom extends DurableObject<Env> {
     const upto = s.transcript.length;
     const phase = phaseOf(s.state) ?? "wrapup";
     if (upto <= from) return Promise.resolve();
+    this.bookkeptAt = Date.now();
     this.bookkeeping = bookkeep({
       previous: s.summary,
       lines: s.transcript.slice(from, upto),
       claims: room.plan.claims,
       rubric: room.config.rubric,
       topic: s.state.topic,
+      context: s.transcript.slice(Math.max(0, from - 2), from),
+      facts: s.state.facts,
+      questions: room.plan.questions,
     })
       .then((b) => {
         s.summary = b.summary;
         s.summarized = upto;
         s.state = applyBookkeeping(s.state, b, phase, Date.now());
-        // Keep the conversation moving: a new topic once this one has had its questions, a wrong fact set straight.
+        // Keep the conversation moving: the follow-up this answer calls for, a new topic, a wrong fact set straight.
         // Context only, applied at the agent's next turn; skipped when the phase moved on during the pass.
         if (!this.ending && !this.finishing) {
-          const st = steer(s.state, b, { phase, plan: room.plan, board: !!s.whiteboard?.open });
+          // They've answered something else since this pass started: its follow-up is out of date
+          const stale = s.transcript.slice(upto).some((l) => l.role === "candidate");
+          const st = steer(s.state, stale ? { ...b, answer: null } : b, {
+            phase,
+            plan: room.plan,
+            board: !!s.whiteboard?.open,
+            rubric: room.config.rubric,
+          });
           s.state = st.state;
           for (const note of st.notes) {
             this.log({ at: Date.now(), type: "session", what: "steer", detail: note.slice(9, 160) });
@@ -948,17 +983,18 @@ export class InterviewRoom extends DurableObject<Env> {
     const conversation = this.convId;
     try {
       const output = await this.runTool(id, name, params);
-      if (this.phonic && this.convId === conversation)
+      this.measure("tool_result", { tool_name: name, output });
+      if (this.ready && this.convId === conversation)
         return this.sendPhonic({ type: "tool_call_output", tool_call_id: id, output });
       // The conversation that asked is gone (dropped mid-call): the next one is told what came of it
       const note = `Harness: the ${name} call made just before the connection dropped has finished: ${JSON.stringify(output).slice(0, 3000)}. Don't call it again for the same thing.`;
       if (this.ready) this.sendPhonic({ type: "add_system_message", system_message: note });
-      else this.toolNotes.push(note);
+      else this.toolNotes.push({ conversation, id, output, note });
     } finally {
       this.toolsInFlight--;
     }
   }
-  toolNotes: string[] = [];
+  toolNotes: { conversation: string | null; id: string; output: unknown; note: string }[] = [];
   toolsInFlight = 0;
   lastSpeech = 0;
   nudges = 0; // idle nudges since the candidate last spoke
@@ -1036,22 +1072,22 @@ export class InterviewRoom extends DurableObject<Env> {
    */
   async onCandidateLine(text: string, now: number) {
     const s = this.s!;
+    const intent = requestIntent(text, phaseOf(s.state));
     const c = s.state.confirm;
     if (c && now - c.at < CONFIRM_MS && s.state.heard > c.heard) {
       // heard > c.heard: a line after the request (the request itself was counted when the confirmation opened)
-      const answer = confirmAnswer(text);
+      const answer = answerConfirm(c.action, text, intent);
       if (answer === "no") {
         s.state = { ...s.state, confirm: null };
         this.log({ at: now, type: "session", what: "confirm", detail: `${c.action} declined` });
-        return;
-      }
-      if (answer === "yes") {
+        if (intent !== "question") return;
+      } else if (answer) {
         s.state = { ...s.state, confirm: null };
-        this.log({ at: now, type: "session", what: "confirm", detail: `${c.action} confirmed` });
-        if (c.action !== "skip") {
+        this.log({ at: now, type: "session", what: "confirm", detail: `${answer} confirmed` });
+        if (answer !== "skip") {
           const r = this.switchProblem(
-            `the candidate asked for ${c.action === "easier" ? "an easier" : "a different"} problem`,
-            c.action === "easier",
+            `the candidate asked for ${answer === "easier" ? "an easier" : "a different"} problem`,
+            answer === "easier",
           );
           if ("ok" in r)
             this.wake(
@@ -1069,8 +1105,14 @@ export class InterviewRoom extends DurableObject<Env> {
         return;
       }
     }
-    const intent = skipIntent(text, phaseOf(s.state));
-    const open = intent && openConfirm(s.state, intent, now);
+    if (intent === "question")
+      return this.sendPhonic({ type: "add_system_message", system_message: NEW_QUESTION_NOTE });
+    if (!intent) return;
+    // Nothing left to swap to: don't offer it. The brief tells the agent what to say about the last problem
+    const { tried = [], problem } = s.state.assigned;
+    const problems = this.room!.plan.problems ?? [];
+    if (intent !== "skip" && !nextProblem(problems, tried, this.problem(problem), intent === "easier")) return;
+    const open = openConfirm(s.state, intent, now);
     if (!open) return;
     s.state = open.state;
     this.log({ at: now, type: "session", what: "confirm", detail: `${intent} requested` });
@@ -1190,6 +1232,7 @@ export class InterviewRoom extends DurableObject<Env> {
       this.persistSoon(false);
       void this.ctx.storage.setAlarm(now + GRACE_MS, { allowUnconfirmed: true });
     }
+    this.measure("topic", { label: s.state.topic?.label }, now);
     const due = tick(s.state, now);
     if (due === "warn") this.warnTime(now);
     if (due === "force" || due === "wrap") {
@@ -1199,6 +1242,7 @@ export class InterviewRoom extends DurableObject<Env> {
       const busy =
         this.candidateSpeaking ||
         this.agentSpeaking ||
+        now < this.playUntil ||
         this.toolsInFlight > 0 ||
         (!!s.whiteboard?.open && now - this.boardChangedAt < 8_000);
       // "wrap" (flexible timing near its limit) goes straight to the wrap-up, whatever phase is running
@@ -1355,7 +1399,8 @@ export class InterviewRoom extends DurableObject<Env> {
   queuedReply: { text: string; again?: boolean } | null = null;
 
   flushReply() {
-    if (!this.queuedReply || !this.ready || this.agentSpeaking || this.candidateSpeaking || this.toolsInFlight) return;
+    if (!this.queuedReply || !this.ready || this.paused) return;
+    if (this.agentSpeaking || this.candidateSpeaking || this.toolsInFlight) return;
     const { text, again } = this.queuedReply;
     this.queuedReply = null;
     this.pushWorkspace(); // a wake (idle, board, warning) replies about their latest code or sketch, not a stale one
@@ -1448,6 +1493,7 @@ export class InterviewRoom extends DurableObject<Env> {
 
   heardAt = 0; // when the page last sent anything
   beatAt = 0; // when the tick last saved and pushed the alarm on
+  lastN = 0; // the last numbered action from this page: one sent again after a drop is only done once
   pings = false; // it sends heartbeats, so silence means it's gone (pages from before heartbeats don't)
   skipAudio = false; // the rest of a sentence that began before this page connected
 
@@ -1469,10 +1515,14 @@ export class InterviewRoom extends DurableObject<Env> {
     }
     const m = JSON.parse(data) as Record<string, unknown>;
     const now = Date.now();
+    if (m.t !== "ping" && typeof m.n === "number") {
+      if (m.n <= this.lastN) return;
+      this.lastN = m.n;
+    }
     switch (m.t) {
       case "ping":
         this.pings = true;
-        return this.send({ t: "pong" });
+        return this.send({ t: "pong", n: m.n });
       case "code": {
         // Sent again after a reconnect: not over a problem that has since been switched
         if (m.problem && m.problem !== s.state.assigned.problem) return;
@@ -1593,6 +1643,7 @@ export class InterviewRoom extends DurableObject<Env> {
       this.wake(
         "integrity",
         "Harness: the interview was paused briefly by proctoring and has resumed. Say one short sentence to continue where you left off; don't accuse the candidate.",
+        true, // the pause cut the interviewer off: an unanswered question is asked again
       );
     }
   }
@@ -1626,11 +1677,16 @@ export class InterviewRoom extends DurableObject<Env> {
 
   /** end_interview: let the goodbye finish playing before hanging up. */
   async endAfterGoodbye() {
-    const started = Date.now();
-    while (this.agentSpeaking && Date.now() - started < 15_000) await new Promise((r) => setTimeout(r, 300));
-    await new Promise((r) => setTimeout(r, 800));
+    this.leaving = true;
+    const deadline = Date.now() + GOODBYE_MS;
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    await wait(1500); // the call can arrive before the goodbye's first audio
+    // Still being generated, or generated and still playing in the browser
+    while (Date.now() < deadline && (this.agentSpeaking || Date.now() < this.playUntil + 500)) await wait(250);
     await this.finish("completed");
   }
+  leaving = false;
+  playUntil = 0; // when the browser will have played all the interviewer audio sent so far
 
   /** Ends the interview once. If anything throws, the flags reset so the alarm or the End button can try again. */
   async finish(reason: string) {
@@ -1639,7 +1695,8 @@ export class InterviewRoom extends DurableObject<Env> {
     this.finishing = true; // ending is set once the last bookkeeping pass is in
     this.s.finishing = reason;
     try {
-      await this.ctx.storage.put("saved", this.s); // a restart mid-way still ends it, for the same reason
+      // A restart mid-way still ends it, for the same reason. Best effort: a failed save mustn't stop the ending
+      await this.ctx.storage.put("saved", this.s).catch((e) => this.fail("persist", e));
       await this.close(reason);
     } catch (e) {
       this.fail("finish", e);
@@ -1677,6 +1734,7 @@ export class InterviewRoom extends DurableObject<Env> {
       this.log({ at: now, type: "phase", from, to: phaseOf(s.state), reason: "end" });
     }
     if (finalRun) this.log(finalRun);
+    const metrics = this.sealMetrics();
     this.log({ at: Date.now(), type: "session", what: "ended", detail: reason });
     this.closePhonic();
     // The tail of the event log must land before storage is wiped: retry a failed flush a few times
@@ -1707,6 +1765,7 @@ export class InterviewRoom extends DurableObject<Env> {
       runs: s.state.runs.length,
       $process_person_profile: false,
     });
+    if (metrics) capture(room.id, "interview metrics", { kind: "ai", ...metrics, $process_person_profile: false });
     await this.ctx.storage.deleteAll();
     this.send({ t: "ended" });
     try {
@@ -1736,6 +1795,35 @@ export class InterviewRoom extends DurableObject<Env> {
   stopTimer() {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+  }
+
+  // ── Metrics ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  /** Counts one event (lib/ai-interview/metrics.ts). Measuring never breaks an interview. */
+  measure(type: string, e: Seen = {}, at = Date.now()) {
+    if (!this.s) return;
+    try {
+      observe((this.s.metrics ??= newMetrics()), type, e, at);
+    } catch (err) {
+      console.error("metrics", String(err));
+    }
+  }
+
+  /** The finished numbers, put into the state so they're stored with it. Null if they can't be worked out. */
+  sealMetrics() {
+    try {
+      const s = this.s!;
+      const metrics = summarizeMetrics(s.metrics ?? newMetrics(), {
+        competencies: new Set(s.state.notes.map((n) => n.rubric)).size,
+        rubric: this.room!.config.rubric.length,
+        claims: Object.values(s.state.claims).filter((c) => c.status !== "not_reached").length,
+      });
+      s.state = { ...s.state, metrics } as HarnessState;
+      return metrics;
+    } catch (err) {
+      console.error("metrics", String(err));
+      return null;
+    }
   }
 
   // ── Plumbing ──────────────────────────────────────────────────────────────────────────────────────────────────────
