@@ -49,6 +49,7 @@ import {
 } from "../lib/ai-interview/harness";
 import type { Line } from "../lib/screening/fields";
 import { boostedKeywords } from "../lib/ai-interview/keywords";
+import { newMetrics, observe, summarizeMetrics, type Metrics, type Seen } from "../lib/ai-interview/metrics";
 import { runSuite } from "../lib/ai-interview/sandbox";
 import { startersFor } from "../lib/ai-interview/starters";
 import {
@@ -117,6 +118,7 @@ type Saved = {
   board: { elements: BoardElement[]; raw: unknown[] } | null;
   whiteboard: { topic: string; requirements: string[]; open: boolean } | null; // the design question on screen
   fallback: boolean;
+  metrics?: Metrics;
 };
 
 /**
@@ -236,6 +238,7 @@ export class InterviewRoom extends DurableObject<Env> {
     this.client = null;
     if (this.ending || !this.s) return;
     const now = Date.now();
+    this.measure("disconnect");
     this.syncClock();
     this.log({ at: now, type: "session", what: "disconnected" });
     capture(this.room!.id, "interview dropped", {
@@ -590,6 +593,7 @@ export class InterviewRoom extends DurableObject<Env> {
     if (this.ending || !this.client) return;
     // Trying to bring voice back from text chat: stay in chat quietly and try again later
     if (this.s!.fallback) return;
+    this.measure("voice_drop");
     this.phonicFailures++;
     this.failingSince ||= Date.now();
     if (this.phonicFailures > MAX_PHONIC_FAILURES || Date.now() - this.failingSince > FAILING_MS) {
@@ -618,6 +622,7 @@ export class InterviewRoom extends DurableObject<Env> {
     if (this.phonic !== ws || typeof data !== "string") return;
     const m = JSON.parse(data) as { type: string; [k: string]: unknown };
     const now = Date.now();
+    this.measure(m.type, m as Seen, now);
     switch (m.type) {
       case "ready_to_start_conversation":
       case "conversation_reconnected":
@@ -784,6 +789,7 @@ export class InterviewRoom extends DurableObject<Env> {
     if (!t) return;
     const s = this.s!;
     s.transcript.push({ role, text: t });
+    this.measure("utterance", { role, text: t }, at);
     this.log({ at, type: "utterance", role, text: t, ...(interrupted && { interrupted }) });
     this.persistSoon();
     if (
@@ -885,6 +891,7 @@ export class InterviewRoom extends DurableObject<Env> {
     this.toolsInFlight++;
     try {
       const output = await this.runTool(id, name, params);
+      this.measure("tool_result", { tool_name: name, output });
       this.sendPhonic({ type: "tool_call_output", tool_call_id: id, output });
     } finally {
       this.toolsInFlight--;
@@ -1104,6 +1111,7 @@ export class InterviewRoom extends DurableObject<Env> {
     const s = this.s;
     if (!s || this.ending) return;
     const now = Date.now();
+    this.measure("topic", { label: s.state.topic?.label }, now);
     const due = tick(s.state, now);
     if (due === "warn") this.warnTime(now);
     if (due === "force" || due === "wrap") {
@@ -1569,6 +1577,7 @@ export class InterviewRoom extends DurableObject<Env> {
       this.log({ at: now, type: "phase", from, to: phaseOf(s.state), reason: "end" });
     }
     if (finalRun) this.log(finalRun);
+    const metrics = this.sealMetrics();
     this.log({ at: Date.now(), type: "session", what: "ended", detail: reason });
     this.closePhonic();
     // The tail of the event log must land before storage is wiped: retry a failed flush a few times
@@ -1599,6 +1608,7 @@ export class InterviewRoom extends DurableObject<Env> {
       runs: s.state.runs.length,
       $process_person_profile: false,
     });
+    if (metrics) capture(room.id, "interview metrics", { kind: "ai", ...metrics, $process_person_profile: false });
     await this.ctx.storage.deleteAll();
     this.send({ t: "ended" });
     try {
@@ -1628,6 +1638,35 @@ export class InterviewRoom extends DurableObject<Env> {
   stopTimer() {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+  }
+
+  // ── Metrics ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  /** Counts one event (lib/ai-interview/metrics.ts). Measuring never breaks an interview. */
+  measure(type: string, e: Seen = {}, at = Date.now()) {
+    if (!this.s) return;
+    try {
+      observe((this.s.metrics ??= newMetrics()), type, e, at);
+    } catch (err) {
+      console.error("metrics", String(err));
+    }
+  }
+
+  /** The finished numbers, put into the state so they're stored with it. Null if they can't be worked out. */
+  sealMetrics() {
+    try {
+      const s = this.s!;
+      const metrics = summarizeMetrics(s.metrics ?? newMetrics(), {
+        competencies: new Set(s.state.notes.map((n) => n.rubric)).size,
+        rubric: this.room!.config.rubric.length,
+        claims: Object.values(s.state.claims).filter((c) => c.status !== "not_reached").length,
+      });
+      s.state = { ...s.state, metrics } as HarnessState;
+      return metrics;
+    } catch (err) {
+      console.error("metrics", String(err));
+      return null;
+    }
   }
 
   // ── Plumbing ──────────────────────────────────────────────────────────────────────────────────────────────────────
