@@ -94,8 +94,10 @@ export default defineAgent({
     ctx.addShutdownCallback(reportOnce);
 
     const hangUp = async () => session.shutdown({ reason: 'interview over' });
+    let started = 0; // when the candidate joined: the clock the interviewer paces its questions by
+    const secondsLeft = () => meta.seconds - (started ? (Date.now() - started) / 1000 : 0);
     await session.start({
-      agent: createInterviewer(meta, hangUp),
+      agent: createInterviewer(meta, hangUp, secondsLeft),
       room: ctx.room,
       inputOptions: {
         deleteRoomOnClose: true,
@@ -113,6 +115,7 @@ export default defineAgent({
       return session.shutdown({ reason: 'candidate never joined' });
     }
 
+    started = Date.now();
     // Scripted, not generated: the first words play as soon as TTS is ready instead of waiting on the LLM.
     // It goes into the chat context, so the model knows question 1 has been asked.
     const first = meta.candidate.name.split(' ')[0] || 'there';
