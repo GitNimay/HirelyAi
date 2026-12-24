@@ -27,6 +27,9 @@ import {
   levelForJob,
   nextProblem,
   confirmAnswer,
+  answerConfirm,
+  requestIntent,
+  TOOLS,
   openConfirm,
   safeName,
   skipIntent,
@@ -344,6 +347,67 @@ describe("skip requests the harness hears itself", () => {
   });
 });
 
+describe("what counts as asking", () => {
+  // [what they say, in the coding round, in a talking phase]
+  it.each([
+    ["Can we skip this question?", "switch", "question"],
+    ["Skip this one, please.", "switch", "question"],
+    ["Next question, please.", "switch", "question"],
+    ["Can we move on to the next question?", "switch", "question"],
+    ["Can we skip this?", "skip", "question"],
+    ["I don't know. Let's skip it.", "skip", "question"],
+    ["Can we move on?", "skip", "skip"],
+    ["Let's skip this section.", "skip", "skip"],
+    ["I'd like to skip coding.", "skip", "skip"],
+    ["Could we go to the next round?", "skip", "skip"],
+    ["Actually, can we wrap up?", "skip", "skip"],
+    ["Can we shift to another simple problem?", "easier", "question"],
+    ["Give me the easier problem.", "easier", "question"],
+    ["Is there an easier one?", "easier", "question"],
+    ["Can I have a different problem?", "switch", "question"],
+    ["Let’s switch to another question.", "switch", "question"],
+    ["This problem is too hard for me.", "easier", null],
+    ["I'm not familiar with this, honestly.", "switch", null],
+    // Their own work, thinking aloud, or about the code
+    ["I moved on to Kafka after that, so we skip the cache there.", null, null],
+    ["Let's skip the edge case for now.", null, null],
+    ["Let me skip that check and come back.", null, null],
+    ["It would be easier to use a hash map here.", null, null],
+    ["We had another problem with latency.", null, null],
+    ["Then I change the task queue to a priority queue.", null, null],
+    ["Let's move on to the edge cases.", null, null],
+    ["If the value is seen, skip it.", null, null],
+    ["Can you repeat the question?", null, null],
+    ["Can I use a different data structure?", null, null],
+    ["Let me wrap up this function first.", null, null],
+    ["Scaling was too hard with one database.", null, null],
+  ])("%s", (text, coding, talking) => {
+    expect(requestIntent(text, "coding")).toBe(coding);
+    expect(requestIntent(text, "technical")).toBe(talking);
+  });
+
+  it("replaces an open skip confirmation with a clear new request", () => {
+    const skip = openConfirm(at(3), "skip", T0 + 1000)!.state;
+    const line = "Okay, give me the easier problem.";
+    expect(answerConfirm("skip", line, requestIntent(line, "coding"))).toBeNull(); // not a yes to skipping
+    const open = openConfirm(heard(skip), "easier", T0 + 2000)!;
+    expect(open.state.confirm?.action).toBe("easier");
+    const out = applyTool(heard(open.state), "switch_problem", { level: "easier", reason: "x" }, ctx, T0 + 3000);
+    expect(out.effect).toBe("easier");
+  });
+
+  it("takes asking again for another problem as the yes", () => {
+    const answer = (open: "switch" | "easier" | "skip", text: string) =>
+      answerConfirm(open, text, requestIntent(text, "coding"));
+    expect(answer("switch", "No hint, give me an easier one.")).toBe("easier");
+    expect(answer("easier", "Yes, a different problem please.")).toBe("switch");
+    expect(answer("switch", "Yes, let's move on.")).toBe("switch");
+    expect(answer("switch", "Let's move on from coding.")).toBeNull(); // now it's the section
+    expect(answer("switch", "No, I'll keep going.")).toBe("no");
+    expect(answer("skip", "Yes, skip this question.")).toBeNull(); // the question, not the section
+  });
+});
+
 describe("the candidate's answer to 'are you sure?'", () => {
   it("reads clear yeses and noes, and leaves anything unclear to the agent", () => {
     for (const y of [
@@ -445,6 +509,15 @@ describe("tool phase-scoping", () => {
     expect(t).not.toHaveProperty("wait_for_response"); // not a documented Phonic field
     expect(phonicTool("run_tests", enums)).toMatchObject({ tool_call_output_timeout_ms: 60_000 });
     expect(phonicTool("read_whiteboard", enums)).toMatchObject({ tool_call_output_timeout_ms: 30_000 });
+  });
+
+  it("forces a spoken line only where the candidate needs one, and lets no tool be cancelled", () => {
+    const flags = Object.keys(TOOLS).map((n) => phonicTool(n as keyof typeof TOOLS, enums));
+    expect(flags.filter((t) => t.require_speech_before_tool_call).map((t) => t.tool_schema.function.name)).toEqual([
+      "run_tests",
+      "end_interview",
+    ]);
+    expect(flags.every((t) => t.uninterruptible)).toBe(true);
   });
 });
 

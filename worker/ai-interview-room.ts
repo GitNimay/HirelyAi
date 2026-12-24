@@ -20,7 +20,7 @@ import {
   heard,
   initState,
   isOver,
-  confirmAnswer,
+  answerConfirm,
   CONFIRM_MS,
   openConfirm,
   pause,
@@ -29,7 +29,8 @@ import {
   phaseOf,
   phonicTool,
   run,
-  skipIntent,
+  requestIntent,
+  NEW_QUESTION_NOTE,
   steer,
   systemPrompt,
   tick,
@@ -46,6 +47,7 @@ import {
   type Wake,
 } from "../lib/ai-interview/harness";
 import type { Line } from "../lib/screening/fields";
+import { boostedKeywords } from "../lib/ai-interview/keywords";
 import { runSuite } from "../lib/ai-interview/sandbox";
 import { startersFor } from "../lib/ai-interview/starters";
 import {
@@ -75,31 +77,12 @@ const runSummary = (r: RunResult) => ({
 
 const PHONIC = "https://api.phonic.ai/v1/sts/ws";
 const VOICE = "sabrina"; // female, "cheerful" per Phonic
+const PHONIC_MODEL = "phonic-1.1"; // set explicitly: a config with no agent and no model runs on the older phonic-1
+const PHONIC_INTELLIGENCE = "standard"; // "high" reasons better but adds delay to every turn
+const GOODBYE_MS = 20_000; // the longest end_interview waits for the goodbye to finish playing
 const GRACE_MS = 5 * 60_000; // a dropped candidate can rejoin within this, with the clock paused
 const KEEP_VOICE_MS = 30_000; // a brief drop (tab flip, network blip) keeps the conversation: no re-greeting on rejoin
 const IDLE_MS = 150_000; // coding/design: no speech and no edits for this long wakes the agent (thinking takes a while)
-const CS_TERMS = [
-  "hashmap",
-  "hash set",
-  "memoization",
-  "dynamic programming",
-  "two pointers",
-  "sliding window",
-  "binary search",
-  "deque",
-  "heap",
-  "trie",
-  "BFS",
-  "DFS",
-  "O of n log n",
-  "Kubernetes",
-  "gRPC",
-  "GraphQL",
-  "PostgreSQL",
-  "Redis",
-  "Kafka",
-  "idempotent",
-];
 const FLUSH_MS = 15_000; // event log → R2
 const BOOKKEEP_EVERY = 6; // transcript lines between background bookkeeping passes (about three exchanges, so topic steering isn't late)
 const PERSIST_MS = 3_000; // state checkpoints are batched to at most one per this
@@ -363,6 +346,8 @@ export class InterviewRoom extends DurableObject<Env> {
     ws.send(
       JSON.stringify({
         type: "config",
+        model: PHONIC_MODEL,
+        intelligence_level: PHONIC_INTELLIGENCE,
         system_prompt: this.prompt(phase),
         voice_id: VOICE,
         input_format: "pcm_16000",
@@ -400,20 +385,20 @@ export class InterviewRoom extends DurableObject<Env> {
         text: [note, this.pendingWake?.text].filter(Boolean).join("\n"),
       };
   }
-  /** Speech recognition hints: the assigned problem's words, the candidate's skills, then common interview terms. */
+  /** Speech recognition hints: the problem's words and the candidate's own projects and technologies first. */
   keywords() {
     const room = this.room!;
     const p = this.problem(this.s?.state.assigned.problem);
-    return [
-      ...new Set([
-        ...(p ? [p.title, ...(p.signature?.args ?? []), ...(p.env ? [LANGUAGES[p.env].label] : [])] : []),
-        ...room.candidate.skills,
-        room.job.company,
-        ...CS_TERMS,
-      ]),
-    ]
-      .map((k) => k.slice(0, 50))
-      .slice(0, 50);
+    return boostedKeywords({
+      problem: p ? [p.title, ...(p.env ? [LANGUAGES[p.env].label] : [])] : [],
+      identifiers: p?.signature?.args ?? [],
+      company: room.job.company,
+      ...room.speech,
+      tech: room.plan.claims
+        .toSorted((a, b) => Number(b.depth === "deep") - Number(a.depth === "deep"))
+        .flatMap((c) => c.tech),
+      skills: room.candidate.skills,
+    });
   }
   pendingWake: { why: Wake; text: string } | null = null;
   turnEnded = 0; // when the candidate last finished speaking, until the reply's first audio (latency log)
@@ -647,7 +632,10 @@ export class InterviewRoom extends DurableObject<Env> {
         }
         if (m.audio && this.client && !this.paused) {
           // Native base64 (nodejs_compat): ~50 frames/s each way, so the hot path stays well inside the CPU budget
-          this.client.send(Buffer.from(m.audio as string, "base64"));
+          const pcm = Buffer.from(m.audio as string, "base64");
+          this.client.send(pcm);
+          // The browser queues audio: 32 bytes of 16 kHz PCM16 is 1 ms of playback still to come
+          if (this.agentSpeaking || m.text) this.playUntil = Math.max(now, this.playUntil) + pcm.length / 32;
         }
         if (m.text) {
           this.agentText += m.text as string;
@@ -668,7 +656,11 @@ export class InterviewRoom extends DurableObject<Env> {
       case "interrupted_response":
         // Barge-in: drop the audio the browser still has queued, keep only what was actually said
         this.agentSpeaking = false;
-        this.send({ t: "flush" });
+        // Not over the goodbye: a "thanks, bye" back shouldn't cut its queued audio off
+        if (!this.leaving) {
+          this.send({ t: "flush" });
+          this.playUntil = 0;
+        }
         this.send({ t: "state", agent: "listening" });
         return this.utter("agent", String(m.text ?? this.agentText), now, true);
       case "user_started_speaking":
@@ -955,22 +947,22 @@ export class InterviewRoom extends DurableObject<Env> {
    */
   async onCandidateLine(text: string, now: number) {
     const s = this.s!;
+    const intent = requestIntent(text, phaseOf(s.state));
     const c = s.state.confirm;
     if (c && now - c.at < CONFIRM_MS && s.state.heard > c.heard) {
       // heard > c.heard: a line after the request (the request itself was counted when the confirmation opened)
-      const answer = confirmAnswer(text);
+      const answer = answerConfirm(c.action, text, intent);
       if (answer === "no") {
         s.state = { ...s.state, confirm: null };
         this.log({ at: now, type: "session", what: "confirm", detail: `${c.action} declined` });
-        return;
-      }
-      if (answer === "yes") {
+        if (intent !== "question") return;
+      } else if (answer) {
         s.state = { ...s.state, confirm: null };
-        this.log({ at: now, type: "session", what: "confirm", detail: `${c.action} confirmed` });
-        if (c.action !== "skip") {
+        this.log({ at: now, type: "session", what: "confirm", detail: `${answer} confirmed` });
+        if (answer !== "skip") {
           const r = this.switchProblem(
-            `the candidate asked for ${c.action === "easier" ? "an easier" : "a different"} problem`,
-            c.action === "easier",
+            `the candidate asked for ${answer === "easier" ? "an easier" : "a different"} problem`,
+            answer === "easier",
           );
           if ("ok" in r)
             this.wake(
@@ -988,8 +980,14 @@ export class InterviewRoom extends DurableObject<Env> {
         return;
       }
     }
-    const intent = skipIntent(text, phaseOf(s.state));
-    const open = intent && openConfirm(s.state, intent, now);
+    if (intent === "question")
+      return this.sendPhonic({ type: "add_system_message", system_message: NEW_QUESTION_NOTE });
+    if (!intent) return;
+    // Nothing left to swap to: don't offer it. The brief tells the agent what to say about the last problem
+    const { tried = [], problem } = s.state.assigned;
+    const problems = this.room!.plan.problems ?? [];
+    if (intent !== "skip" && !nextProblem(problems, tried, this.problem(problem), intent === "easier")) return;
+    const open = openConfirm(s.state, intent, now);
     if (!open) return;
     s.state = open.state;
     this.log({ at: now, type: "session", what: "confirm", detail: `${intent} requested` });
@@ -1098,6 +1096,7 @@ export class InterviewRoom extends DurableObject<Env> {
       const busy =
         this.candidateSpeaking ||
         this.agentSpeaking ||
+        now < this.playUntil ||
         this.toolsInFlight > 0 ||
         (!!s.whiteboard?.open && now - this.boardChangedAt < 8_000);
       // "wrap" (flexible timing near its limit) goes straight to the wrap-up, whatever phase is running
@@ -1499,11 +1498,16 @@ export class InterviewRoom extends DurableObject<Env> {
 
   /** end_interview: let the goodbye finish playing before hanging up. */
   async endAfterGoodbye() {
-    const started = Date.now();
-    while (this.agentSpeaking && Date.now() - started < 15_000) await new Promise((r) => setTimeout(r, 300));
-    await new Promise((r) => setTimeout(r, 800));
+    this.leaving = true;
+    const deadline = Date.now() + GOODBYE_MS;
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    await wait(1500); // the call can arrive before the goodbye's first audio
+    // Still being generated, or generated and still playing in the browser
+    while (Date.now() < deadline && (this.agentSpeaking || Date.now() < this.playUntil + 500)) await wait(250);
     await this.finish("completed");
   }
+  leaving = false;
+  playUntil = 0; // when the browser will have played all the interviewer audio sent so far
 
   /** Ends the interview once. If anything throws, the flags reset so the alarm or the End button can try again. */
   async finish(reason: string) {

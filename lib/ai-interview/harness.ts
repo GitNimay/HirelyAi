@@ -630,23 +630,69 @@ const CONFIRM_ASK: Record<Confirmable, (p: PhaseId) => string> = {
     `Don't switch yet, and don't judge. Ask in one sentence, e.g. "Sure. Would a hint help first, or shall I give you an easier problem?" Say only that, without calling any tool or mentioning one: when they say yes to an easier problem, it appears by itself. If they want a hint, give the next hint level instead.`,
 };
 
-const SWITCH =
-  /\b(different|another|other|new) (problem|question|one|task)\b|\b(switch|change|swap) (the |this )?(problem|question|task)\b|\bnot (comfortable|familiar) with (this|that|it|the (problem|question|task))\b/i;
-const EASIER =
-  /\b(easier|simpler|less (hard|difficult)|too (hard|difficult|tough))\b|\b(an? )?easy (one|problem|question|task)\b/i;
-const SKIP =
-  /\b(skip|move on|moving on|go to the next|next (section|part|round|phase)|wrap (it |this )?up|(end|stop) (this|the) (section|round|part))\b/i;
+// A request is something said to the interviewer ("can we…", "let's…", "give me…", or a sentence that opens with it),
+// not the same words in a story about their own work ("…so we skip the cache there") or while thinking aloud.
+const ASK = String.raw`\b(?:(?:can|could|may|shall|should|can't) (?:we|you|i)|let'?s|let (?:us|me)|i(?:'d| would)? (?:like|love|want|prefer|rather)|i (?:need|wanna)|please|(?:is it|would it be) (?:possible|okay|ok) to|is there|do you have|give me)\b`;
+const FILLER = String.raw`(?:[ ,]+(?:please|just|maybe|also|perhaps|quickly|get|have|try|do|be|go|give|see|solve|take|me|us|to|ahead|and|now|instead)\b)*[ ,]+`;
+const OPENING = String.raw`(?:^|[.?!] *)(?:(?:um+|uh+|so|okay|ok|yeah|yes|no|actually|sorry|hey|well|just|maybe|honestly|and|but|then)\b,? *)*`;
+/** The words end here: "skip this question", not "skip this edge case" or "change the task queue". */
+const END = String.raw`(?![-\w])(?! +(?!(?:please|and|instead|now|if|than|to|then|because|or|for|maybe|though|altogether|entirely)\b)\w)`;
+const said = (what: string) => new RegExp(`(?:${ASK}${FILLER}|${OPENING})(?:${what})${END}`, "i");
+
+const SECTION = String.raw`(?:(?:the |this )?(?:whole |entire |rest of (?:the |this )?)?(?:coding |technical |design )?(?:section|round|part|phase|session|stage)|(?:the )?coding)`;
+const ITEM = "(?:question|problem|one|task|topic|exercise)";
+const THIS_ITEM = `(?:(?:this|that|the|the current|this coding|the coding) )?${ITEM}`;
+const GO = "(?:move on|move|go|jump|proceed|skip|shift)";
+
+const SKIP_SECTION = said(
+  String.raw`(?:skip|end|stop|move on from|move past)(?: over)? ${SECTION}|${GO} (?:straight )?to (?:the )?(?:next (?:section|round|part|phase)|wrap[- ]?up)|next (?:section|round|part|phase)(?= *(?:$|[.?!]|,? *please))|wrap (?:it |this |things )?up`,
+);
+const SKIP_ITEM = said(
+  `(?:skip|move on from|move past|change|switch|swap|replace|drop)(?: over)? ${THIS_ITEM}|${GO} to (?:the )?next ${ITEM}|(?:the )?next ${ITEM}`,
+);
+const MOVE_ON = said(String.raw`move on(?! +to\b)`);
+/** "Skip this", with nothing to say what: the problem, the question or the section. */
+const SKIP_BARE = said("(?:skip|move past|move on from) (?:this|that|it)|skip");
+const NEW_ITEM = said(
+  `(?:(?:move|shift|switch|change|swap|go)(?: over)? to )?(?:(?:a|an|the|some) )?(?:(?:different|another|other|new|easy|simple|easier|simpler) (?:coding )?)+${ITEM}`,
+);
+const SIMPLER = /\b(easy|simple|easier|simpler)\b/i;
+const TOO_HARD =
+  /\b(?:this|it|that|(?:this|the) (?:question|problem|task|one))(?:'s| is| seems| looks| feels)? (?:(?:way|a bit|a little|much|just|really|honestly) )*too (?:hard|difficult|tough)\b(?! to\b)|\b(?:can|could) you make (?:it|this|the (?:problem|question)) (?:a bit |a little )?(?:easier|simpler)\b/i;
+const UNFAMILIAR = new RegExp(
+  String.raw`\bnot (?:comfortable|familiar) with (?:this|that|it|the (?:problem|question|task))(?: ${ITEM})?${END}`,
+  "i",
+);
 
 /**
- * The candidate asking (in so many words) to skip this section, swap the coding problem, or get an easier one: the
- * harness asks them to confirm.
+ * The candidate asking (in so many words) to skip this section, swap the coding problem, get an easier one, or (in a
+ * talking phase) be asked something else, which needs no confirmation.
  */
-export function skipIntent(text: string, phase: PhaseId | null): Confirmable | null {
+export function requestIntent(text: string, phase: PhaseId | null): Confirmable | "question" | null {
   if (!phase || phase === "wrapup") return null;
-  if (phase === "coding" && EASIER.test(text)) return "easier";
-  if (phase === "coding" && SWITCH.test(text)) return "switch";
-  return SKIP.test(text) ? "skip" : null;
+  const t = text.replaceAll("’", "'").trim();
+  const coding = phase === "coding";
+  const other = (swap: Confirmable) => (coding ? swap : "question");
+  if (coding && TOO_HARD.test(t)) return "easier";
+  const fresh = NEW_ITEM.exec(t)?.[0];
+  if (fresh) return other(SIMPLER.test(fresh) ? "easier" : "switch");
+  if (coding && UNFAMILIAR.test(t)) return "switch";
+  if (SKIP_SECTION.test(t)) return "skip";
+  if (SKIP_ITEM.test(t)) return other("switch");
+  if (MOVE_ON.test(t)) return "skip";
+  if (SKIP_BARE.test(t)) return coding ? "skip" : "question";
+  return null;
 }
+
+/** The part of requestIntent that the harness asks them to confirm. */
+export function skipIntent(text: string, phase: PhaseId | null): Confirmable | null {
+  const r = requestIntent(text, phase);
+  return r === "question" ? null : r;
+}
+
+/** Said when they only want a different question: nothing to confirm, and the section carries on. */
+export const NEW_QUESTION_NOTE =
+  "Harness: the candidate wants a different question, not to leave this section. Ask a new question on another topic now; don't call any tool and don't ask them to confirm.";
 
 const YES =
   /^(yes|yeah|yep|yup|sure|ok|okay|i'?m sure|i am sure|please|go ahead|let'?s (move on|skip|go|do that)|correct|definitely|absolutely)\b/i;
@@ -661,8 +707,23 @@ export function confirmAnswer(text: string): "yes" | "no" | null {
 }
 
 /**
+ * What their next line does to an open "are you sure?": "no" cancels it, an action is carried out, null leaves it to
+ * the agent (or to openConfirm, when they asked for something else). Asking for another problem while being asked about
+ * one is itself the confirmation.
+ */
+export function answerConfirm(open: Confirmable, text: string, intent: ReturnType<typeof requestIntent>) {
+  const swap = intent === "switch" || intent === "easier";
+  if (isSwap(open)) {
+    if (swap) return intent;
+    if (intent === "skip" && /\b(coding|section|round)\b/i.test(text)) return null;
+  } else if (swap) return null;
+  const answer = confirmAnswer(text);
+  return answer === "yes" ? open : answer;
+}
+
+/**
  * The harness heard a skip or switch request itself: it opens the confirmation (so the candidate's next answer can
- * approve it) and tells the agent what to ask. Null while a confirmation is already open.
+ * approve it) and tells the agent what to ask. A different request replaces the open one; null when already asking.
  */
 export function openConfirm(
   s: HarnessState,
@@ -670,7 +731,7 @@ export function openConfirm(
   now: number,
 ): { state: HarnessState; note: string } | null {
   const phase = phaseOf(s);
-  if (!phase || (s.confirm && now - s.confirm.at < CONFIRM_MS)) return null;
+  if (!phase || (s.confirm?.action === action && now - s.confirm.at < CONFIRM_MS)) return null;
   const what =
     action === "switch"
       ? "switch to a different problem"
@@ -738,6 +799,8 @@ export type ToolDef = {
   phases: readonly PhaseId[] | "*";
   params: Record<string, Param>;
   design?: boolean;
+  /** The candidate needs a spoken line before the call. Phonic forces one unless told not to, which invites narration. */
+  speakFirst?: boolean;
 };
 
 /**
@@ -770,6 +833,7 @@ export const TOOLS = {
       "Run the candidate's current code against the examples and the hidden tests at once. Hidden test inputs are never shown to the candidate: never read them out.",
     phases: ["coding"],
     params: {},
+    speakFirst: true, // the sandbox takes a while: "let me run that", not dead air
   },
   open_whiteboard: {
     description:
@@ -806,6 +870,7 @@ export const TOOLS = {
     description: "End the interview. Only after you have said goodbye.",
     phases: ["wrapup"],
     params: {},
+    speakFirst: true, // the goodbye
   },
 } as const satisfies Record<string, ToolDef>;
 export type ToolName = keyof typeof TOOLS;
@@ -848,6 +913,9 @@ export function phonicTool(name: ToolName, enums: Enums) {
       },
     },
     execution_mode: "sync",
+    require_speech_before_tool_call: !!def.speakFirst,
+    // Every tool changes the room or returns something the agent is waiting on: an "okay" must not cancel it
+    uninterruptible: true,
     // The sandbox, and describing a freehand sketch, can take a while
     tool_call_output_timeout_ms: name === "run_tests" ? 60_000 : name === "read_whiteboard" ? 30_000 : 10_000,
     // The goodbye is already said: nothing after the call

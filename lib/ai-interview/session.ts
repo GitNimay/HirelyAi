@@ -207,6 +207,11 @@ export async function roomContext(sessionId: string) {
       years: profile?.years ?? 0,
       skills: resume?.skills ?? [],
     },
+    // For speech recognition (keywords.ts): what they're likely to say about their own work
+    speech: {
+      projects: resume?.projects.map((p) => p.name) ?? [],
+      prose: resume ? [...resume.experience, ...resume.projects].map((x) => x.description) : [],
+    },
     faq: Object.fromEntries(
       Object.entries({
         role: `${r.title} (${LEVELS[r.level]})`,
