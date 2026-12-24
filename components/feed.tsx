@@ -370,7 +370,7 @@ function PostEditor({ post, save, onDone }: { post: FeedPost; save: Handlers["ed
   const [busy, setBusy] = useState(false);
   const media = useMediaDraft(post.media);
   const draft = useLinkDraft(body, post);
-  const link = (media.items.length === 0 && draft.link) || undefined;
+  const link = draft.link || undefined;
   const sig = (m: { key?: string; alt?: string }[]) => JSON.stringify(m.map((x) => [x.key, x.alt ?? ""]));
   const changed =
     body.trim() !== post.body || media.hasNew || sig(media.items) !== sig(post.media) || link !== post.link?.url;
@@ -406,7 +406,7 @@ function PostEditor({ post, save, onDone }: { post: FeedPost; save: Handlers["ed
         className="w-full resize-none rounded-md border border-line-control shadow-(--elev-control) hover:border-line-control-hover bg-surface px-3 py-2 text-sm leading-relaxed outline-none focus:border-ring"
       />
       <MediaPreviews draft={media} disabled={busy} />
-      {media.items.length === 0 && <LinkDraft draft={draft} disabled={busy} />}
+      <LinkDraft draft={draft} disabled={busy} />
       {media.error && <ErrorText className="mt-2">{media.error}</ErrorText>}
       <div className="mt-2 flex items-center justify-between">
         <MediaButtons draft={media} disabled={busy} />

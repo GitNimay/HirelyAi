@@ -280,8 +280,6 @@ export function Composer({ viewer, company, onClose }: { viewer: Viewer; company
   const [focused, setFocused] = useState(false);
   const media = useMediaDraft();
   const link = useLinkDraft(body);
-  // Like X and LinkedIn: photos or a video take the card's place
-  const showLink = media.items.length === 0;
   const router = useRouter();
 
   /** Hands the post to the outbox, which finishes the uploads and publishes it in the background. */
@@ -290,7 +288,7 @@ export function Composer({ viewer, company, onClose }: { viewer: Viewer; company
     sendPost({
       body,
       media: media.items,
-      link: (showLink && link.link) || undefined,
+      link: link.link || undefined,
       companyId: company?.id,
       open: (href) => router.push(href),
     });
@@ -332,7 +330,7 @@ export function Composer({ viewer, company, onClose }: { viewer: Viewer; company
   const attachments = (
     <>
       <MediaPreviews draft={media} />
-      {showLink && <LinkDraft draft={link} />}
+      <LinkDraft draft={link} />
       {media.error && <ErrorText className="mt-2">{media.error}</ErrorText>}
     </>
   );

@@ -23,6 +23,7 @@ describe("needsCheck", () => {
 
   it("lets link-preview crawlers read share pages, but never the sign-in page", () => {
     expect(needsCheck("/post/abc", "LinkedInBot/1.0")).toBe(false);
+    expect(needsCheck("/post/abc", "Mozilla/5.0 (compatible; HirelyAIBot/1.0; +https://x.test)")).toBe(false);
     expect(needsCheck("/job/1", "Slackbot-LinkExpanding 1.0")).toBe(false);
     expect(needsCheck("/sign-in", "Twitterbot/1.0")).toBe(true);
   });

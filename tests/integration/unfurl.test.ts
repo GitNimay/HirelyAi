@@ -25,6 +25,10 @@ beforeAll(async () => {
     stdin: {
       contents: `import { saveLogos, unfurl } from "./lib/unfurl";
         export default { async fetch(req) {
+          // Our own pages, as the app would answer them
+          if (new URL(req.url).hostname === "hire.example.in") return req.url.endsWith("/post/1")
+            ? new Response('<title>Our post</title><meta property="og:image" content="/og.png"><link rel="icon" href="/logo.png">', { headers: { "Content-Type": "text/html" } })
+            : new Response("Not found", { status: 404 });
           const { url, text } = await req.json();
           if (text) saveLogos(text);
           return Response.json(url ? await unfurl(url, "user_1") : null);
@@ -42,7 +46,13 @@ beforeAll(async () => {
       script: outputFiles[0].text,
       compatibilityDate: "2026-09-26",
       compatibilityFlags: ["nodejs_compat"],
-      bindings: { APP_URL: "https://hire.example.in" },
+      bindings: { APP_URL: "https://hire.example.in", TURNSTILE_HOSTNAMES: "hire.example.in,www.hire.example.in" },
+      serviceBindings: {
+        ASSETS: (req: { url: string }) =>
+          /\/(og|logo)\.png$/.test(req.url)
+            ? new MfResponse(PNG, { headers: { "Content-Type": "image/png" } })
+            : new MfResponse("", { status: 404 }),
+      },
       d1Databases: ["DB"],
       r2Buckets: ["MEDIA"],
       outboundService(req) {
@@ -140,7 +150,8 @@ it.each([
   "http://localhost/",
   "https://internal.com:8080/",
   "https://user:pw@internal.com/",
-  "https://hire.example.in/",
+  "https://hire.example.in:8443/",
+  "https://example.in/",
   "https://clerk.example.in/",
   "file:///etc/passwd",
 ])("never fetches %s: pasted, redirected to, or as an image", async (bad) => {
@@ -151,6 +162,14 @@ it.each([
   expect(await unfurl(`https://${host}/`)).toBeNull();
   expect(await unfurl(`https://${host}/page`)).toMatchObject({ title: "Page", image: null });
   expect(asked.filter((u) => new URL(u).hostname !== host)).toEqual([]);
+});
+
+it("reads our own pages from this Worker, not over the network", async () => {
+  const card = await unfurl("https://hire.example.in/post/1");
+  expect(card).toMatchObject({ title: "Our post", image: expect.stringContaining("/api/link?image=") });
+  expect(await stored("links/icons/hire.example.in")).toMatchObject({ type: "image/png" });
+  expect(await unfurl("https://hire.example.in/gone")).toBeNull();
+  expect(asked).toEqual([]);
 });
 
 it("gives up on a redirect loop", async () => {
