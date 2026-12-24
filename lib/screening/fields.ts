@@ -231,6 +231,12 @@ export function cleanQuestionResults(
   });
 }
 
+/** "Only 2 of 5 questions were asked", or "" when all were. */
+export function partialNote(results: QuestionResult[] | undefined) {
+  const asked = results?.filter((q) => q.asked).length ?? 0;
+  return results && asked < results.length ? `Only ${asked} of ${results.length} questions were asked` : "";
+}
+
 /** Contact details never leave the app with the resume lines. */
 const noContacts = (t: string) =>
   t

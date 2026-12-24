@@ -5,6 +5,7 @@ import {
   cleanMcq,
   cleanProfile,
   cleanQuestionResults,
+  partialNote,
   cleanQuestions,
   cleanReport,
   cleanTranscript,
@@ -248,6 +249,8 @@ describe("cleanQuestionResults", () => {
       ["d", false, null, ""],
     ]);
     expect(out[1].answered).toBe(false);
+    expect(partialNote(out)).toBe("Only 2 of 4 questions were asked");
+    expect(partialNote(out.filter((q) => q.asked))).toBe("");
   });
 
   it("keeps a long real quote whole", () => {

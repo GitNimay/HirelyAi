@@ -32,7 +32,7 @@ const words = (t: string) =>
 /** The candidate wants the question again, slower, explained, or a moment: not an answer. */
 const HOLD =
   /\b(repeat|say (that|it) again|come again|pardon|slower|slow down|didn'?t (catch|hear|get|understand)|(give|need) (me )?(a |one )?(moment|second|minute|sec)|let me think|what do you mean|clarify|rephrase)\b/i;
-const OPENERS = ['Okay', 'Got it', 'Right', 'Understood', 'Thanks', 'Alright'];
+const OPENERS = ['Okay', 'Got it', 'Right', 'Understood', 'Alright'];
 // Seconds for a spoken question plus a normal answer, and for the goodbye
 const PER_QUESTION = 45;
 const GOODBYE = 20;

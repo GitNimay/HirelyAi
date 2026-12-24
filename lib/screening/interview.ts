@@ -17,6 +17,7 @@ import {
   MCQ,
   mcqSeconds,
   NOTICE,
+  partialNote,
   resumeHighlights,
   resumeYears,
   type Kind,
@@ -831,12 +832,16 @@ export async function evaluate(sessionId: string, final = true) {
     );
     if (!out.ok && out.reason === "busy" && !final) throw new Error(`evaluate ${sessionId}: bedrock busy`);
     report = out.ok ? cleanReport(out.value) : null;
-    if (out.ok && report)
+    if (out.ok && report) {
       report.questions = cleanQuestionResults(
         (out.value as { questions?: unknown } | null)?.questions,
         questions,
         transcript.filter((l) => l.role === "candidate").map((l) => l.text),
       );
+      // Unasked questions don't lower the score, so the recruiter must see that it rests on part of the interview
+      const note = partialNote(report.questions);
+      if (note) report.concerns = [note, ...report.concerns];
+    }
   }
   const upd = await env.DB.prepare(
     "UPDATE interview_sessions SET status = ?, report = ?, score = ? WHERE id = ? AND status = 'processing'",
