@@ -79,7 +79,7 @@ const runSummary = (r: RunResult) => ({
 
 const PHONIC = "https://api.phonic.ai/v1/sts/ws";
 const VOICE = "sabrina"; // female, "cheerful" per Phonic
-const PHONIC_MODEL = "phonic-1.1"; // set explicitly: a config with no agent and no model runs on the older phonic-1
+const PHONIC_MODEL = "phonic-1"; // tests/evals/quality, Dec 2026: phonic-1.1 talked longer, praised more and chose the wrong tool more often
 const PHONIC_INTELLIGENCE = "standard"; // "high" reasons better but adds delay to every turn
 const GOODBYE_MS = 20_000; // the longest end_interview waits for the goodbye to finish playing
 const GRACE_MS = 5 * 60_000; // a dropped candidate can rejoin within this, with the clock paused
