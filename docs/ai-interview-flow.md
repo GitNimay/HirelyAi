@@ -410,7 +410,8 @@ stateDiagram-v2
 
 - **Text fallback** (`textTurn`): same system prompt and same phase tools, but on Bedrock gpt-oss-20b with tool calling; tools still go through `runTool`, so every gate applies.
 - **Standby** saves cost: Phonic bills per open minute (~$0.07/min, ~99% of spend), and coding is mostly silent. The clock keeps running in standby.
-- **Candidate drops:** Phonic is kept open 30 s (tab flip = no re-greeting); the browser auto-rejoins up to 3× before sending them to the device check; the DO alarm ends the interview as "abandoned" after 5 min.
+- **Candidate drops:** the page keeps its mic, recorders and editor and replaces only the socket (backoff with jitter; at once on `online`, `visibilitychange` or `pageshow`), then re-sends its latest code, sketch and proctoring state. Both sides ping: a page silent for 20 s counts as gone from when it was last heard, so an outage isn't charged. Phonic is kept open 30 s. On return the interviewer says "Welcome back" and the unanswered question word for word (`say`), or continues from their answer. A newer tab takes over (close 4000) and the old one can't reconnect over it. After 5 min the DO alarm ends the interview as "abandoned".
+- **Object restart:** state is saved at least every 10 s with the time of the save; on load the clock stops there. The alarm is pushed on with each save, so an interview nobody returns to still ends. `finishing` is saved too: a restart during the goodbye ends the interview instead of reopening it.
 - **Proctoring hard signal** (full-screen exit, extra monitor, face absent): clock paused, mic replaced by silence, interviewer audio flushed; on clear, `wake('integrity')` "continue, don't accuse".
 
 ---

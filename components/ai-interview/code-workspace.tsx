@@ -53,14 +53,25 @@ export function CodeWorkspace({
   const checks = env?.grade === "checks";
   const timer = useRef(0);
 
-  const push = (language: Language, code: string) => socket.send({ t: "code", language, code });
+  const push = (language: Language, code: string) => socket.send({ t: "code", problem: problem.id, language, code });
+  const unsent = useRef(""); // the language of an edit still waiting for the debounce
   useEffect(() => () => clearTimeout(timer.current), []);
+  // A reload or closed tab doesn't wait for the debounce
+  useEffect(() => {
+    const flush = () => {
+      if (unsent.current)
+        socket.send({ t: "code", problem: problem.id, language: unsent.current, code: codeRef.current });
+    };
+    window.addEventListener("beforeunload", flush);
+    return () => window.removeEventListener("beforeunload", flush);
+  }, [socket, problem.id]);
 
   function edit(v: string) {
     codeRef.current = v;
     const lang = language;
     clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => push(lang, v), 1500);
+    unsent.current = lang;
+    timer.current = window.setTimeout(() => ((unsent.current = ""), push(lang, v)), 1500);
   }
 
   async function switchTo(next: Language) {
@@ -81,6 +92,7 @@ export function CodeWorkspace({
     codeRef.current = nextCode;
     editorRef.current?.setValue(nextCode);
     setLanguage(next);
+    unsent.current = "";
     push(next, nextCode);
   }
 
