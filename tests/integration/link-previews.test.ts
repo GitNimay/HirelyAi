@@ -44,16 +44,18 @@ describe("a post's card", () => {
     expect((await getFeed(reader, "following")).posts[0].link).toEqual(s.card);
   });
 
-  it("is left out when removed, when the link isn't in the text, and next to photos", async () => {
+  it("is left out when removed or when the link isn't in the text, and shows next to photos", async () => {
     const [me, s] = [await author(), await site()];
     const photo = newKey("posts", me, "png");
     await putMedia(photo, me);
     for (const input of [
       { body: s.url, media: [] },
       { body: "no link here", media: [], link: s.url },
-      { body: s.url, media: [{ key: photo }], link: s.url },
     ])
       expect(await createPost(input)).toMatchObject({ post: { link: null } });
+    expect(await createPost({ body: s.url, media: [{ key: photo }], link: s.url })).toMatchObject({
+      post: { link: s.card },
+    });
   });
 
   it("can be removed and brought back by editing, live for everyone", async () => {

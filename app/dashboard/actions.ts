@@ -132,8 +132,8 @@ async function checkMedia(userId: string, input: unknown): Promise<Media[]> {
 }
 
 /** The card to show under a post. Only the address comes from the client: what the card says is what we read there. */
-const cardFor = (userId: string, body: string, media: Media[], link: unknown) =>
-  media.length === 0 && typeof link === "string" && link === previewUrl(body) ? unfurl(link, userId) : null;
+const cardFor = (userId: string, body: string, link: unknown) =>
+  typeof link === "string" && link === previewUrl(body) ? unfurl(link, userId) : null;
 
 async function publish(input: { body: string; media: MediaInput[]; link?: string; companyId?: string }) {
   const userId = await writer();
@@ -142,7 +142,7 @@ async function publish(input: { body: string; media: MediaInput[]; link?: string
   if (!body && media.length === 0) throw new Fail("Write something or add media");
   const companyId = input.companyId ? String(input.companyId) : null;
   if (companyId && !(await roleOf(userId, companyId))) throw new Fail("Only page admins can post as this company");
-  const card = await cardFor(userId, body, media, input.link);
+  const card = await cardFor(userId, body, input.link);
 
   const id = crypto.randomUUID();
   await env.DB.prepare(
@@ -181,7 +181,7 @@ async function edit(id: string, input: { body: string; media: MediaInput[]; link
   const media = await checkMedia(userId, input?.media);
   if (!body && media.length === 0) throw new Fail("Write something or add media");
 
-  const link = await cardFor(userId, body, media, input?.link);
+  const link = await cardFor(userId, body, input?.link);
 
   const editedAt = Date.now();
   await env.DB.prepare(

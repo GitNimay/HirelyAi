@@ -1,4 +1,4 @@
-import { env, waitUntil } from "cloudflare:workers";
+import { env, exports, waitUntil } from "cloudflare:workers";
 import { cardUrl, findLinks, linkHost, linkUrl, type LinkCard } from "./links";
 import { claimUploadBytes } from "./upload-quota";
 
@@ -33,15 +33,28 @@ export const toCard = (r: Omit<Row, "fetched_at">): LinkCard => ({
   image: imagePath(r.image_key),
 });
 
+/** This app's own hosts. */
+const isOurs = (host: string) => env.TURNSTILE_HOSTNAMES.split(",").some((h) => h.trim() === host);
+
 /** An address we're willing to fetch, or null. */
 function publicUrl(raw: string) {
   const url = linkUrl(raw);
   if (!url) return null;
   const u = new URL(url);
-  // ponytail: our own zone is skipped, because fetch() to it goes around Cloudflare's front door (WAF, Access) straight
-  // to the origin. To preview our own links, read them from D1 instead.
+  // The rest of our zone is skipped, because fetch() to it goes around Cloudflare's front door (WAF, Access) straight to
+  // the origin. This app's own pages are read without the network (load).
   const zone = new URL(env.APP_URL).hostname.split(".").slice(-2).join(".");
-  return u.port || u.hostname === zone || u.hostname.endsWith(`.${zone}`) ? null : url;
+  const zoned = u.hostname === zone || u.hostname.endsWith(`.${zone}`);
+  return u.port || (zoned && !isOurs(u.hostname)) ? null : url;
+}
+
+/** fetch(), except that our own pages come from this same Worker, as a signed-out visitor sees them. */
+async function load(url: string, init: RequestInit) {
+  if (!isOurs(new URL(url).hostname)) return fetch(url, init);
+  const file = await env.ASSETS.fetch(url, init);
+  if (file.status !== 404) return file;
+  await file.body?.cancel();
+  return exports.default.fetch(url, init);
 }
 
 /** GET that follows redirects itself, so each new address is checked too. Null unless it ends in a 2xx. */
@@ -50,7 +63,7 @@ async function get(start: string, accept: string, signal: AbortSignal) {
   for (let hop = 0; hop <= MAX_HOPS; hop++) {
     const url = publicUrl(next);
     if (!url) return null;
-    const res = await fetch(url, {
+    const res = await load(url, {
       redirect: "manual",
       signal,
       headers: { Accept: accept, "User-Agent": `Mozilla/5.0 (compatible; HirelyAIBot/1.0; +${env.APP_URL})` },
