@@ -8,6 +8,7 @@ import {
   callKeyterms,
   cleanAnswers,
   cleanMcq,
+  cleanQuestionResults,
   cleanQuestions,
   cleanReport,
   DIFFICULTY,
@@ -16,6 +17,7 @@ import {
   MCQ,
   mcqSeconds,
   NOTICE,
+  resumeHighlights,
   resumeYears,
   type Kind,
   type Line,
@@ -573,13 +575,16 @@ async function attempt(slug: string, sessionId: string | undefined) {
     .bind(s.job_id, s.applicant_id)
     .first<string | null>("profile");
   const seconds = INTERVIEW.seconds - Math.floor((now - startedAt) / 1000);
+  const parsed = resume ? cleanResume(JSON.parse(resume)) : null;
   const metadata = JSON.stringify({
     sessionId: s.id,
     seconds,
     job: { title: iv.title, company: iv.company, description: iv.description.slice(0, 2000) },
-    candidate: profile,
+    // Only what the interviewer uses: the phone number and links stay in the app
+    candidate: { name: profile.name, city: profile.city, role: profile.role, years: profile.years },
     questions: JSON.parse(iv.questions),
-    keyterms: callKeyterms(iv.description, resume ? cleanResume(JSON.parse(resume)) : null),
+    keyterms: callKeyterms(iv.description, parsed),
+    highlights: parsed ? resumeHighlights(parsed, iv.description) : "",
   });
   return { s, profile, startedAt, seconds, metadata };
 }
@@ -735,11 +740,18 @@ Reply with ONLY one JSON object:
   "score": 0-100,
   "summary": "the verdict and its main reason",
   "strengths": ["up to 3 terse fragments"],
-  "concerns": ["up to 3 terse fragments"]
+  "concerns": ["up to 3 terse fragments"],
+  "questions": [{ "n": question number, "asked": true|false, "answered": true|false, "score": 1-5 or null if not asked,
+                  "quote": "one short exact quote of the candidate, copied word for word", "reason": "under 20 words" }]
 }
+"questions" has one entry for every interview question, in order. asked: the interviewer put it to the candidate, in any
+wording. answered: the candidate gave a substantive reply ("I don't know" is not one). score: 1 no real answer,
+2 weak or generic, 3 adequate, 4 specific and sound, 5 specific, deep and clearly right. quote: "" if they said nothing on it.
 How to grade:
 - Per question, check internally: answered at all? specific (names, numbers, examples, decisions)? correct for this job? shows depth or only surface?
-- roleFit: how well the INTERVIEW ANSWERS show the candidate can do this role, against the job description only. Concrete, correct answers score high; generic, vague or wrong ones score low. An unanswered question counts against them. Someone who ran out of time is judged on what they covered.
+- roleFit: how well the INTERVIEW ANSWERS show the candidate can do this role, against the job description only. Concrete, correct answers score high; generic, vague or wrong ones score low. A question that was asked and not answered counts against them. A question that was never asked (the call ran out of time or ended first) is not evidence either way: leave it out of roleFit, score and concerns, and judge only what was covered.
+- Speech-to-text errors, accent, grammar, fluency, pace and filler words must never lower any score, and are never a concern.
+  A garbled or oddly spelled technical term is the transcription's fault: read it as the term it sounds like.
 - resumeFit: how well the RESUME matches the job description's requirements (skills, years, seniority, domain), before the interview. If no resume is given, leave resumeFit out.
 - score = round(0.35 × resumeFit + 0.65 × roleFit), or just roleFit when there is no resume. Interview answers outweigh the CV. A resume claim the candidate never backs up in the interview earns little.
 - Every strength and concern must rest on something in the transcript or resume. Never invent answers.
@@ -815,10 +827,16 @@ export async function evaluate(sessionId: string, final = true) {
           : "") +
         `<resume>\n${resume ? resumeText(resume) : "(none)"}\n</resume>\n\n` +
         `Interview questions:\n${questions.map((q, i) => `${i + 1}. ${q}`).join("\n")}\n\n<transcript>\n${transcript.map((l) => `${l.role === "agent" ? "Interviewer" : "Candidate"}: ${l.text.replaceAll("<", "‹")}`).join("\n")}\n</transcript>`,
-      4000,
+      6000, // room for the per-question results after the model's reasoning
     );
     if (!out.ok && out.reason === "busy" && !final) throw new Error(`evaluate ${sessionId}: bedrock busy`);
     report = out.ok ? cleanReport(out.value) : null;
+    if (out.ok && report)
+      report.questions = cleanQuestionResults(
+        (out.value as { questions?: unknown } | null)?.questions,
+        questions,
+        transcript.filter((l) => l.role === "candidate").map((l) => l.text),
+      );
   }
   const upd = await env.DB.prepare(
     "UPDATE interview_sessions SET status = ?, report = ?, score = ? WHERE id = ? AND status = 'processing'",

@@ -1,4 +1,6 @@
 /** Screening rules and shapes (voice interview or MCQ test) shared by the post form, the candidate flow, the server and the report view. */
+import type { Resume } from "../resume-fields";
+
 export const INTERVIEW = { maxQuestions: 5, questionChars: 300, seconds: 300 };
 export const MCQ = {
   maxQuestions: 20,
@@ -57,6 +59,15 @@ export type Report = {
   roleFit?: number; // 0-100: interview answers vs the role; absent on old reports
   strengths: string[];
   concerns: string[];
+  questions?: QuestionResult[]; // voice only, one per recruiter question; absent on old reports
+};
+export type QuestionResult = {
+  question: string;
+  asked: boolean;
+  answered: boolean;
+  score: number | null; // 1-5; null when not asked (or the grader gave none)
+  quote: string; // the candidate's own words, checked against the transcript; "" when there's none
+  reason: string;
 };
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ").slice(0, max) : "");
@@ -181,6 +192,93 @@ export function cleanReport(raw: unknown): Report {
   };
 }
 
+// Comparing a quote with what was said: case, punctuation and fillers don't count
+const spoken = (t: string) =>
+  ` ${t
+    .toLowerCase()
+    .replace(/['’]/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .replace(/\b(um+|uh+|er+|hmm+)\b/g, "")
+    .replace(/\s+/g, " ")
+    .trim()} `;
+
+/**
+ * The grader's per-question results, one per recruiter question whatever the model returned. A quote that isn't in the
+ * candidate's words is dropped; a question never asked has no answer, score or quote. Undefined when there are none.
+ */
+export function cleanQuestionResults(
+  raw: unknown,
+  questions: string[],
+  candidate: string[],
+): QuestionResult[] | undefined {
+  if (!Array.isArray(raw) || !raw.length) return undefined;
+  const said = candidate.map(spoken);
+  return questions.map((question, i) => {
+    const r = (raw.find((x) => Number(x?.n) === i + 1) ?? {}) as Record<string, unknown>;
+    const asked = r.asked === true;
+    const quote = str(r.quote, 200).replace(/^["“]+|["”]+$/g, "");
+    const found = spoken(quote).trim() !== "" && said.some((s) => s.includes(spoken(quote)));
+    const score = part(r.score);
+    return {
+      question,
+      asked,
+      answered: asked && r.answered === true,
+      score: asked && score !== undefined ? Math.max(1, Math.min(5, score)) : null,
+      quote: asked && found ? quote : "",
+      reason: str(r.reason, 160),
+    };
+  });
+}
+
+/** Contact details never leave the app with the resume lines. */
+const noContacts = (t: string) =>
+  t
+    .replace(/\S+@\S+|\b(https?:\/\/|www\.)\S+|\b[\w-]+\.(com|in|io|dev|me|net|org)\/\S*/gi, "")
+    .replace(/\+?\d[\d\s()-]{7,}\d/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+/**
+ * A few resume lines the voice interviewer can ask a real follow-up about: the latest role and the one closest to the job,
+ * up to two projects, and skills the job mentions first. Each line is short; the whole stays under 900 characters
+ * (it travels in the LiveKit token). No name, contact details, education or links.
+ */
+export function resumeHighlights(resume: Resume, description: string): string {
+  const wanted = new Set(description.toLowerCase().match(/[a-z0-9+#]{2,}/g));
+  const match = (t: string) =>
+    new Set(
+      t
+        .toLowerCase()
+        .match(/[a-z0-9+#]{2,}/g)
+        ?.filter((w) => wanted.has(w)),
+    ).size;
+  // The sentence with a number is the one worth asking about
+  const detail = (t: string) => {
+    const all = noContacts(t).split(/(?<=[.!?])\s+|\s*[•\n]\s*/);
+    return (all.find((s) => /\d/.test(s)) ?? all[0] ?? "").slice(0, 160);
+  };
+  const best = <T>(list: T[], text: (x: T) => string) => [...list].sort((a, b) => match(text(b)) - match(text(a)));
+  const latest = resume.experience.find((e) => e.current) ?? resume.experience[0];
+  const relevant = best(
+    resume.experience.filter((e) => e !== latest),
+    (e) => `${e.title} ${e.description}`,
+  )[0];
+  const skills = best(resume.skills, (s) => s).slice(0, 10);
+  return [
+    ...[latest, relevant]
+      .filter((e) => !!e)
+      .map((e) => `Role: ${e.title} at ${e.company}${e.current ? " (current)" : ""}. ${detail(e.description)}`),
+    ...best(resume.projects, (p) => `${p.name} ${p.description}`)
+      .slice(0, 2)
+      .map((p) => `Project: ${p.name}. ${detail(p.description)}`),
+    skills.length ? `Skills: ${skills.join(", ")}` : "",
+  ]
+    .map((l) => noContacts(l).slice(0, 220))
+    .filter(Boolean)
+    .join("\n")
+    .slice(0, 900);
+}
+
 /** Transcript from the agent: only well-formed lines, bounded. A pause mid-answer ends a speech-to-text turn, so back-to-back lines from one speaker are joined. */
 export function cleanTranscript(input: unknown): Line[] {
   if (!Array.isArray(input)) return [];
@@ -195,24 +293,38 @@ export function cleanTranscript(input: unknown): Line[] {
   return out.slice(0, 400);
 }
 
+// ponytail: shape heuristic (inner capital, digit, symbol, acronym), misses plain-word tech like "Kubernetes"; a JD skills field would fix it
+const jargon = (t: string) =>
+  t
+    .match(/[A-Za-z][\w.+#-]*[A-Za-z0-9+#]/g)
+    ?.filter((w) => /[a-z][A-Z]|[A-Z]{2,}|\d|[.+#]/.test(w.slice(1)) || /^[A-Z]{2,}$/.test(w)) ?? [];
+// In resume descriptions a capitalised word mid-sentence is mostly a product or tool ("moved to Kafka")
+const named = (t: string) => t.match(/(?<=[a-z0-9,] )[A-Z][a-z]{3,}\b/g) ?? [];
+
 /**
- * Speech-to-text hints for the call: the candidate's skills, employers and job titles, plus technical-looking terms in the
- * job description (Node.js, C++, AWS, PostgreSQL). AssemblyAI takes up to 100 terms of up to 50 chars; plain English words
- * make it overcorrect, so only names and jargon go in.
+ * Speech-to-text hints for the call, rare and specific first: the candidate's project names and employers, the technologies
+ * written in their experience and projects, technical-looking terms in the job description (Node.js, C++, AWS, PostgreSQL),
+ * then skills and job titles. AssemblyAI takes up to 100 terms of up to 50 chars; plain English words make it overcorrect,
+ * so only names and jargon go in.
  */
 export function callKeyterms(
   description: string,
-  resume: { skills: string[]; experience: { title: string; company: string }[] } | null,
+  resume: {
+    skills: string[];
+    experience: { title: string; company: string; description?: string }[];
+    projects?: { name: string; description: string }[];
+  } | null,
 ): string[] {
-  // ponytail: shape heuristic (inner capital, digit, symbol, acronym), misses plain-word tech like "Kubernetes"; a JD skills field would fix it
-  const jargon =
-    description
-      .match(/[A-Za-z][\w.+#-]*[A-Za-z0-9+#]/g)
-      ?.filter((w) => /[a-z][A-Z]|[A-Z]{2,}|\d|[.+#]/.test(w.slice(1)) || /^[A-Z]{2,}$/.test(w)) ?? [];
+  const written = [...(resume?.experience ?? []), ...(resume?.projects ?? [])]
+    .map((x) => x.description ?? "")
+    .join("\n");
   const terms = [
+    ...(resume?.projects?.map((p) => p.name) ?? []),
+    ...(resume?.experience.map((e) => e.company) ?? []),
+    ...[...new Set([...jargon(written), ...named(written)])].slice(0, 25),
+    ...[...new Set(jargon(description))].slice(0, 25),
     ...(resume?.skills ?? []),
-    ...(resume?.experience.flatMap((e) => [e.company, e.title]) ?? []),
-    ...jargon,
+    ...(resume?.experience.map((e) => e.title) ?? []),
   ];
   const seen = new Set<string>();
   return terms
