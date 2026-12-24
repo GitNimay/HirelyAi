@@ -250,6 +250,11 @@ describe("cleanQuestionResults", () => {
     expect(out[1].answered).toBe(false);
   });
 
+  it("keeps a long real quote whole", () => {
+    const long = "we shipped it ".repeat(30).trim();
+    expect(cleanQuestionResults([{ n: 1, asked: true, quote: long }], ["a"], [long])![0].quote).toBe(long);
+  });
+
   it("is absent when the grader returned none", () => {
     expect(cleanQuestionResults(undefined, ["a"], said)).toBeUndefined();
     expect(cleanQuestionResults([], ["a"], said)).toBeUndefined();

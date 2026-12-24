@@ -216,7 +216,8 @@ export function cleanQuestionResults(
   return questions.map((question, i) => {
     const r = (raw.find((x) => Number(x?.n) === i + 1) ?? {}) as Record<string, unknown>;
     const asked = r.asked === true;
-    const quote = str(r.quote, 200).replace(/^["“]+|["”]+$/g, "");
+    // Not cut short before the check: half a word matches nothing. A kept quote is part of the transcript, so bounded.
+    const quote = str(r.quote, 4000).replace(/^["“]+|["”]+$/g, "");
     const found = spoken(quote).trim() !== "" && said.some((s) => s.includes(spoken(quote)));
     const score = part(r.score);
     return {
