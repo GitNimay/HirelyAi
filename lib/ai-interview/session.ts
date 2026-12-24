@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { applicationMoved, screeningDone } from "../notification-events";
 import { bedrockJson } from "../bedrock";
 import { Fail } from "../guard";
-import { cleanAiReport, evalInput, EVALUATOR, integrityOf, type AiReport } from "./evaluator";
+import { cleanAiReport, evalInput, integrityOf, scoreInterview, type AiReport } from "./evaluator";
 import {
   bookkeepInput,
   BOOKKEEPER,
@@ -440,9 +440,12 @@ export async function evaluateAi(sessionId: string, final: boolean) {
   };
   if (!said) report = cleanAiReport({ summary: "The candidate joined but didn't answer any questions." }, ctx);
   else {
-    const out = await bedrockJson("evaluation", EVALUATOR, text, 8000);
-    if (!out.ok && out.reason === "busy" && !final) throw new Error(`evaluateAi ${sessionId}: bedrock busy`);
-    report = out.ok ? cleanAiReport(out.value, ctx) : null;
+    // Up to four calls of at most 120 s each (two run together), well inside the queue consumer's 15 minutes
+    const out = await scoreInterview(text, ctx, (system, user, maxTokens, temperature) =>
+      bedrockJson("evaluation", system, user, maxTokens, temperature),
+    );
+    if (!out.report && out.busy && !final) throw new Error(`evaluateAi ${sessionId}: bedrock busy`);
+    report = out.report;
   }
   const upd = await env.DB.prepare(
     "UPDATE interview_sessions SET status = ?, report = ?, score = ? WHERE id = ? AND status = 'processing'",

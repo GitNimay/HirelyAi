@@ -1,7 +1,18 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { cleanAiReport, evalInput, integrityOf, recommendationFor, toHundred } from "./evaluator";
+import {
+  cleanAiReport,
+  confidenceOf,
+  evalInput,
+  fitTimeline,
+  integrityOf,
+  recommendationFor,
+  scoreInterview,
+  toHundred,
+  VERIFIER,
+  type Ask,
+} from "./evaluator";
 import { advance, defaultConfig, initState, run, type IvEvent, type Plan } from "./harness";
 import { diffLines, gradeOutput, sceneChange, sceneOf, sceneText, suiteInput } from "./workspace";
 
@@ -403,7 +414,11 @@ describe("trustworthy scores", () => {
     expect(report(none, coding(5)).ai.competencies.find((c) => c.id === "coding")!.score).toBe(2);
     expect(report(none, coding(5)).ai.sections[0].score).toBe(2);
     expect(report([hidden(3, 5)], coding(5)).ai.competencies.find((c) => c.id === "coding")!.score).toBe(5);
-    expect(report([unavailable], coding(5)).ai.competencies.find((c) => c.id === "coding")!.score).toBe(5);
+    // The outage neither clamps nor counts: the score has to rest on the candidate's own line
+    const said: IvEvent = { at: T0 + 40_000, type: "utterance", role: "candidate", text: "I'd use a hash map." };
+    const outage = { competencies: [{ id: "coding", score: 5, evidence: [{ ref: "u1" }] }], sections: [] };
+    expect(report([unavailable, said], outage).ai.competencies.find((c) => c.id === "coding")!.score).toBe(5);
+    expect(report([unavailable], coding(5)).ai.competencies.find((c) => c.id === "coding")!.score).toBeNull();
   });
 
   it("calls a large-input-only failure correct but too slow", () => {
@@ -514,5 +529,127 @@ describe("easier problems in the report", () => {
     // The same score stands when they stayed on the role-level problem
     const kept = { ...ctx, state: { ...st, assigned: { problem: "g1", tried: ["g1"] } } };
     expect(cleanAiReport(raw, kept).ai.competencies.find((c) => c.id === "coding")!.score).toBe(5);
+  });
+});
+
+describe("evidence, long interviews and repeated scoring", () => {
+  const said = (i: number, role: "agent" | "candidate", text: string): IvEvent => ({
+    at: T0 + i * 1000,
+    type: "utterance",
+    role,
+    text,
+  });
+  const talk = [
+    said(1, "agent", "How did you scale the consumer?"),
+    said(2, "candidate", "We added partitions, and used exponential backup on retries."),
+  ];
+  const input = (evs: IvEvent[], st = state) =>
+    evalInput({
+      job: { title: "BE", level: "Mid", description: "" },
+      config,
+      plan,
+      state: st,
+      events: evs,
+      final: null,
+    });
+  const ctx = {
+    rubric: config.rubric,
+    refs: input(talk).refs,
+    phases: ["resume" as const],
+    plan,
+    state,
+    integrity: integrityOf(talk),
+    startedAt: T0,
+  };
+  const answer = (score: number | null, evidence: object[] = [{ ref: "u2", quote: "added partitions" }]) => ({
+    competencies: [{ id: "experience", score, rationale: "partitioned", evidence }],
+  });
+  const experience = (r: { ai: { competencies: { id: string }[] } } | null) =>
+    r!.ai.competencies.find((c) => c.id === "experience") as ReturnType<
+      typeof cleanAiReport
+    >["ai"]["competencies"][number];
+  /** Each scoring call takes the next answer; the support check answers `check`. */
+  const model = (passes: (object | "busy")[], check: object | "busy" = { unsupported: [] }) => {
+    const calls: string[] = [];
+    const ask: Ask = async (system) => {
+      calls.push(system === VERIFIER ? "check" : "pass");
+      const value = system === VERIFIER ? check : (passes.shift() ?? "busy");
+      return value === "busy" ? { ok: false, reason: "busy" } : { ok: true, value };
+    };
+    return { ask, calls };
+  };
+
+  it("drops interviewer lines, notes and words the candidate didn't say", () => {
+    const one = (e: object) => experience(cleanAiReport(answer(4, [e]), ctx));
+    expect(one({ ref: "u1" }).score).toBeNull();
+    expect(one({ ref: "u2", quote: "we rewrote it in Rust" }).score).toBeNull();
+    // Punctuation and case don't matter, "…" skips words, and the matched words are what's shown
+    expect(one({ ref: "u2", quote: "We added PARTITIONS … on retries" }).evidence[0].quote).toBe(
+      "We added PARTITIONS … on retries",
+    );
+  });
+
+  it("keeps the whole of a long interview, shortening the interviewer before the candidate", () => {
+    const long = Array.from({ length: 400 }, (_, i) => [
+      said(i * 2, "agent", `Question ${i}: ${"and tell me more about that ".repeat(20)}`),
+      said(i * 2 + 1, "candidate", `Answer ${i} ${"with detail ".repeat(60)}end ${i}`),
+    ]).flat();
+    const { text, refs } = input(long);
+    expect(refs.size).toBe(800);
+    expect(text).toContain("[u800 ");
+    expect(text).toContain("end 399");
+    expect(text).toContain("too long to include whole: interviewer lines shortened");
+    const line = (kind: "interviewer" | "candidate", body: string) => ({ kind, head: "> ", body });
+    const cut = fitTimeline([line("interviewer", "q".repeat(500)), line("interviewer", "q".repeat(500))], 400);
+    expect(cut.text.match(/> /g)).toHaveLength(1);
+    expect(fitTimeline([line("candidate", "short")]).note).toBe("");
+  });
+
+  it("tells the evaluator what went wrong on our side", () => {
+    const cut = advance(state, T0 + 90_000, []);
+    const { text } = input(
+      [
+        { at: T0, type: "session", what: "connected" },
+        ...talk,
+        { at: T0 + 2000, type: "session", what: "disconnected" },
+      ],
+      {
+        ...cut,
+        log: cut.log.slice(0, 1),
+      },
+    );
+    expect(text).toContain("Phases never reached:");
+    expect(text).toContain("Technical problems: disconnected at 0:02");
+  });
+
+  it("runs two passes, and a third only when they disagree", async () => {
+    const agree = model([answer(4), answer(3)]);
+    const two = await scoreInterview("t", ctx, agree.ask);
+    expect(agree.calls).toEqual(["pass", "pass", "check"]);
+    expect(experience(two.report).confidence).toBe("medium");
+
+    const split = model([answer(5), answer(2), answer(4)]);
+    const three = await scoreInterview("t", ctx, split.ask);
+    expect(split.calls).toEqual(["pass", "pass", "pass", "check"]);
+    expect(experience(three.report)).toMatchObject({ score: 4, confidence: "low" });
+
+    const mostly = await scoreInterview("t", ctx, model([answer(null, []), answer(4), answer(null, [])]).ask);
+    expect(experience(mostly.report).score).toBeNull();
+  });
+
+  it("turns a score whose evidence doesn't support it into not assessed", async () => {
+    const m = model([answer(1), answer(1)], { unsupported: [{ id: "experience", ref: "u2" }] });
+    const { report } = await scoreInterview("t", ctx, m.ask);
+    expect(experience(report)).toMatchObject({ score: null, evidence: [] });
+    expect(experience(report).confidence).toBeUndefined();
+  });
+
+  it("still reports when a pass or the check fails, and says busy only when nothing answered", async () => {
+    const one = await scoreInterview("t", ctx, model(["busy", answer(4)], "busy").ask);
+    expect(experience(one.report)).toMatchObject({ score: 4, confidence: "low" });
+    expect(await scoreInterview("t", ctx, model(["busy", "busy"]).ask)).toEqual({ report: null, busy: true });
+    const garbage = model([{ nope: 1 }, { nope: 1 }]);
+    expect(await scoreInterview("t", ctx, garbage.ask)).toEqual({ report: null, busy: false });
+    expect(confidenceOf({ passes: 2, agreed: 2, spread: 0 }, 2, true)).toBe("high");
   });
 });

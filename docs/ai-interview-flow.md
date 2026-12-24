@@ -439,9 +439,11 @@ sequenceDiagram
     DO->>DO: storage.deleteAll()
     DO-->>B: {t:"ended"}, close
     Q->>R2: readEvents + readFinal
-    Q->>BR: EVALUATOR (gpt-oss-120b) on evalInput: transcript, code, runs,<br/>whiteboard, notes, each with citable ids u#/r#/b#/n#
-    BR-->>Q: per-competency scores + evidence refs
-    Q->>Q: cleanAiReport: drop evidence ids that don't exist,<br/>compute weighted overall + recommendation (bar shifts thresholds),<br/>integrity level from events (never from the model)
+    Q->>BR: EVALUATOR (gpt-oss-120b) on evalInput, two passes (a third if they disagree):<br/>transcript, code, runs, whiteboard, notes, with citable ids u#/r#/b#
+    BR-->>Q: per-competency scores + evidence refs and quotes
+    Q->>Q: median per competency, confidence (scoreInterview)
+    Q->>BR: VERIFIER: does each cited line support its finding?
+    Q->>Q: cleanAiReport: drop evidence that isn't the candidate's own words or work,<br/>compute weighted overall + recommendation (bar shifts thresholds),<br/>integrity level from events (never from the model)
     Q->>D1: report, score, status=done
 ```
 
