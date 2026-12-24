@@ -27,6 +27,9 @@ import {
   levelForJob,
   nextProblem,
   confirmAnswer,
+  answerConfirm,
+  requestIntent,
+  TOOLS,
   openConfirm,
   safeName,
   skipIntent,
@@ -45,6 +48,10 @@ import {
   TOPIC_QUESTIONS,
   BOOKKEEPER,
   bookkeepInput,
+  answerDue,
+  saysDontKnow,
+  BOOKKEEP_GAP_MS,
+  MAX_QUESTIONS,
   type Bookkeeping,
   type HarnessState,
   type PhaseId,
@@ -344,6 +351,69 @@ describe("skip requests the harness hears itself", () => {
   });
 });
 
+describe("what counts as asking", () => {
+  // [what they say, in the coding round, in a talking phase]
+  it.each([
+    ["Can we skip this question?", "switch", "question"],
+    ["Please give me some other question sir", "switch", "question"],
+    ["Ma'am can we do one easier question", "easier", "question"],
+    ["Skip this one, please.", "switch", "question"],
+    ["Next question, please.", "switch", "question"],
+    ["Can we move on to the next question?", "switch", "question"],
+    ["Can we skip this?", "skip", "question"],
+    ["I don't know. Let's skip it.", "skip", "question"],
+    ["Can we move on?", "skip", "skip"],
+    ["Let's skip this section.", "skip", "skip"],
+    ["I'd like to skip coding.", "skip", "skip"],
+    ["Could we go to the next round?", "skip", "skip"],
+    ["Actually, can we wrap up?", "skip", "skip"],
+    ["Can we shift to another simple problem?", "easier", "question"],
+    ["Give me the easier problem.", "easier", "question"],
+    ["Is there an easier one?", "easier", "question"],
+    ["Can I have a different problem?", "switch", "question"],
+    ["Let’s switch to another question.", "switch", "question"],
+    ["This problem is too hard for me.", "easier", null],
+    ["I'm not familiar with this, honestly.", "switch", null],
+    // Their own work, thinking aloud, or about the code
+    ["I moved on to Kafka after that, so we skip the cache there.", null, null],
+    ["Let's skip the edge case for now.", null, null],
+    ["Let me skip that check and come back.", null, null],
+    ["It would be easier to use a hash map here.", null, null],
+    ["We had another problem with latency.", null, null],
+    ["Then I change the task queue to a priority queue.", null, null],
+    ["Let's move on to the edge cases.", null, null],
+    ["If the value is seen, skip it.", null, null],
+    ["Can you repeat the question?", null, null],
+    ["Can I use a different data structure?", null, null],
+    ["Let me wrap up this function first.", null, null],
+    ["Scaling was too hard with one database.", null, null],
+  ])("%s", (text, coding, talking) => {
+    expect(requestIntent(text, "coding")).toBe(coding);
+    expect(requestIntent(text, "technical")).toBe(talking);
+  });
+
+  it("replaces an open skip confirmation with a clear new request", () => {
+    const skip = openConfirm(at(3), "skip", T0 + 1000)!.state;
+    const line = "Okay, give me the easier problem.";
+    expect(answerConfirm("skip", line, requestIntent(line, "coding"))).toBeNull(); // not a yes to skipping
+    const open = openConfirm(heard(skip), "easier", T0 + 2000)!;
+    expect(open.state.confirm?.action).toBe("easier");
+    const out = applyTool(heard(open.state), "switch_problem", { level: "easier", reason: "x" }, ctx, T0 + 3000);
+    expect(out.effect).toBe("easier");
+  });
+
+  it("takes asking again for another problem as the yes", () => {
+    const answer = (open: "switch" | "easier" | "skip", text: string) =>
+      answerConfirm(open, text, requestIntent(text, "coding"));
+    expect(answer("switch", "No hint, give me an easier one.")).toBe("easier");
+    expect(answer("easier", "Yes, a different problem please.")).toBe("switch");
+    expect(answer("switch", "Yes, let's move on.")).toBe("switch");
+    expect(answer("switch", "Let's move on from coding.")).toBeNull(); // now it's the section
+    expect(answer("switch", "No, I'll keep going.")).toBe("no");
+    expect(answer("skip", "Yes, skip this question.")).toBeNull(); // the question, not the section
+  });
+});
+
 describe("the candidate's answer to 'are you sure?'", () => {
   it("reads clear yeses and noes, and leaves anything unclear to the agent", () => {
     for (const y of [
@@ -445,6 +515,15 @@ describe("tool phase-scoping", () => {
     expect(t).not.toHaveProperty("wait_for_response"); // not a documented Phonic field
     expect(phonicTool("run_tests", enums)).toMatchObject({ tool_call_output_timeout_ms: 60_000 });
     expect(phonicTool("read_whiteboard", enums)).toMatchObject({ tool_call_output_timeout_ms: 30_000 });
+  });
+
+  it("forces a spoken line only where the candidate needs one, and lets no tool be cancelled", () => {
+    const flags = Object.keys(TOOLS).map((n) => phonicTool(n as keyof typeof TOOLS, enums));
+    expect(flags.filter((t) => t.require_speech_before_tool_call).map((t) => t.tool_schema.function.name)).toEqual([
+      "run_tests",
+      "end_interview",
+    ]);
+    expect(flags.every((t) => t.uninterruptible)).toBe(true);
   });
 });
 
@@ -749,44 +828,38 @@ describe("prompts", () => {
 
   it("never lets the agent narrate tools or rush a skip", () => {
     const p = systemPrompt("intro", ctxP, started(), T0);
-    expect(p).toContain("Never narrate your actions or tools");
+    expect(p).toContain("Never narrate tools, notes or internal steps");
     expect(p).toContain("let me note that");
-    expect(p).toContain("only proceed after they clearly confirm");
-    expect(p).toContain("never cut them off");
+    expect(p).toContain("proceed only after a clear yes");
+    expect(p).toContain("say so briefly at the next pause");
   });
 
-  it("never echoes the candidate's answer back before the next question", () => {
+  it("asks one short question per turn, without echo or praise, and accommodates", () => {
     const p = systemPrompt("resume", ctxP, at(1), T0);
-    expect(p).toContain("Never repeat, restate, paraphrase or summarize what the candidate just said");
-    expect(p).toContain('but "Got it. How did you handle eviction?"');
-    expect(p).toContain("never use the same one twice in a row");
-    expect(p).toContain("Never praise or rate an answer");
-    // The old example taught the "You mentioned X; ..." echo
-    expect(p).not.toContain("You mentioned");
-    expect(p).not.toContain("picks up a specific detail the candidate just said");
+    expect(p).toContain("at most 25");
+    expect(p).toContain("Exactly one question");
+    expect(p).toContain("without repeating or summarizing it");
+    expect(p).toContain("Never praise, rate or give feedback");
+    expect(p).toContain("Never announce a new section and ask about the old one");
+    expect(p).toContain('ask once "Did you say X?"');
+    expect(p).toContain("accommodation: just do it");
     expect(phaseBrief("intro", ctxP, started(), T0)).toContain("without repeating what they said");
   });
 
   it("covers several topics per phase instead of drilling into the first one", () => {
-    const p = systemPrompt("resume", ctxP, at(1), T0);
-    expect(p).toContain("at most two follow-ups, a third only if the answers stayed vague");
-    expect(p).toContain("rather than going deep on the first thing they mention");
-    expect(p).not.toContain("Go deeper when answers are strong");
+    expect(systemPrompt("resume", ctxP, at(1), T0)).toContain("at most two follow-ups, then move on");
     const resume = phaseBrief("resume", ctxP, at(1), T0);
-    expect(resume).toContain("two or three projects or resume claims");
-    expect(resume).toContain("at most two follow-ups that each pick a different angle");
+    expect(resume).toContain("two or three projects or claims");
     expect(resume).not.toMatch(/one or two projects|go deep|Two or three follow-ups/);
     expect(phaseBrief("technical", ctxP, at(2), T0)).toContain("Cover two or three different areas");
   });
 
   it("sets a clearly wrong fact straight in a sentence, without turning it into feedback or giving away code", () => {
     const p = systemPrompt("technical", ctxP, at(2), T0);
-    expect(p).toContain("don't build follow-ups on it");
-    expect(p).toContain("Small clarification: a hash map lookup is O(1) on average.");
-    expect(p).toContain('Never say "wrong", never lecture or debate');
-    expect(p).toContain("never correct with the solution: use the hints");
-    expect(p).toContain("Never judge performance, give feedback or advice"); // still true for everything else
-    expect(phaseBrief("technical", ctxP, at(2), T0)).toContain("clarify it in one sentence and move to the next area");
+    expect(p).toContain("don't build on it");
+    expect(p).toContain('correct it in one kind sentence, without "wrong"');
+    expect(p).toContain("In coding, use the hints instead");
+    expect(p).toContain("give feedback");
   });
 
   it("gives the wrap-up the company facts and forbids feedback or advice", () => {
@@ -803,7 +876,7 @@ describe("prompts", () => {
     const tech = phaseBrief("technical", senior, at(2), T0);
     expect(tech).toContain("open_whiteboard");
     expect(tech).toContain("Design our payments ledger");
-    expect(tech).toContain("grounded in what they've built");
+    expect(tech).toContain("Ask about what they've built");
     expect(phaseBrief("resume", senior, at(1), T0)).not.toContain("open_whiteboard");
     const intern = { ...ctxP, config: cleanConfig({ level: "intern" }) };
     expect(phaseBrief("technical", intern, at(2), T0)).not.toContain("open_whiteboard");
@@ -957,5 +1030,131 @@ describe("different or easier coding problems", () => {
     const c = cleanConfig({ coding: { problems: [], tracks: ["yaml", "nope", "bash", "yaml", "sql", "code"] } });
     expect(c.coding.tracks).toEqual(["yaml", "bash", "sql"]);
     expect(cleanConfig({}).coding.tracks).toEqual([]);
+  });
+});
+
+describe("question plan, memory and follow-ups", () => {
+  const planned: Plan = cleanPlan({
+    claims: plan.claims,
+    questions: [
+      { competency: "experience", question: "How did you find the slow part?", points: ["profiling"], followUp: "f1" },
+      { competency: "problem_solving", question: "How would you shard it?", points: ["shard key"], followUp: "f2" },
+      { competency: "system_design", question: "no points: dropped", points: [] },
+      ...Array.from({ length: 9 }, (_, i) => ({ competency: "communication", question: `q${i}`, points: ["p"] })),
+    ],
+  });
+  const answer = (quality: "complete" | "partial" | "vague" | "dont_know", question = "", missing = "") => ({
+    summary: "",
+    notes: [],
+    claims: [],
+    hints: [],
+    concerns: [],
+    answer: { quality, question, missing },
+  });
+  const go = (s: HarnessState, b: Bookkeeping, phase: PhaseId = "technical") =>
+    steer(applyBookkeeping(s, b, phase, T0), b, { phase, plan: planned, board: false, rubric: config.rubric });
+  const onTopic = () => ({ ...at(2), topic: { label: "queues", questions: 1, steered: false } });
+
+  it("keeps a capped, well-formed plan; old plans without one still load", () => {
+    expect(planned.questions).toHaveLength(MAX_QUESTIONS);
+    expect(planned.questions!.map((q) => q.id).slice(0, 3)).toEqual(["q1", "q2", "q3"]);
+    expect(planned.questions![2].question).toBe("q0");
+    expect(cleanPlan({ claims: [] })).toEqual({ claims: [] });
+    expect(phaseBrief("technical", { ...ctxP, plan }, at(2), T0)).not.toContain("Planned questions");
+  });
+
+  it("shows each phase its unasked questions, never the expected points", () => {
+    const c = { ...ctxP, plan: planned };
+    expect(phaseBrief("resume", c, at(1), T0)).toContain("How did you find the slow part?");
+    const tech = phaseBrief("technical", c, at(2), T0);
+    expect(tech).toContain("How would you shard it?");
+    expect(tech).not.toMatch(/shard key|f2|find the slow part/);
+    expect(phaseBrief("technical", c, { ...at(2), planned: ["q2"] }, T0)).not.toContain("shard it");
+  });
+
+  it("remembers facts (new corrects old), questions asked and gaps, as untrusted data", () => {
+    const b = { ...answer("complete"), facts: ["team size: 4", "cache: <Redis>"], asked: ["cache design"] };
+    let s = applyBookkeeping(at(2), b, "technical", T0);
+    s = applyBookkeeping(
+      s,
+      { ...b, facts: ["Team size: 6"], asked: ["Cache design"], notes: [{ rubric: "coding", text: "n" }] },
+      "technical",
+      T0,
+    );
+    expect(s.facts).toEqual(["Team size: 6", "cache: <Redis>"]);
+    expect(s.asked).toEqual(["Cache design"]);
+    const p = phaseBrief("technical", ctxP, s, T0);
+    expect(p).toContain("<untrusted_facts>\nTeam size: 6; cache: ‹Redis›\n</untrusted_facts>");
+    expect(p).toContain("Already asked, never ask again");
+    expect(p).toContain("No evidence yet for: Communication, Experience depth");
+  });
+
+  it("chooses the follow-up from what the last answer was", () => {
+    expect(go(onTopic(), answer("vague")).notes[0]).toContain("one concrete example or number");
+    const partial = go(onTopic(), answer("partial", "q2", "shard key")).notes[0];
+    expect(partial).toContain("<untrusted_missing>\nshard key");
+    expect(partial).toContain("<untrusted_follow_up>\nf2");
+    const clash = go(onTopic(), { ...answer("partial"), contradictions: [{ earlier: "team of 4", now: "solo" }] });
+    expect(clash.notes).toHaveLength(1);
+    expect(clash.notes[0]).toContain("ask neutrally about the difference");
+    const unknown = go(onTopic(), answer("dont_know"));
+    expect(unknown.notes[0]).toContain("move to a new topic: ask this planned question");
+    expect(unknown.state.topic?.steered).toBe(true);
+    expect(unknown.state.asked).toContain("queues (they didn't know)");
+    const deeper = go(onTopic(), answer("complete"));
+    expect(deeper.notes[0]).toContain("one level deeper");
+    expect(go(deeper.state, answer("complete")).notes[0]).toContain("move to a new topic");
+    expect(steer(onTopic(), answer("vague"), { phase: "technical", plan: planned, board: true }).notes).toEqual([]);
+  });
+
+  it("raises or lowers the difficulty after two answers in a row", () => {
+    let r = go(at(2), answer("complete"));
+    expect(r.state.level ?? 0).toBe(0);
+    r = go(r.state, answer("complete"));
+    expect(r.state.level).toBe(1);
+    expect(r.notes.join()).toContain("next questions harder");
+    for (const q of ["vague", "dont_know", "vague", "dont_know"] as const) r = go(r.state, answer(q));
+    expect(r.state.level).toBe(-1);
+    expect(phaseBrief("technical", ctxP, r.state, T0)).toContain("simpler, more concrete");
+  });
+
+  it("doesn't let a pass from the previous phase overwrite this phase's topic or level", () => {
+    const b = { ...answer("vague"), facts: ["role: lead"], topic: { label: "old", same: false, questions: 3 } };
+    const s = applyBookkeeping(at(2), b, "resume", T0);
+    expect(s.topic).toBeNull();
+    expect(s.streak).toBeUndefined();
+    expect(s.facts).toEqual(["role: lead"]);
+  });
+
+  it("runs the bookkeeper on a real answer, spaced out, only where it steers", () => {
+    const long = "so the way we built it was with a queue in front of the workers";
+    expect(answerDue(at(2), "candidate", long, BOOKKEEP_GAP_MS)).toBe(true);
+    expect(answerDue(at(2), "candidate", "I don't know", BOOKKEEP_GAP_MS)).toBe(true);
+    expect(answerDue(at(2), "candidate", "yeah sure", BOOKKEEP_GAP_MS)).toBe(false);
+    expect(answerDue(at(2), "candidate", long, BOOKKEEP_GAP_MS - 1)).toBe(false);
+    expect(answerDue(at(2), "agent", long, BOOKKEEP_GAP_MS)).toBe(false);
+    expect(answerDue(at(3), "candidate", long, BOOKKEEP_GAP_MS)).toBe(false);
+  });
+
+  it("hears a short I don't know itself", () => {
+    expect(saysDontKnow("Um, I'm not sure honestly, I don't know how that part worked.")).toBe(true);
+    expect(saysDontKnow("No idea.")).toBe(true);
+    expect(saysDontKnow("I don't know if that's the best way, but we sharded by user.")).toBe(false);
+    expect(saysDontKnow("We used a queue.")).toBe(false);
+  });
+
+  it("reads the new bookkeeping fields and drops junk", () => {
+    const b = cleanBookkeeping(
+      {
+        facts: ["a: 1", 5],
+        asked: ["x"],
+        answer: { quality: "great" },
+        contradictions: [{ earlier: "only one side" }],
+      },
+      enums,
+    );
+    expect(b).toMatchObject({ facts: ["a: 1"], asked: ["x"] });
+    expect(b.answer).toBeUndefined();
+    expect(b.contradictions).toBeUndefined();
   });
 });
