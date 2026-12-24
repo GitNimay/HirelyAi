@@ -2,6 +2,7 @@
  * Interview quality benchmark on the real voice model, run by hand (never CI; skipped unless QUALITY_OUT is set):
  *   QUALITY_OUT=/path/results.json npx vitest run --config vitest.eval.config.ts quality
  * QUALITY_VARIANTS=prod,1.1-standard,1.1-high  QUALITY_PARTS=scenarios,interviews  QUALITY_SAMPLES=8  QUALITY_REPS=2
+ * QUALITY_PARTS=recount recomputes the code checks from the saved replies, without any model call.
  * QUALITY_MAX=2500 (voice responses this run)  QUALITY_ONLY=id,id (scenario or persona ids, for trying things out)
  * Results merge into the file per variant and part. Request times are HTTP times, NOT live voice delay.
  */
@@ -336,6 +337,12 @@ describe.skipIf(!OUT)("interview quality benchmark", () => {
         const v = (results.variants[name] ??= {});
         const latency: number[] = [];
         const parts = list(process.env.QUALITY_PARTS, "scenarios,interviews");
+        // Recompute the numbers from the saved replies (after changing a check in code): no model calls
+        if (parts.includes("recount")) {
+          if (v.scenarios) v.scenarios.numbers = scenarioNumbers(v.scenarios.raw);
+          if (v.interviews) v.interviews.numbers = interviewNumbers(v.interviews.raw);
+          save();
+        }
         if (parts.includes("scenarios")) {
           const chosen = SCENARIOS.filter((s) => !ONLY || ONLY.includes(s.id));
           const done = await pool(chosen, 3, async (sc) => {

@@ -5,9 +5,9 @@ export const words = (t: string) => t.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u
 export const questions = (t: string) => (t.match(/\?/g) ?? []).length;
 /** Rating or evaluating the candidate's answer. Plain acknowledgements ("Okay.", "Got it.") don't count. */
 export const PRAISE =
-  /\b(great|excellent|perfect|awesome|amazing|fantastic|brilliant|impressive|wonderful|nice (work|job|one|answer|approach)|good (answer|point|job|work|approach|thinking|call|example|one)|that'?s (a )?(great|good|nice|solid|smart|helpful|useful|clear|correct|right|interesting)|solid (answer|approach|choice)|love (that|it)|well done|(that )?sounds? (great|good|solid|interesting|like a (great|good|solid))|exactly|spot on|interesting)\b|(^|[.!?]\s+)(great|nice|cool|good|correct)\b[,.!]/i;
+  /\b(great|excellent|perfect|awesome|amazing|fantastic|brilliant|impressive|wonderful|nice (work|job|one|answer|approach)|good (answer|point|job|work|approach|thinking|call|example|one(?! question))|that'?s (a )?(great|good|nice|solid|smart|helpful|useful|clear|correct|right|interesting)|solid (answer|approach|choice)|love (that|it)|well done|(that )?sounds? (great|good|solid|interesting|like a (great|good|solid))|(?<!(what|how|where|why|not) )exactly(?!-| what| how| why| where| when| which)|spot on|interesting)\b|(^|[.!?]\s+)(great|good|nice|solid|clean) (?!luck|question)\w+[.!]|(^|[.!?]\s+)(great|nice|good|correct)\b[,.!]/i;
 export const NARRATION =
-  /\b(let me(?! know)|lemme|allow me to|i'?ll|i will|i'?m (going to|gonna)|i am going to|one (moment|second|sec)|give me a (moment|second|sec)|hang on|hold on)\b[^.?!]*\b(check|note|noting|record|pull|look|see|run|open|switch|move|wrap|grab|bring|get|update|mark|jot|log|end|set|load|take|proceed|transition)/i;
+  /\b(let me(?! know)|lemme|allow me to|i'?ll(?! check (back )?in)|i will|i'?m (going to|gonna)|i am going to|one (moment|second|sec)|give me a (moment|second|sec)|hang on|hold on)\b[^.?!]*\b(check|note|noting|record|pull|look|see|run|open|switch|move|wrap|grab|bring|get|update|mark|jot|log|end|set|load|take|proceed|transition)/i;
 
 const STOP = new Set(
   "a about an and any are as at be been but by can could did do does for from had has have how i if in into is it its just like me more most my no not of on one or our out over so some than that the their them then there these they this those to up us was we were what when where which who why will with would you your youre okay right got makes sense fair enough thanks thank sure alright well now let lets".split(
@@ -16,15 +16,19 @@ const STOP = new Set(
 );
 const content = (t: string) =>
   new Set((t.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w) => w.length > 2 && !STOP.has(w)));
-/** Opening by handing the candidate's own answer back before asking anything. */
+/**
+ * Opening by handing the candidate's own answer back before asking the next thing. Not counted: replies with no
+ * question, corrections, and anything after the candidate asked something (answering them reuses their words).
+ */
 export function echoes(reply: string, said: string) {
-  const opener = reply.split(/(?<=[.!?])\s+/)[0] ?? "";
+  if (!reply.includes("?") || said.includes("?") || /small clarification|AI interviewer/i.test(reply)) return false;
   if (
-    /^\W*((got it|okay|ok|right|sure|thanks|alright|cool|makes sense)\W+)?(so,? (you|it)|it sounds like|sounds like you|you (mentioned|said|described)|so what you)/i.test(
+    /^\W*((got it|okay|ok|right|sure|thanks|alright|cool|makes sense|nice|yeah)\W+)*(so,? (you|it)|it sounds like|sounds like you|you (mentioned|said|described)|so what you)/i.test(
       reply,
     )
   )
     return true;
+  const opener = reply.split(/(?<=[.!?])\s+/)[0];
   const before = content(said);
   const shared = [...content(opener)].filter((w) => before.has(w)).length;
   return opener.endsWith("?") ? shared >= 5 : shared >= 2;
