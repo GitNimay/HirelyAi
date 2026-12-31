@@ -424,6 +424,14 @@ button[aria-busy="true"] {
   --otp-trail-color: light-dark(rgb(0 0 0 / 45%), rgb(255 255 255 / 55%));
   --otp-success-color: var(--link);
 }
+.otp-caret {
+  animation: otp-caret 1.1s steps(1) infinite;
+}
+@keyframes otp-caret {
+  50% {
+    opacity: 0;
+  }
+}
 .otp-processing {
   animation: otp-processing var(--otp-wave-duration) ease-in-out calc(var(--otp-wave-index) * var(--otp-wave-stagger))
     infinite both;
@@ -499,6 +507,7 @@ button[aria-busy="true"] {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .otp-caret,
   .otp-processing,
   .otp-trail,
   .otp-trail-success,
@@ -608,23 +617,6 @@ select option {
 @keyframes toast-drain {
   to {
     scale: 0 1;
-  }
-}
-
-/* Auth art panel: the sky drifts in on page load */
-.art-in {
-  animation: art-in 1.4s cubic-bezier(0.22, 1, 0.36, 1) 100ms both;
-}
-@keyframes art-in {
-  from {
-    opacity: 0;
-    scale: 1.06;
-    filter: blur(6px);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .art-in {
-    animation: none;
   }
 }
 
@@ -1079,19 +1071,11 @@ dialog.modal::backdrop {
   }
 }
 
-/* Auth on phones: the form sheet rises over the sky art once, then its rows follow 40ms apart (--i per row).
+/* Auth on phones: the rows arrive once, 40ms apart (--i per row).
    Opacity + a short lift, never blocking input; reduced motion keeps only the fade. */
 @media (width < 40rem) {
-  .auth-sheet {
-    animation: auth-rise 560ms var(--ease-drawer) 120ms both;
-  }
   .auth-row {
-    animation: auth-row 420ms var(--ease-out) calc(220ms + var(--i, 0) * 40ms) both;
-  }
-}
-@keyframes auth-rise {
-  from {
-    translate: 0 2.5rem;
+    animation: auth-row 420ms var(--ease-out) calc(60ms + var(--i, 0) * 40ms) both;
   }
 }
 @keyframes auth-row {
@@ -1101,9 +1085,6 @@ dialog.modal::backdrop {
   }
 }
 @media (width < 40rem) and (prefers-reduced-motion: reduce) {
-  .auth-sheet {
-    animation: none;
-  }
   .auth-row {
     animation-name: hero-fade;
     animation-delay: 0s;

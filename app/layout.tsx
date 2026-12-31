@@ -61,7 +61,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 // The publishable key encodes the Frontend API host ("pk_live_" + base64("clerk.example.com$")). Warming that
-// connection early lets clerk-js and the first sign-in call skip DNS + TLS, so the social buttons appear sooner.
+// connection early lets clerk-js and the first sign-in call skip DNS + TLS, so the social buttons respond sooner.
 const fapi = atob(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY?.split("_")[2] ?? "").replace(/\$$/, "");
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useAuth, useSignIn, useSignUp } from "@clerk/nextjs";
+import { useSignIn, useSignUp } from "@clerk/nextjs";
 import type { OAuthStrategy, SetActiveNavigate } from "@clerk/nextjs/types";
 import Link from "next/link";
 import { useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
@@ -9,7 +9,6 @@ import { LogoMark } from "./hero-logo";
 import { MadeBy } from "./made-by";
 import { CodeField } from "./input-otp";
 import { useClientValue } from "./kit";
-import { Loading, Skeleton, times } from "./skeleton";
 import { ErrorText } from "./ui";
 
 // Callers that already load the auth chunk keep this path. Shells that only need the mark import hero-logo.
@@ -31,29 +30,24 @@ const navigate: SetActiveNavigate = ({ decorateUrl }) => window.location.assign(
 
 /* ---------- Shared UI ---------- */
 
-// Phones: 44px buttons and fields (the platform tap size, 16px text so iOS never zooms)
+// 32px controls, like the rest of the app; on phones 40px (and 16px text in the field so iOS never zooms)
 const btn =
-  "flex h-10 w-full items-center justify-center gap-2 rounded-md text-sm font-medium max-sm:h-11 max-sm:text-[15px] transition-[background-color,box-shadow,scale] duration-[120ms] ease-(--ease-step) motion-safe:active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60";
+  "flex h-8 w-full items-center justify-center gap-2 rounded-md text-[13px] font-medium max-sm:h-10 max-sm:text-sm transition-[background-color,box-shadow,scale] duration-[120ms] ease-(--ease-step) motion-safe:active:scale-[0.98] disabled:cursor-not-allowed";
 // Quartz keys, same tx-* utilities as the app's buttons (globals.css)
 const btnSecondary = `${btn} relative tx-secondary`;
-const btnPrimary = `${btn} tx-primary`;
+const btnPrimary = `${btn} relative tx-primary`;
+/** Verify before all six digits are in: a flat, quiet block instead of a faded key. */
+const btnIdle = `${btn} bg-foreground/[0.06] text-muted`;
 const input =
-  "h-10 w-full rounded-md border border-line-control shadow-(--elev-control) hover:border-line-control-hover bg-surface px-3 text-base font-medium max-sm:h-11 max-sm:px-4 text-foreground placeholder:text-muted outline-none focus:border-ring sm:text-sm";
-
-/** Under the sign-in / sign-up footers: back to the landing page. */
-const homeLink = (
-  <Link
-    href="/"
-    className="mt-3 block text-xs text-muted hover:text-foreground hover:underline underline-offset-2 max-sm:mt-1 max-sm:py-2"
-  >
-    Go to home
-  </Link>
-);
+  "h-8 w-full rounded-md border border-line-control shadow-(--elev-control) hover:border-line-control-hover bg-surface px-3 text-base font-medium max-sm:h-10 text-foreground placeholder:text-muted outline-none focus:border-ring sm:text-[13px]";
+const textLink = "hover:underline underline-offset-2 max-sm:py-2";
 
 /** Stagger slot for the phone entrance (.auth-row in globals.css). */
-const row = (i: number) => ({ className: "auth-row", style: { "--i": i } as CSSProperties });
+const row = (i: number) => ({ "--i": i }) as CSSProperties;
 
-/** The auth card. On phones the form is a sheet that rises over the sky art. Until Clerk has loaded in the browser the form is placeholders; with `busy` (a status label) it stays so, above `children`. */
+/** The auth page: one narrow centered column, the credit at the foot of the page. One spacing scale throughout: 8px
+ *  inside a group, 16 between its parts, 24 between sections, 32 before the footer. With `busy` (a status
+ *  label) it is the centered waiting screen instead: a spinner under the title, above `children`. */
 export function Shell({
   title,
   subtitle,
@@ -62,97 +56,71 @@ export function Shell({
   busy,
 }: {
   title: string;
-  subtitle: ReactNode;
+  subtitle?: ReactNode;
   children?: ReactNode;
   footer?: ReactNode;
   busy?: string;
 }) {
-  const { isLoaded } = useAuth();
   return (
-    <main className="flex min-h-dvh flex-1 flex-col lg:flex-row-reverse">
-      {/* Art panel: top banner on phone/tablet, left half on desktop */}
-      {/* Phones: 36% of the screen, its bottom tucked under the form sheet's rounded edge */}
-      <aside className="relative flex h-60 shrink-0 flex-col justify-between overflow-hidden bg-background px-6 pb-6 pt-8 max-sm:h-[36svh] max-sm:min-h-60 max-sm:pb-12 max-sm:pt-[max(2rem,calc(env(safe-area-inset-top)+1rem))] md:h-[360px] md:p-8 lg:h-auto lg:w-1/2 lg:p-10">
-        {/* Sky art, day sky in light mode and night sky in dark mode */}
-        <img
-          src="/auth-sky-dark.webp"
-          alt=""
-          aria-hidden
-          className="art-in absolute inset-0 size-full object-cover light:hidden"
-        />
-        <img
-          src="/auth-sky-light.webp"
-          alt=""
-          aria-hidden
-          className="art-in absolute inset-0 hidden size-full object-cover light:block"
-        />
-        <div className="relative">
-          <LogoMark size={36} still className="text-white" />
-        </div>
-        <div className="relative">
-          <p className="font-display text-[28px] leading-8 tracking-tight text-white max-sm:text-2xl md:text-4xl md:leading-10 lg:text-[44px] lg:leading-12">
-            Hire character. Train skill.
-          </p>
-          <p className="mt-2 text-sm font-medium tracking-wide text-white md:mt-3">— Peter Schutz</p>
-        </div>
-      </aside>
-      <div className="auth-sheet relative z-10 flex flex-1 items-center justify-center px-6 py-10 max-sm:-mt-7 max-sm:items-start max-sm:rounded-t-[1.75rem] max-sm:bg-background max-sm:pt-8 max-sm:pb-[calc(env(safe-area-inset-bottom)+1.5rem)] md:p-10">
-        <div className="w-full max-w-[360px] max-sm:max-w-none">
-          <div
-            {...row(0)}
-            className="auth-row mb-8 flex flex-col items-center text-center max-sm:mb-7 max-sm:items-start max-sm:text-left"
+    <main
+      className={`grid min-h-dvh flex-1 grid-cols-1 grid-rows-[1fr_auto_1fr] justify-items-center px-6 pt-[calc(env(safe-area-inset-top)+2rem)] pb-[calc(env(safe-area-inset-bottom)+2rem)] ${busy ? "" : "max-sm:grid-rows-[0_auto_1fr] max-sm:pt-[calc(env(safe-area-inset-top)+4rem)]"}`}
+    >
+      {/* The min height keeps the logo and title in the same place on every step */}
+      <div
+        className={`row-start-2 w-full max-w-[280px] max-sm:max-w-[320px] ${busy ? "flex flex-col items-center" : "sm:min-h-[312px]"}`}
+      >
+        <div style={row(0)} className={`auth-row flex flex-col items-center text-center ${busy ? "" : "mb-6"}`}>
+          <Link
+            href="/"
+            aria-label="Hirely AI home"
+            className="rounded-sm opacity-25 transition-opacity hover:opacity-50 focus-visible:opacity-100"
           >
-            <span className="hidden lg:block">
-              <LogoMark size={36} still className="opacity-25" />
-            </span>
-            <h1 className="mt-0 lg:mt-6 font-display text-xl font-normal text-balance max-sm:text-2xl max-sm:font-medium max-sm:tracking-tight">
-              {title}
-            </h1>
-            <p className="mt-1.5 text-sm text-muted max-sm:mt-1 max-sm:text-[15px]">{subtitle}</p>
-          </div>
-          {isLoaded && !busy ? (
-            children
-          ) : (
-            <Loading label={busy}>
-              <div className="space-y-3">
-                {times(3, (i) => (
-                  <Skeleton key={i} className="h-10 max-sm:h-11" />
-                ))}
-              </div>
-              <div className="my-6 flex items-center gap-3 text-xs uppercase text-muted">
-                <span className="h-px flex-1 bg-border" />
-                or
-                <span className="h-px flex-1 bg-border" />
-              </div>
-              <div className="space-y-3">
-                <Skeleton className="h-10 max-sm:h-11" />
-                <Skeleton className="h-10 max-sm:h-11" />
-              </div>
-            </Loading>
-          )}
-          {busy && children}
-          {footer && (
-            <p {...row(6)} className="auth-row mt-8 text-center text-sm text-muted max-sm:mt-7">
-              {footer}
+            <LogoMark size={28} padded={false} still />
+          </Link>
+          <h1 className="mt-4 text-lg leading-6 font-medium tracking-[-0.01em] text-balance max-sm:text-xl">{title}</h1>
+          {subtitle && (
+            <p className="mt-1 max-w-full text-[13px] leading-5 text-balance break-words text-muted max-sm:text-sm">
+              {subtitle}
             </p>
           )}
-          <MadeBy className="mt-8 text-center max-sm:mt-6" />
         </div>
+        {busy && (
+          <span role="status" className="mt-6 flex">
+            <span className="size-4 animate-spin rounded-full border-[1.5px] border-border border-t-foreground" />
+            <span className="sr-only">{busy}</span>
+          </span>
+        )}
+        {children}
+        {footer && (
+          <p
+            style={row(5)}
+            className="auth-row mt-8 text-center text-[13px] leading-5 text-muted max-sm:text-sm max-sm:leading-5"
+          >
+            {footer}
+          </p>
+        )}
       </div>
+      <MadeBy className="row-start-3 self-end pt-8" />
     </main>
   );
 }
 
-/** Social buttons + divider + email/OTP form, shared by sign-in and sign-up. */
-function AuthBody({
+/** The sign-in / sign-up page: email or social first, then the emailed code. */
+function AuthFlow({
+  title,
   cta,
   busy,
+  footer,
+  children,
   sso,
   sendCode,
   verifyCode,
 }: {
+  title: string;
   cta: string;
   busy: boolean;
+  footer: ReactNode;
+  children?: ReactNode;
   sso: (strategy: OAuthStrategy) => Result;
   sendCode: (email: string) => Result;
   verifyCode: (code: string) => Promise<void | { error: unknown }>;
@@ -162,6 +130,9 @@ function AuthBody({
   const [step, setStep] = useState<"email" | "code">("email");
   const [error, setError] = useState("");
   const [pending, setPending] = useState<string | null>(null);
+  // The form is in the server HTML. Until React takes over, the buttons are off (a native submit would put the email
+  // in the URL) without looking it. After that a click is safe even before Clerk loads: its methods wait for it.
+  const ready = useClientValue(() => true, false);
   // "Last used" hint on the method this browser signed in with before (storage can throw: no hint then)
   const last = useClientValue(() => {
     try {
@@ -189,10 +160,13 @@ function AuthBody({
     return true;
   };
 
-  const onEmail = async (e: FormEvent) => {
+  const onEmail = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    // Read from the form, not state: text typed before hydration never fires onChange
+    const address = String(new FormData(e.currentTarget).get("email")).trim();
+    setEmail(address);
     remember("email");
-    if (await run("email", () => sendCode(email.trim()))) setStep("code");
+    if (await run("email", () => sendCode(address))) setStep("code");
   };
   const onCode = (e: FormEvent) => {
     e.preventDefault();
@@ -205,103 +179,127 @@ function AuthBody({
     run(strategy, () => sso(strategy));
   };
   const disabled = busy || pending !== null;
+  const dim = ready ? "disabled:opacity-60" : "";
 
   if (step === "code") {
+    const filled = code.length === 6;
     return (
-      <form onSubmit={onCode} className="space-y-3">
-        <p className="text-center text-sm text-muted max-sm:text-left">
-          We sent a 6-digit code to <span className="text-foreground">{email}</span>
-        </p>
-        <CodeField value={code} onChange={setCode} processing={pending === "code"} invalid={!!error} />
-        {error && <ErrorText>{error}</ErrorText>}
-        <button
-          aria-busy={pending === "code"}
-          type="submit"
-          className={btnPrimary}
-          disabled={disabled || code.length !== 6}
-        >
-          Verify
-        </button>
-        <div className="flex justify-between text-sm max-sm:-my-1">
+      <Shell
+        title="Check your email"
+        subtitle={
+          <>
+            We sent a 6-digit code to <span className="font-medium text-foreground">{email}</span>
+          </>
+        }
+      >
+        <form onSubmit={onCode} className="space-y-4">
+          <div className="space-y-2">
+            <CodeField value={code} onChange={setCode} processing={pending === "code"} invalid={!!error} boxed />
+            {error && <ErrorText className="text-[13px] leading-5">{error}</ErrorText>}
+          </div>
           <button
-            type="button"
-            className="text-muted hover:text-foreground hover:underline underline-offset-2 max-sm:py-2"
-            onClick={() => {
-              setStep("email");
-              setCode("");
-              setError("");
-            }}
+            aria-busy={pending === "code"}
+            type="submit"
+            className={filled ? `${btnPrimary} ${dim}` : btnIdle}
+            disabled={disabled || !filled}
           >
-            Use a different email
+            Verify
           </button>
-          <button
-            aria-busy={pending === "resend"}
-            type="button"
-            className="text-link hover:underline underline-offset-2 disabled:opacity-60 max-sm:py-2"
-            disabled={disabled}
-            onClick={() => run("resend", () => sendCode(email.trim()))}
-          >
-            Resend code
-          </button>
-        </div>
-      </form>
+          <div className="flex justify-between text-[13px] leading-5 max-sm:-my-2 max-sm:text-sm max-sm:leading-5">
+            <button
+              type="button"
+              className={`text-muted hover:text-foreground ${textLink}`}
+              onClick={() => {
+                setStep("email");
+                setCode("");
+                setError("");
+              }}
+            >
+              Use a different email
+            </button>
+            <button
+              aria-busy={pending === "resend"}
+              type="button"
+              className={`font-medium text-foreground disabled:opacity-60 ${textLink}`}
+              disabled={disabled}
+              onClick={() => run("resend", () => sendCode(email))}
+            >
+              Resend code
+            </button>
+          </div>
+        </form>
+        {children}
+      </Shell>
     );
   }
 
   return (
-    <>
-      <div className="space-y-3">
-        {providers.map(({ strategy, label }, i) => (
+    <Shell title={title} footer={footer}>
+      <form onSubmit={onEmail} style={row(1)} className="auth-row space-y-2">
+        <input
+          className={input}
+          type="email"
+          name="email"
+          defaultValue={email}
+          placeholder="Email address"
+          aria-label="Email address"
+          autoComplete="email"
+          required
+        />
+        {error && <ErrorText className="text-[13px] leading-5">{error}</ErrorText>}
+        <button
+          aria-busy={pending === "email"}
+          type="submit"
+          className={`${btnPrimary} ${dim}`}
+          disabled={disabled || !ready}
+        >
+          {cta}
+          {last === "email" && (
+            <span className="absolute right-2 rounded-sm border border-current/20 px-1.5 text-xs leading-5 font-normal opacity-70">
+              Last used
+            </span>
+          )}
+        </button>
+      </form>
+
+      <div style={row(2)} className="auth-row my-6 flex items-center gap-3 text-xs text-muted">
+        <span className="h-px flex-1 bg-border" />
+        or continue with
+        <span className="h-px flex-1 bg-border" />
+      </div>
+
+      <div style={row(3)} className="auth-row grid grid-cols-3 gap-2">
+        {providers.map(({ strategy, label }) => (
           <button
             aria-busy={pending === strategy}
             key={strategy}
             type="button"
-            {...row(i + 1)}
-            className={`${btnSecondary} auth-row`}
-            disabled={disabled}
+            title={`Continue with ${label}`}
+            aria-label={`Continue with ${label}${last === strategy ? ", last used" : ""}`}
+            className={`${btnSecondary} ${dim} [&>svg]:scale-[0.89]`}
+            disabled={disabled || !ready}
             onClick={() => onSso(strategy)}
           >
-            <span className="absolute left-4 flex w-5 shrink-0 justify-center max-sm:left-5">
-              {providerIcons[strategy]}
-            </span>
-            {`Continue with ${label}`}
-            {last === strategy && <LastUsed />}
+            {providerIcons[strategy]}
+            {/* A tag on the button's top edge, clear of the icon */}
+            {last === strategy && (
+              <span className="absolute -top-[9px] rounded-sm border border-line-control bg-background px-1 text-[11px] leading-3 font-normal whitespace-nowrap text-muted">
+                Last used
+              </span>
+            )}
           </button>
         ))}
       </div>
-
-      <div {...row(4)} className="auth-row my-6 flex items-center gap-3 text-xs uppercase text-muted">
-        <span className="h-px flex-1 bg-border" />
-        or
-        <span className="h-px flex-1 bg-border" />
-      </div>
-
-      <form onSubmit={onEmail} {...row(5)} className="auth-row space-y-3">
-        <input
-          className={input}
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder="Email address"
-          aria-label="Email address"
-          autoComplete="email"
-          autoFocus
-          required
-        />
-        {error && <ErrorText>{error}</ErrorText>}
-        <button aria-busy={pending === "email"} type="submit" className={`${btnPrimary} relative`} disabled={disabled}>
-          {cta}
-          {last === "email" && <LastUsed />}
-        </button>
-      </form>
-    </>
+      {children}
+    </Shell>
   );
 }
 
-const LastUsed = () => (
-  <span className="absolute right-3 rounded-sm border border-current/20 px-2 py-0.5 text-xs font-normal opacity-70">
-    Last used
-  </span>
+/** The switch between sign-in and sign-up, under the form. */
+const switchLink = (href: string, label: string) => (
+  <Link href={href} className={`font-medium text-foreground ${textLink}`}>
+    {label}
+  </Link>
 );
 
 /* ---------- Flows ---------- */
@@ -310,32 +308,20 @@ export function SignInForm() {
   const { signIn, fetchStatus } = useSignIn();
 
   return (
-    <Shell
-      title="Welcome back"
-      subtitle="Log in to your account"
-      footer={
-        <>
-          Don&apos;t have an account?{" "}
-          <Link href="/sign-up" className="text-link hover:underline underline-offset-2">
-            Sign up
-          </Link>
-          {homeLink}
-        </>
-      }
-    >
-      <AuthBody
-        cta="Log in"
-        busy={fetchStatus === "fetching"}
-        sso={(strategy) => signIn.sso({ strategy, redirectUrl: landing(), redirectCallbackUrl: "/sso-callback" })}
-        sendCode={(emailAddress) => signIn.emailCode.sendCode({ emailAddress })}
-        verifyCode={async (code) => {
-          const res = await signIn.emailCode.verifyCode({ code });
-          if (res.error) return res;
-          if (signIn.status === "complete") return signIn.finalize({ navigate });
-          return { error: new Error(`Additional step required (${signIn.status}).`) };
-        }}
-      />
-    </Shell>
+    <AuthFlow
+      title="Log in to Hirely AI"
+      footer={<>Don&apos;t have an account? {switchLink("/sign-up", "Sign up")}</>}
+      cta="Log in"
+      busy={fetchStatus === "fetching"}
+      sso={(strategy) => signIn.sso({ strategy, redirectUrl: landing(), redirectCallbackUrl: "/sso-callback" })}
+      sendCode={(emailAddress) => signIn.emailCode.sendCode({ emailAddress })}
+      verifyCode={async (code) => {
+        const res = await signIn.emailCode.verifyCode({ code });
+        if (res.error) return res;
+        if (signIn.status === "complete") return signIn.finalize({ navigate });
+        return { error: new Error(`Additional step required (${signIn.status}).`) };
+      }}
+    />
   );
 }
 
@@ -343,36 +329,25 @@ export function SignUpForm() {
   const { signUp, fetchStatus } = useSignUp();
 
   return (
-    <Shell
+    <AuthFlow
       title="Create your account"
-      subtitle="Join Hirely AI to connect and grow"
-      footer={
-        <>
-          Already have an account?{" "}
-          <Link href="/sign-in" className="text-link hover:underline underline-offset-2">
-            Log in
-          </Link>
-          {homeLink}
-        </>
-      }
+      footer={<>Already have an account? {switchLink("/sign-in", "Log in")}</>}
+      cta="Sign up"
+      busy={fetchStatus === "fetching"}
+      sso={(strategy) => signUp.sso({ strategy, redirectUrl: landing(), redirectCallbackUrl: "/sso-callback" })}
+      sendCode={async (emailAddress) => {
+        const res = await signUp.create({ emailAddress });
+        return res.error ? res : signUp.verifications.sendEmailCode();
+      }}
+      verifyCode={async (code) => {
+        const res = await signUp.verifications.verifyEmailCode({ code });
+        if (res.error) return res;
+        if (signUp.status === "complete") return signUp.finalize({ navigate });
+        return { error: new Error(`Missing: ${signUp.missingFields.join(", ") || signUp.status}`) };
+      }}
     >
-      <AuthBody
-        cta="Sign up"
-        busy={fetchStatus === "fetching"}
-        sso={(strategy) => signUp.sso({ strategy, redirectUrl: landing(), redirectCallbackUrl: "/sso-callback" })}
-        sendCode={async (emailAddress) => {
-          const res = await signUp.create({ emailAddress });
-          return res.error ? res : signUp.verifications.sendEmailCode();
-        }}
-        verifyCode={async (code) => {
-          const res = await signUp.verifications.verifyEmailCode({ code });
-          if (res.error) return res;
-          if (signUp.status === "complete") return signUp.finalize({ navigate });
-          return { error: new Error(`Missing: ${signUp.missingFields.join(", ") || signUp.status}`) };
-        }}
-      />
       {/* Clerk bot protection renders its CAPTCHA here */}
       <div id="clerk-captcha" className="mt-3" />
-    </Shell>
+    </AuthFlow>
   );
 }

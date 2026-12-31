@@ -30,7 +30,7 @@ function rules(src: string) {
 }
 
 // The class names and attribute the phone shell adds (components/phone-chrome.tsx, post-button.tsx, kit.tsx, auth.tsx)
-const PHONE_HOOK = /\.app-bar|\.fab\b|dialog\.sheet|\.sheet-full|\.auth-sheet|\.auth-row|data-chrome/;
+const PHONE_HOOK = /\.app-bar|\.fab\b|dialog\.sheet|\.sheet-full|\.auth-row|data-chrome/;
 
 describe("phone-only CSS", () => {
   const phoneRules = rules(css).filter((r) => PHONE_HOOK.test(r.selector));
@@ -56,7 +56,7 @@ describe("phone-only CSS", () => {
 
   it("turns the motion off for people who ask for reduced motion", () => {
     const reduced = rules(css).filter((r) => r.within.some((p) => p.includes("prefers-reduced-motion")));
-    for (const hook of [".app-bar", ".fab", "dialog.sheet", ".auth-sheet", ".auth-row"])
+    for (const hook of [".app-bar", ".fab", "dialog.sheet", ".auth-row"])
       expect(
         reduced.some((r) => r.selector.includes(hook)),
         hook,
@@ -71,6 +71,6 @@ describe("landing page stays as it was", () => {
 
   it("does not use any phone shell hook", () => {
     for (const f of ["header", "hero", "footer", "features", "faq"])
-      expect(read(`components/landing/${f}.tsx`)).not.toMatch(/\b(app-bar|sheet|auth-row|auth-sheet)\b|className="fab/);
+      expect(read(`components/landing/${f}.tsx`)).not.toMatch(/\b(app-bar|sheet|auth-row)\b|className="fab/);
   });
 });
