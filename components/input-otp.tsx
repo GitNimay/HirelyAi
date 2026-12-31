@@ -291,11 +291,14 @@ function InputOTPGroup({ className, ...props }: React.ComponentProps<"div">) {
 
 function InputOTPSlot({
   index,
+  caret = false,
   className,
   style,
   ...props
 }: React.ComponentProps<"div"> & {
   index: number;
+  /** Empty slots stay blank and the active one shows a caret, in place of the ghost 0. */
+  caret?: boolean;
 }) {
   const inputOTPContext = React.useContext(OTPInputContext);
   const { processing, success, sweep, landing } = React.useContext(InputOTPStatusContext);
@@ -347,11 +350,14 @@ function InputOTPSlot({
           aria-hidden
           className={cn(
             "col-start-1 row-start-1 text-foreground/20 transition-opacity delay-(--otp-land) duration-150 ease-out motion-reduce:transition-none",
-            char ? "opacity-0" : "opacity-100",
+            char || caret ? "opacity-0" : "opacity-100",
           )}
         >
           0
         </span>
+        {caret && isActive && !char && (
+          <span aria-hidden className="otp-caret col-start-1 row-start-1 h-[1em] w-px bg-foreground" />
+        )}
         <AnimatePresence initial={false} custom={delay}>
           {char ? (
             <motion.span
@@ -402,12 +408,15 @@ function CodeField({
   onChange,
   processing,
   invalid,
+  boxed,
   label = "Verification code",
 }: {
   value: string;
   onChange: (code: string) => void;
   processing?: boolean;
   invalid?: boolean;
+  /** White boxes that match the text field, filling their column (the auth pages). */
+  boxed?: boolean;
   label?: string;
 }) {
   const ref = React.useRef<HTMLInputElement>(null);
@@ -424,11 +433,23 @@ function CodeField({
       autoComplete="one-time-code"
       autoFocus
       data-autofocus // inside a Modal, which can only move focus once it is open
-      containerClassName="w-full justify-center gap-2"
+      containerClassName={cn(
+        "w-full justify-center gap-2",
+        boxed &&
+          "[--otp-radius:var(--radius-md)] max-sm:[--otp-radius:var(--radius-md)] [&_[data-slot=input-otp-ring]]:ring-2 [&_[data-slot=input-otp-ring]]:ring-inset",
+      )}
     >
-      <InputOTPGroup className="w-full max-w-sm gap-1.5 sm:gap-2">
+      <InputOTPGroup className={cn("w-full gap-1.5 sm:gap-2", !boxed && "max-w-sm")}>
         {[0, 1, 2, 3, 4, 5].map((i) => (
-          <InputOTPSlot key={i} index={i} className="h-auto min-h-0 w-auto flex-1 text-xl" />
+          <InputOTPSlot
+            key={i}
+            index={i}
+            caret={boxed}
+            className={cn(
+              "h-auto min-h-0 w-auto flex-1 text-xl",
+              boxed && "bg-surface shadow-(--elev-control) ring-line-control ring-inset data-[active=true]:bg-surface",
+            )}
+          />
         ))}
       </InputOTPGroup>
     </InputOTP>
