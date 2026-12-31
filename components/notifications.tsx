@@ -16,7 +16,8 @@ import {
 } from "@/lib/notification-format";
 import { FluidList, spring } from "@/lib/fluid-hover";
 import type { Notification } from "@/lib/notifications";
-import { ask, setParam, Tabs, toast, useClientValue } from "./kit";
+import { useClientValue } from "./client-value";
+import { ask, setParam, Tabs, toast } from "./kit";
 import { NotificationRowsSkeleton } from "./skeleton";
 import { Ago } from "./clock";
 import { cn } from "@/lib/utils";

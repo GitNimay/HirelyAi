@@ -1,10 +1,10 @@
 "use client";
 
-import { SignOutButton } from "@clerk/nextjs";
 import Link from "@/components/link";
 import { useState } from "react";
 import { maskEmail } from "@/lib/profile-fields";
 import { Menu } from "./kit";
+import { useSignOut } from "./use-sign-out";
 import { Avatar, Icon, icons, menuItem, type IconDef } from "./ui";
 
 const gear = icons.gear;
@@ -66,6 +66,7 @@ export function AccountMenu({
   imageUrl?: string;
   compact?: boolean;
 }) {
+  const signOut = useSignOut();
   const [theme, setTheme] = useState<Theme>("system");
   const pickTheme = (t: Theme) => (applyTheme(t), setTheme(t));
 
@@ -130,12 +131,10 @@ export function AccountMenu({
           </div>
         </div>
         <div className="-mx-1 my-1 h-px bg-border" />
-        <SignOutButton>
-          <button type="button" role="menuitem" className={`${menuItem} text-danger`}>
-            <Icon d={icons.logout} size={16} />
-            Log out
-          </button>
-        </SignOutButton>
+        <button type="button" role="menuitem" className={`${menuItem} text-danger`} onClick={signOut}>
+          <Icon d={icons.logout} size={16} />
+          Log out
+        </button>
       </Menu>
     </div>
   );

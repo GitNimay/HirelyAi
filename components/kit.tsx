@@ -27,6 +27,7 @@ import {
 import { FluidHoverHighlight, spring, useFluidHover } from "@/lib/fluid-hover";
 import { cn } from "@/lib/utils";
 import { useAgoTick } from "./clock";
+import { useClientValue } from "./client-value";
 import { backBtn, btnDanger, btnGhost, btnOutline, btnPrimary, fmt, Icon, icons } from "./ui";
 
 /** Shared client pieces: dialog, confirm, toasts, menu, tabs, back button, clamped text. */
@@ -938,12 +939,6 @@ export const leaveIfClean = (dirty: boolean) =>
   dirty
     ? ask({ title: "Discard changes?", body: "Your edits haven't been saved.", confirm: "Discard", danger: true })
     : Promise.resolve(true);
-
-const noSubscribe = () => () => {};
-/** A value only the browser knows (time zone, storage): `server` during SSR and hydration, then `get()`. */
-export function useClientValue<T>(get: () => T, server: T) {
-  return useSyncExternalStore(noSubscribe, get, () => server);
-}
 
 /** Re-render every half minute so "now", "4m" and time-based groups stay true while a page sits open. One clock for the tab. */
 export function useTick() {

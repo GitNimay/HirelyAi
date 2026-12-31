@@ -22,8 +22,11 @@ export function SSOCallback() {
         },
         async (to) => window.location.assign(to),
       )
-      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- full load on purpose, see above
-      .catch(() => window.location.assign("/sign-in"));
+      .catch((e) => {
+        console.error("sso callback failed", e);
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- full load on purpose, see above
+        window.location.assign("/sign-in?sso=failed"); // the form says it didn't finish
+      });
   }, [clerk, isLoaded]);
   return null;
 }

@@ -14,8 +14,9 @@ import { queueDigests } from "../lib/notifications";
 import { remindScreenings } from "../lib/notification-events";
 import { hubFor } from "../lib/realtime";
 import { enqueue, type Task } from "../lib/tasks";
-import { anonymousLanding } from "./landing-cache";
+import { anonymousLanding, type LandingTheme } from "./landing-cache";
 import { runTask } from "./run-task";
+import { assetsIn, verifyPage } from "./verify-page";
 
 // Baseline for every app response; a route's own value (e.g. the media route's CSP) wins.
 // Microphone, camera, screen capture and full screen stay allowed (same origin) for the interview pages.
@@ -47,11 +48,13 @@ const SECURITY_HEADERS: Record<string, string> = {
   ].join("; "),
 };
 
-// Signed-out landing HTML is shared per data center for 5 minutes. The key includes the deployment (chunks) and the
-// theme cookie, because <html data-theme> differs. A Clerk session cookie is never read from or written to this cache.
+// Signed-out landing, sign-in and sign-up HTML (the same for every visitor without a session) is shared per data center
+// for 5 minutes. The key includes the deployment (chunks) and the theme cookie, because <html data-theme> differs. A Clerk
+// session cookie is never read from or written to this cache, and the human check runs before it.
 const LANDING_TTL = 300;
-const landingKey = (url: URL, env: Env, theme: string) =>
-  `${url.origin}/?__landing=${env.CF_VERSION_METADATA.id}&theme=${theme}`;
+const SHARED_PAGES = new Set(["/", "/sign-in", "/sign-up"]);
+const landingKey = (url: URL, env: Env, theme: string, path = url.pathname) =>
+  `${url.origin}${path}?__landing=${env.CF_VERSION_METADATA.id}&theme=${theme}`;
 
 /** Holds feed WebSockets (hibernatable, so idle sockets cost nothing) and fans out FeedEvents. */
 export { InterviewRoom } from "./ai-interview-room";
@@ -248,14 +251,25 @@ export default {
       headers.set("X-Forwarded-For", request.headers.get("CF-Connecting-IP") ?? ""); // GeoIP for the visitor, not for us
       return fetch(`https://${host}${path}${url.search}`, { method: request.method, headers, body: request.body });
     }
-    if (needsCheck(url.pathname, request.headers.get("User-Agent")) && !(await hasPass(request, url))) {
-      return Response.redirect(
-        `${url.origin}/verify?next=${encodeURIComponent(safeNext(url.pathname + url.search))}`,
-        302,
-      );
+    // A client-side navigation gets this HTML too: it isn't the RSC reply the router expects, so it loads the page in full
+    const gated = needsCheck(url.pathname, request.headers.get("User-Agent")) && !(await hasPass(request, url));
+    if (gated || url.pathname === "/verify") {
+      const next = safeNext(gated ? url.pathname + url.search : url.searchParams.get("next"));
+      const theme = /(?:^|;\s*)theme=(light|dark)(?:;|$)/.exec(request.headers.get("Cookie") ?? "")?.[1] ?? "none";
+      const page = next.startsWith("/sign-up") ? "/sign-up" : next.startsWith("/sign-in") ? "/sign-in" : null;
+      const saved = page && (await (await caches.open("landing")).match(landingKey(url, env, "none", page)));
+      const html = verifyPage({
+        sitekey: env.TURNSTILE_SITEKEY,
+        next,
+        theme: theme as LandingTheme,
+        warm: saved ? assetsIn(await saved.text()) : [],
+      });
+      return new Response(html, {
+        headers: { ...SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+      });
     }
     const anon =
-      request.method === "GET" && url.pathname === "/" && !url.search && !request.headers.has("RSC")
+      request.method === "GET" && SHARED_PAGES.has(url.pathname) && !url.search && !request.headers.has("RSC")
         ? anonymousLanding(request.headers.get("Cookie"))
         : null;
     if (anon) {
