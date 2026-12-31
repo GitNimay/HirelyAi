@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence } from "motion/react";
-import { useClerk, useReverification, useSession, useUser } from "@clerk/nextjs";
+import { useReverification, useSession, useUser } from "@clerk/nextjs";
 import { isReverificationCancelledError } from "@clerk/nextjs/errors";
 import type { EmailAddressResource, OAuthStrategy, SessionWithActivitiesResource } from "@clerk/nextjs/types";
 import { useRouter } from "next/navigation";
@@ -11,6 +11,7 @@ import { maskEmail, maskPhone } from "@/lib/profile-fields";
 import { validPhone } from "@/lib/resume-fields";
 import { analyticsOn, setAnalytics } from "./analytics";
 import { errorText, providerIcons, providers } from "./auth-shared";
+import { useSignOut } from "./use-sign-out";
 import { field, Field } from "./form-field";
 import { Modal, Switch } from "./kit";
 import { CodeField } from "./input-otp";
@@ -544,7 +545,7 @@ function UsageAnalytics() {
 }
 
 function DeleteAccount({ run }: { run: Run }) {
-  const { signOut } = useClerk();
+  const signOut = useSignOut();
   const { busy, error, go } = useTask();
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
@@ -555,7 +556,7 @@ function DeleteAccount({ run }: { run: Run }) {
     const ok = await go(() => run(deleteAccount));
     // The Clerk user (and its sessions) are gone; clear the local session and leave
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- full reload drops the dead session
-    if (ok) await signOut({ redirectUrl: "/" }).catch(() => location.assign("/"));
+    if (ok) await signOut().catch(() => location.assign("/"));
   }
 
   return (
