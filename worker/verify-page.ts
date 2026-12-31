@@ -15,6 +15,15 @@ export const assetsIn = (html: string) => [
   ),
 ];
 
+/** Fetches files at idle priority. Valid in the head or after the page, so they can be sent late. */
+export const prefetchLinks = (files: string[]) =>
+  files
+    .map(
+      (u) =>
+        `<link rel="prefetch" href="${esc(u)}" as="${u.endsWith(".js") ? "script" : u.endsWith(".css") ? "style" : "font"}" crossorigin>`,
+    )
+    .join("\n");
+
 /**
  * "Verify you are human" (lib/human.ts), as one small page with no framework: it used to load React, Clerk and analytics
  * (about 1 MB) to show a checkbox. Shown at the gated address itself, so there is no redirect; passing reloads into the
@@ -42,7 +51,7 @@ export function verifyPage({
 <link rel="icon" href="/logo-light.png" media="(prefers-color-scheme: light)">
 <link rel="icon" href="/logo-dark.png" media="(prefers-color-scheme: dark)">
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onTurnstile" async></script>
-${warm.map((u) => `<link rel="prefetch" href="${esc(u)}" as="${u.endsWith(".js") ? "script" : u.endsWith(".css") ? "style" : "font"}" crossorigin>`).join("\n")}
+${prefetchLinks(warm)}
 <style>
 /* Colors from app/globals.css */
 :root{color-scheme:dark;--bg:#161616;--fg:#ededed;--muted:#a1a1a1;--danger:#ff6166;--ring:#3b82f6}
