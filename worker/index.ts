@@ -16,7 +16,7 @@ import { hubFor } from "../lib/realtime";
 import { enqueue, type Task } from "../lib/tasks";
 import { anonymousLanding, type LandingTheme } from "./landing-cache";
 import { runTask } from "./run-task";
-import { assetsIn, verifyPage } from "./verify-page";
+import { assetsIn, prefetchLinks, verifyPage } from "./verify-page";
 
 // Baseline for every app response; a route's own value (e.g. the media route's CSP) wins.
 // Microphone, camera, screen capture and full screen stay allowed (same origin) for the interview pages.
@@ -258,11 +258,25 @@ export default {
       const theme = /(?:^|;\s*)theme=(light|dark)(?:;|$)/.exec(request.headers.get("Cookie") ?? "")?.[1] ?? "none";
       const page = next.startsWith("/sign-up") ? "/sign-up" : next.startsWith("/sign-in") ? "/sign-in" : null;
       const saved = page && (await (await caches.open("landing")).match(landingKey(url, env, "none", page)));
-      const html = verifyPage({
-        sitekey: env.TURNSTILE_SITEKEY,
-        next,
-        theme: theme as LandingTheme,
-        warm: saved ? assetsIn(await saved.text()) : [],
+      const base = { sitekey: env.TURNSTILE_SITEKEY, next, theme: theme as LandingTheme };
+      const utf8 = new TextEncoder();
+      const html = new ReadableStream({
+        async start(out) {
+          out.enqueue(utf8.encode(verifyPage({ ...base, warm: saved ? assetsIn(await saved.text()) : [] })));
+          try {
+            // Nothing cached here: the check is already on screen, and the files to fetch early follow once the page renders
+            if (page && !saved) {
+              const res = await app.fetch(new Request(new URL(page, url), { headers: request.headers }), env, ctx);
+              out.enqueue(utf8.encode(prefetchLinks(assetsIn(await res.text()))));
+            }
+            out.close();
+          } catch {
+            // The visitor left or the render failed: the check itself was already sent
+            try {
+              out.close();
+            } catch {}
+          }
+        },
       });
       return new Response(html, {
         headers: { ...SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
