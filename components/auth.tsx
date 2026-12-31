@@ -3,18 +3,22 @@
 import { useSignIn, useSignUp } from "@clerk/nextjs";
 import type { OAuthStrategy, SetActiveNavigate } from "@clerk/nextjs/types";
 import Link from "next/link";
-import { useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { TriangleAlert } from "@keyline-icons/react";
+import { lazy, Suspense, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { errorText, providerIcons, providers } from "./auth-shared";
+import { ssoSignIn, ssoSignUp } from "@/lib/sso";
 import { LogoMark } from "./hero-logo";
 import { MadeBy } from "./made-by";
-import { CodeField } from "./input-otp";
-import { useClientValue } from "./kit";
-import { ErrorText } from "./ui";
+import { useClientValue } from "./client-value";
 
 // Callers that already load the auth chunk keep this path. Shells that only need the mark import hero-logo.
 export { Logo } from "./hero-logo";
 // Same for the error copy and social buttons: account and onboarding import auth-shared so they don't load this form.
 export { errorText, providerIcons, providers };
+
+// The code boxes (and the animation library they use) are only needed on the second step: fetched once an email is typed
+const loadCodeField = () => import("./input-otp");
+const CodeField = lazy(() => loadCodeField().then((m) => ({ default: m.CodeField })));
 
 type Result = Promise<{ error: unknown }>;
 
@@ -41,6 +45,14 @@ const btnIdle = `${btn} bg-foreground/[0.06] text-muted`;
 const input =
   "h-8 w-full rounded-md border border-line-control shadow-(--elev-control) hover:border-line-control-hover bg-surface px-3 text-base font-medium max-sm:h-10 text-foreground placeholder:text-muted outline-none focus:border-ring sm:text-[13px]";
 const textLink = "hover:underline underline-offset-2 max-sm:py-2";
+
+/** ErrorText (ui.tsx) without that module's whole icon set. */
+const ErrorLine = ({ children }: { children: ReactNode }) => (
+  <p role="alert" className="enter-up flex items-start gap-1.5 text-[13px] leading-5 text-danger">
+    <TriangleAlert size={14} strokeWidth={1.75} className="mt-[3px] shrink-0" />
+    <span className="min-w-0 break-words">{children}</span>
+  </p>
+);
 
 /** Stagger slot for the phone entrance (.auth-row in globals.css). */
 const row = (i: number) => ({ "--i": i }) as CSSProperties;
@@ -72,6 +84,7 @@ export function Shell({
         <div style={row(0)} className={`auth-row flex flex-col items-center text-center ${busy ? "" : "mb-6"}`}>
           <Link
             href="/"
+            prefetch={false} // the whole landing page, for a link hardly anyone follows from here
             aria-label="Hirely AI home"
             className="rounded-sm opacity-25 transition-opacity hover:opacity-50 focus-visible:opacity-100"
           >
@@ -141,6 +154,10 @@ function AuthFlow({
       return null;
     }
   }, null);
+  // Back from a provider that didn't finish (app/sso-callback). Any new try clears it
+  const ssoFailed = useClientValue(() => new URLSearchParams(window.location.search).has("sso"), false);
+  const [tried, setTried] = useState(false);
+  const notice = error || (ssoFailed && !tried ? "That sign-in didn't finish. Please try again." : "");
   const remember = (method: string) => {
     try {
       localStorage.setItem("last-auth", method);
@@ -149,6 +166,7 @@ function AuthFlow({
 
   const run = async (key: string, fn: () => Promise<void | { error: unknown }>) => {
     setError("");
+    setTried(true);
     setPending(key);
     // A throw must never leave the button spinning
     const res = await fn().catch((error: unknown) => ({ error }));
@@ -194,8 +212,11 @@ function AuthFlow({
       >
         <form onSubmit={onCode} className="space-y-4">
           <div className="space-y-2">
-            <CodeField value={code} onChange={setCode} processing={pending === "code"} invalid={!!error} boxed />
-            {error && <ErrorText className="text-[13px] leading-5">{error}</ErrorText>}
+            {/* Usually here already; if not, hold the row's height so nothing jumps */}
+            <Suspense fallback={<div className="h-10" />}>
+              <CodeField value={code} onChange={setCode} processing={pending === "code"} invalid={!!error} boxed />
+            </Suspense>
+            {error && <ErrorLine>{error}</ErrorLine>}
           </div>
           <button
             aria-busy={pending === "code"}
@@ -244,9 +265,10 @@ function AuthFlow({
           placeholder="Email address"
           aria-label="Email address"
           autoComplete="email"
+          onFocus={() => void loadCodeField().catch(() => {})}
           required
         />
-        {error && <ErrorText className="text-[13px] leading-5">{error}</ErrorText>}
+        {notice && <ErrorLine>{notice}</ErrorLine>}
         <button
           aria-busy={pending === "email"}
           type="submit"
@@ -313,7 +335,7 @@ export function SignInForm() {
       footer={<>Don&apos;t have an account? {switchLink("/sign-up", "Sign up")}</>}
       cta="Log in"
       busy={fetchStatus === "fetching"}
-      sso={(strategy) => signIn.sso({ strategy, redirectUrl: landing(), redirectCallbackUrl: "/sso-callback" })}
+      sso={(strategy) => ssoSignIn(signIn, { strategy, redirectUrl: landing(), redirectCallbackUrl: "/sso-callback" })}
       sendCode={(emailAddress) => signIn.emailCode.sendCode({ emailAddress })}
       verifyCode={async (code) => {
         const res = await signIn.emailCode.verifyCode({ code });
@@ -334,7 +356,7 @@ export function SignUpForm() {
       footer={<>Already have an account? {switchLink("/sign-in", "Log in")}</>}
       cta="Sign up"
       busy={fetchStatus === "fetching"}
-      sso={(strategy) => signUp.sso({ strategy, redirectUrl: landing(), redirectCallbackUrl: "/sso-callback" })}
+      sso={(strategy) => ssoSignUp(signUp, { strategy, redirectUrl: landing(), redirectCallbackUrl: "/sso-callback" })}
       sendCode={async (emailAddress) => {
         const res = await signUp.create({ emailAddress });
         return res.error ? res : signUp.verifications.sendEmailCode();

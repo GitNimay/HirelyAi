@@ -1,11 +1,11 @@
-import { ClerkProvider } from "@clerk/nextjs";
 import { Agentation } from "agentation";
 import type { Metadata, Viewport } from "next";
 import { Caveat, Geist, Geist_Mono } from "next/font/google";
 import { cookies } from "next/headers";
 import { preconnect } from "react-dom";
 import { Analytics } from "@/components/analytics";
-import { Feedback } from "@/components/kit";
+import { AppClerkProvider } from "@/components/clerk";
+import { ShellExtras } from "@/components/shell-extras";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -78,13 +78,13 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} ${caveat.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <ClerkProvider>
+        <AppClerkProvider>
           {children}
-          <Feedback />
+          <ShellExtras />
           <Analytics />
           {/* Agentation: click-to-annotate toolbar for handing UI feedback to coding agents. Dev only (devDependency) */}
           {process.env.NODE_ENV === "development" && <Agentation appName="Hirely AI" />}
-        </ClerkProvider>
+        </AppClerkProvider>
       </body>
     </html>
   );
