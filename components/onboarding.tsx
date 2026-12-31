@@ -1,6 +1,6 @@
 "use client";
 
-import { SignOutButton, useSession } from "@clerk/nextjs";
+import { useSession } from "@clerk/nextjs";
 import { motion, useReducedMotion } from "motion/react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -16,6 +16,7 @@ import {
 } from "@/lib/resume-fields";
 import { maskEmail } from "@/lib/profile-fields";
 import { errorText } from "./auth-shared";
+import { useSignOut } from "./use-sign-out";
 import { CodeField } from "./input-otp";
 import { F, input, StatusPicker } from "./resume-fields-ui";
 import { ResumeEditorSkeleton } from "./skeleton";
@@ -58,6 +59,7 @@ async function pdfText(f: File) {
 export function Onboarding({ initial }: { initial: { name: string; email: string; phone: string } }) {
   const router = useRouter();
   const { session } = useSession();
+  const signOut = useSignOut();
   const reduce = useReducedMotion();
   const [step, setStep] = useState<Step>("details");
   const [r, setR] = useState<Resume>({ ...emptyResume(), ...initial });
@@ -374,11 +376,9 @@ export function Onboarding({ initial }: { initial: { name: string; email: string
       stepKey={step}
       action={
         <span className="flex items-center gap-3">
-          <SignOutButton>
-            <button type="button" className={btnGhost}>
-              Sign out
-            </button>
-          </SignOutButton>
+          <button type="button" className={btnGhost} onClick={signOut}>
+            Sign out
+          </button>
           <ThemeToggle />
         </span>
       }
